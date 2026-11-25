@@ -177,10 +177,16 @@ var LAYOUTS = [
   { mode: "master", key: "master", glyph: "\u{f0bcc}" },
   { mode: "monocle", key: "monocle", glyph: "\u{f0293}" },
   { mode: "scrolling", key: "scrolling", glyph: "\u{f0765}" },
-  { mode: "floating", key: "floating", glyph: "\u{f0536}" }
+  { mode: "floating", key: "floating", glyph: "\u{f0536}" },
+  // Kumiko's own (hypr/kumiko.lua): offered only while that module is loaded.
+  { mode: "lua:kumiko-grid", key: "grid", glyph: "\u{f0570}", lua: true },
+  { mode: "lua:kumiko-columns", key: "columns", glyph: "\u{f056d}", lua: true },
+  { mode: "lua:kumiko-rows", key: "rows", glyph: "\u{f056f}", lua: true }
 ]
 
-function layoutChoices() { return LAYOUTS.slice() }
+function layoutChoices(luaLoaded) {
+  return LAYOUTS.filter(function(l) { return luaLoaded || !l.lua })
+}
 
 function layoutInfo(mode) {
   for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].mode === mode) return LAYOUTS[i]

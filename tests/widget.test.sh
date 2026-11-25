@@ -42,7 +42,9 @@ check() { # check NAME EXPECTED ACTUAL
 
 # --- the nested Hyprland, fresh, with Omarchy's workspace modules
 "$N" stop >/dev/null 2>&1
-NESTED_OMARCHY=1 "$N" start >/dev/null || { echo "nested Hyprland did not start"; exit 1; }
+# Kumiko's Lua layouts, loaded as a user's hyprland.lua would (phase D).
+printf 'dofile("%s/hypr/kumiko.lua")\n' "$repo" > "$dir/extra.lua"
+NESTED_OMARCHY=1 NESTED_EXTRA_LUA="$dir/extra.lua" "$N" start >/dev/null || { echo "nested Hyprland did not start"; exit 1; }
 nested_sig=$(source "$XDG_RUNTIME_DIR/kumiko-nested/env"; echo "$HYPRLAND_INSTANCE_SIGNATURE")
 nested_home=$(source "$XDG_RUNTIME_DIR/kumiko-nested/env"; echo "$NESTED_HOME")
 if [[ -z $nested_sig || $nested_sig == "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
@@ -154,7 +156,7 @@ ShellRoot {
       if (!w) return JSON.stringify({ loaded: false })
       var d = w.diagnostics()
       return JSON.stringify({ loaded: true, monitor: d.monitor, block: d.block, active: d.activeWorkspace, layout: d.layout,
-        displayMode: w.displayMode, settingsProblem: d.settingsProblem,
+        displayMode: w.displayMode, settingsProblem: d.settingsProblem, luaLayouts: d.luaLayouts,
         glyph: w.layoutGlyph, regular: d.regular, overlays: d.overlays, actionError: d.actionError })
     }
     function click(name: string): string {
@@ -270,7 +272,7 @@ modefile="$nested_home/.local/state/omarchy/workspace-layouts/1.lua"
 filemode() { sed -n 's/.*mode = "\([a-z:-]*\)".*/\1/p' "$modefile" 2>/dev/null; }
 ipc press left >/dev/null
 check "left-click opens the layout menu" true "$(ipc menu | jq -r .open)"
-check "it lists every layout" "dwindle master monocle scrolling floating" "$(ipc menu | jq -r '.modes | join(" ")')"
+check "it lists every layout, Kumiko's Lua ones too (module loaded)" "dwindle master monocle scrolling floating lua:kumiko-grid lua:kumiko-columns lua:kumiko-rows" "$(ipc menu | jq -r '.modes | join(" ")')"
 check "the cursor starts on the current one (floating)" 4 "$(ipc menu | jq -r .cursor)"
 ipc pick 1 >/dev/null; settle 1.5
 check "a pick closes the menu" false "$(ipc menu | jq -r .open)"
@@ -464,6 +466,34 @@ check "the bar on TEST-A lists it by name" Desk "$(st | jq -r --argjson id "${gu
 nrun hyprctl output create headless TEST-B >/dev/null; settle 3
 check "plugged back: Desk returns to workspace 11, still named" "11|Desk" "$(deskws | cut -d'|' -f1,2)"
 check "no two workspaces share a name" "" "$(nrun hyprctl workspaces -j | jq -r '[.[] | select(.id > 0) | .name] | group_by(.) | map(select(length > 1)) | .[][0]' | head -1)"
+
+# --- 17. Kumiko's Lua layouts (D): Grid, Columns, Rows on workspace 6
+check "Hyprland has the module" yes "$([[ $(neval 'return kumiko and kumiko.version or "none"') =~ ^[0-9]+\. ]] && echo yes || echo no)"
+for g in g1 g2 g3; do "$N" window "$g" 6 >/dev/null; done
+ndispatch 'hl.dsp.focus({ workspace = "6" })'; settle
+geo() { nrun hyprctl clients -j | jq -r --arg t "$1" '.[] | select(.title == $t) | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"'; }
+jq '.layoutClick = "menu"' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1
+ipc press left >/dev/null; ipc pick 5 >/dev/null; settle 1.5
+check "Grid is set (Hyprland's Lua says so)" lua:kumiko-grid "$(neval 'return hl.get_workspace("6").tiled_layout')"
+check "and saved in Omarchy's mode file" yes "$(grep -q 'mode = "lua:kumiko-grid"' "$nested_home/.local/state/omarchy/workspace-layouts/6.lua" && echo yes || echo no)"
+check "the button reads it back (not hyprctl's misreport)" lua:kumiko-grid "$(st | jq -r .layout)"
+read -r x1 y1 w1 h1 <<<"$(geo g1)"; read -r x3 y3 w3 h3 <<<"$(geo g3)"
+check "3 windows: two on top, the third below spanning both" yes "$([[ $y3 -gt $y1 && $w3 -gt $((w1 * 3 / 2)) ]] && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ window = "title:g1" })'
+neval 'kumiko.resize(-300, 0)' >/dev/null; settle
+read -r _ _ w1b _ <<<"$(geo g1)"; read -r _ _ w2b _ <<<"$(geo g2)"
+check "Super+Ctrl+minus's step moves the boundary: g1 narrower, g2 wider" yes "$([[ $w1b -lt $w1 && $w2b -gt $w1 ]] && echo yes || echo no)"
+nrun hyprctl reload >/dev/null; settle 3
+check "after a config reload the grid is still there" lua:kumiko-grid "$(neval 'return hl.get_workspace("6").tiled_layout')"
+check "and the menu still offers it" true "$(st | jq -r '.luaLayouts // false')"
+ipc press left >/dev/null; ipc pick 6 >/dev/null; settle 1.5
+check "Columns" lua:kumiko-columns "$(neval 'return hl.get_workspace("6").tiled_layout')"
+read -r _ ya _ _ <<<"$(geo g1)"; read -r _ yb _ _ <<<"$(geo g3)"
+check "columns: side by side" "$ya" "$yb"
+ipc press left >/dev/null; ipc pick 7 >/dev/null; settle 1.5
+check "Rows" lua:kumiko-rows "$(neval 'return hl.get_workspace("6").tiled_layout')"
+# (an empty string back from hyprctl repl reads "unknown request": use a word)
+check "the module noted no errors" none "$(neval 'return #kumiko.errors > 0 and kumiko.errors[#kumiko.errors] or "none"')"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

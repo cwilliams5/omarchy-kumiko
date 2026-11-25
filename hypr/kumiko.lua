@@ -1,0 +1,226 @@
+-- Kumiko's extra tiling layouts for Hyprland: Grid, Columns and Rows.
+--
+-- Hyprland 0.56 runs custom layouts written in Lua (hl.layout.register). A
+-- workspace uses one through Omarchy's own mode, as `lua:kumiko-grid`,
+-- `lua:kumiko-columns` or `lua:kumiko-rows` (Kumiko's layout menu writes it).
+-- Focus and swap (Super+arrows, Super+Shift+arrows) work natively; resizing
+-- comes from binds added beside Omarchy's on the same keys (Super+minus /
+-- equals, with Shift, Alt, Ctrl), which act only on these layouts and send
+-- them a layout message. No key is taken from Omarchy.
+--
+-- Loaded from hyprland.lua by Omarchy's require_optional (the line Kumiko's
+-- README gives, or its install.sh adds). Rules, learned by Latch and Sash:
+-- - Nothing here may raise while hyprland.lua loads: an error would skip every
+--   line after it. The whole body runs under pcall, and so does every
+--   callback Hyprland makes into it.
+-- - Load once per Lua state, tear nothing down (removing a stale bind object
+--   crashes Hyprland 0.56.2). `hyprctl reload` starts a fresh state.
+
+if kumiko then return kumiko end
+
+local K = { version = "0.1.0", errors = {}, weights = {} }
+
+local function note(err)
+  K.errors[#K.errors + 1] = tostring(err)
+  if #K.errors > 20 then table.remove(K.errors, 1) end
+end
+
+-- --------------------------------------------------------------- pure layout math
+
+-- `n` weights from `saved` (missing ones 1), each at least 0.15 of the mean.
+function K.weights_of(saved, n)
+  local out, total = {}, 0
+  for i = 1, n do
+    local w = saved and tonumber(saved[i]) or 1
+    if not w or w <= 0 then w = 1 end
+    out[i] = w
+    total = total + w
+  end
+  return out, total
+end
+
+-- Splits [start, start + size) by weights: { {pos, len}, ... }.
+function K.split(start, size, weights)
+  local total = 0
+  for _, w in ipairs(weights) do total = total + w end
+  local out, pos = {}, start
+  for i, w in ipairs(weights) do
+    local len = (i == #weights) and (start + size - pos) or size * w / total
+    out[i] = { pos = pos, len = len }
+    pos = pos + len
+  end
+  return out
+end
+
+-- Grid shape for n windows: columns, rows, and how many sit in the last row.
+-- 3 → 2+1, 5 → 3+2, 7 → 3+3+1. The last row's windows share its full width,
+-- so no cell is ever left empty.
+function K.grid_shape(n)
+  local cols = math.ceil(math.sqrt(n))
+  local rows = math.ceil(n / cols)
+  return cols, rows, n - cols * (rows - 1)
+end
+
+-- The boxes for n windows in `area` ({ x, y, w, h }), with `state` holding
+-- the workspace's weights ({ cols = {...}, rows = {...} }).
+function K.boxes(kind, area, n, state)
+  local boxes = {}
+  if n <= 0 then return boxes end
+  state = state or {}
+  if kind == "columns" then
+    local cols = K.split(area.x, area.w, (K.weights_of(state.cols, n)))
+    for i = 1, n do boxes[i] = { x = cols[i].pos, y = area.y, w = cols[i].len, h = area.h } end
+  elseif kind == "rows" then
+    local rows = K.split(area.y, area.h, (K.weights_of(state.rows, n)))
+    for i = 1, n do boxes[i] = { x = area.x, y = rows[i].pos, w = area.w, h = rows[i].len } end
+  else
+    local cols, rows, last = K.grid_shape(n)
+    local rowsplit = K.split(area.y, area.h, (K.weights_of(state.rows, rows)))
+    local full = K.split(area.x, area.w, (K.weights_of(state.cols, cols)))
+    local lastsplit = K.split(area.x, area.w, (K.weights_of(state.cols, last)))
+    for i = 1, n do
+      local r = math.floor((i - 1) / cols) + 1
+      local c = (i - 1) % cols + 1
+      local span = (r == rows) and lastsplit or full
+      boxes[i] = { x = span[c].pos, y = rowsplit[r].pos, w = span[c].len, h = rowsplit[r].len }
+    end
+  end
+  return boxes
+end
+
+-- Moves the boundary next to item `i` by `delta_px`, as Hyprland's dwindle
+-- does for Super+minus/equals: the edge between the item and the next one
+-- (the previous one for the last), so a negative delta moves it left or up.
+-- Each item keeps at least a tenth of the space.
+function K.move_boundary(weights, i, delta_px, size_px)
+  local n = #weights
+  if n < 2 or size_px <= 0 then return weights end
+  local total = 0
+  for _, w in ipairs(weights) do total = total + w end
+  local delta = delta_px / size_px * total
+  local a, b = i, i + 1
+  if i >= n then a, b = n - 1, n end
+  local floor = total * 0.1
+  local wa, wb = weights[a] + delta, weights[b] - delta
+  if wa < floor then wb = wb - (floor - wa); wa = floor end
+  if wb < floor then wa = wa - (floor - wb); wb = floor end
+  local out = {}
+  for k, w in ipairs(weights) do out[k] = w end
+  out[a], out[b] = wa, wb
+  return out
+end
+
+-- The weights after a resize of item `index` of n by (dx, dy).
+function K.resized(kind, state, index, n, dx, dy, area)
+  state = { cols = state and state.cols, rows = state and state.rows }
+  if kind == "columns" then
+    if dx ~= 0 then state.cols = K.move_boundary((K.weights_of(state.cols, n)), index, dx, area.w) end
+  elseif kind == "rows" then
+    if dy ~= 0 then state.rows = K.move_boundary((K.weights_of(state.rows, n)), index, dy, area.h) end
+  else
+    local cols, rows, last = K.grid_shape(n)
+    local r = math.floor((index - 1) / cols) + 1
+    local c = (index - 1) % cols + 1
+    -- The last row is spread evenly over fewer windows: its columns aren't
+    -- the grid's columns, so only rows resize there.
+    if dx ~= 0 and r < rows then state.cols = K.move_boundary((K.weights_of(state.cols, cols)), c, dx, area.w) end
+    if dy ~= 0 then state.rows = K.move_boundary((K.weights_of(state.rows, rows)), r, dy, area.h) end
+  end
+  return state
+end
+
+-- ------------------------------------------------------------ inside Hyprland
+
+local KINDS = { "grid", "columns", "rows" }
+
+local function workspace_key(ctx)
+  local t = ctx.targets and ctx.targets[1]
+  local ws = t and t.window and t.window.workspace
+  return ws and tostring(ws.id) or nil
+end
+
+-- A workspace's weights, per layout: what one layout set doesn't bend another.
+local function state_for(key, kind)
+  if not key then return {} end
+  K.weights[key] = K.weights[key] or {}
+  K.weights[key][kind] = K.weights[key][kind] or {}
+  return K.weights[key][kind]
+end
+
+local function recalculate(kind, ctx)
+  local n = #ctx.targets
+  local boxes = K.boxes(kind, ctx.area, n, state_for(workspace_key(ctx), kind))
+  for i, t in ipairs(ctx.targets) do t:place(boxes[i]) end
+end
+
+local function message(kind, ctx, msg)
+  local dx, dy = string.match(tostring(msg), "^resize (%-?%d+) (%-?%d+)$")
+  if not dx then return false end
+  local active = hl.get_active_window()
+  if not active then return false end
+  local index
+  for i, t in ipairs(ctx.targets) do
+    if t.window and t.window.address == active.address then index = i end
+  end
+  if not index then return false end
+  local key = workspace_key(ctx)
+  if not key then return false end
+  local next_state = K.resized(kind, state_for(key, kind), index, #ctx.targets, tonumber(dx), tonumber(dy), ctx.area)
+  K.weights[key][kind] = next_state
+  return true
+end
+
+-- What a resize key does on a workspace using one of these layouts.
+function K.resize(dx, dy)
+  local ok, err = pcall(function()
+    local active = hl.get_active_window()
+    local ws = active and active.workspace
+    local layout = ws and tostring(ws.tiled_layout or "") or ""
+    if active and not active.floating and layout:match("^lua:kumiko%-") then
+      hl.dispatch(hl.dsp.layout("resize " .. math.floor(dx) .. " " .. math.floor(dy)))
+    end
+  end)
+  if not ok then note(err) end
+end
+
+-- Omarchy's resize keys (default/hypr/bindings/tiling.lua) and their steps.
+K.RESIZE_KEYS = {
+  { "SUPER + code:20", -100, 0 }, { "SUPER + code:21", 100, 0 },
+  { "SUPER + SHIFT + code:20", 0, -100 }, { "SUPER + SHIFT + code:21", 0, 100 },
+  { "SUPER + ALT + code:20", -25, 0 }, { "SUPER + ALT + code:21", 25, 0 },
+  { "SUPER + SHIFT + ALT + code:20", 0, -25 }, { "SUPER + SHIFT + ALT + code:21", 0, 25 },
+  { "SUPER + CTRL + code:20", -300, 0 }, { "SUPER + CTRL + code:21", 300, 0 },
+  { "SUPER + CTRL + SHIFT + code:20", 0, -300 }, { "SUPER + CTRL + SHIFT + code:21", 0, 300 },
+}
+
+function K.status()
+  local parts = { "kumiko " .. K.version, "layouts " .. table.concat(K.registered or {}, ",") }
+  if #K.errors > 0 then parts[#parts + 1] = "errors " .. #K.errors .. ": " .. K.errors[#K.errors] end
+  return table.concat(parts, "; ")
+end
+
+local ok, err = pcall(function()
+  K.registered = {}
+  for _, kind in ipairs(KINDS) do
+    hl.layout.register("kumiko-" .. kind, {
+      recalculate = function(ctx)
+        local fine, problem = pcall(recalculate, kind, ctx)
+        if not fine then note(problem) end
+      end,
+      layout_msg = function(ctx, msg)
+        local fine, handled = pcall(message, kind, ctx, msg)
+        if not fine then note(handled) return false end
+        return handled
+      end,
+    })
+    K.registered[#K.registered + 1] = "lua:kumiko-" .. kind
+  end
+  for _, key in ipairs(K.RESIZE_KEYS) do
+    local dx, dy = key[2], key[3]
+    hl.bind(key[1], function() K.resize(dx, dy) end, { description = "Kumiko: resize in Grid, Columns or Rows" })
+  end
+end)
+if not ok then note(err) end
+
+kumiko = K
+return K

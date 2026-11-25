@@ -97,6 +97,10 @@ LayoutButton.qml         the layout button (two instances, left/right; one shows
 LayoutMenu.qml           the layout button's dropdown (U3, C1)
 SettingsPanel.qml        Kumiko's settings on right-click (U8)
 bin/kumiko-layout        sets a workspace's layout through Omarchy's own mode
+hypr/kumiko.lua          the optional Lua layouts (Grid, Columns, Rows) + resize binds
+install.sh, uninstall.sh link hypr/kumiko.lua and add/remove its hyprland.lua block
+tests/layouts.test.lua   the layout math and wiring in real Lua (lua tests/layouts.test.lua)
+tests/install.sh         the installer round trip + the block in a nested Hyprland
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
 shaders/                 monochrome icon shader (.frag source + compiled .qsb)
 i18n/                    en, zh-CN strings

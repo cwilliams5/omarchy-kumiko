@@ -42,5 +42,8 @@
   "namesHeader": "名称",
   "nameRow": "工作区 %1",
   "nameTaken": "工作区 %1 已使用此名称",
-  "nameNotSaved": "无法保存名称（请查看设置文件）"
+  "nameNotSaved": "无法保存名称（请查看设置文件）",
+  "grid": "网格",
+  "columns": "列",
+  "rows": "行"
 }

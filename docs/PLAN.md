@@ -196,16 +196,19 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 
 ### D. Extra layouts (optional Lua module, goal 4)
 
-- [ ] D1 `hypr/kumiko.lua`: `hl.layout.register` for `kumiko-grid` (fills the
+- [x] D1 `hypr/kumiko.lua`: `hl.layout.register` for `kumiko-grid` (fills the
   last row; donor idea: qempexe/omarchy-tableau's Mosaic, MIT), `kumiko-columns`,
   `kumiko-rows`.
+  *Done 2026-11-24:* grid (fills the last row: 3 → 2+1), columns, rows, with per-workspace weights; `tests/layouts.test.lua` (77 checks, real Lua, stand-in hl); the widget offers them only while the module is loaded (`hyprctl repl` probe at start and on reload) and reads them back through Lua `tiled_layout`. Glyphs: grid F0570, columns F056D, rows F056F.
 - [ ] D2 Resize: weights per workspace changed through `layout_msg`; extra
   binds on Omarchy's Super+-/= combos that act only on Kumiko layouts. Verify
   with real keys that both binds fire (simulated keys never trigger binds:
   test the action with `hyprctl`, Cody presses the keys).
+  *Built 2026-11-24:* boundary moves like dwindle's (a negative step moves it left/up, either side focused; measured in nested); 12 binds mirror Omarchy's resize keys and act only on a tiled window on a `lua:kumiko-*` workspace. Widget test: grid placement, a resize, a reload keeping the grid, columns, rows (124 checks). **Left: Cody presses the real keys** (both binds on one combo must fire).
 - [ ] D3 Focus and swap on 3, 5 and 6 windows (the spike only tested 2x2);
   window order after a config reload.
-- [ ] D4 README optional setup: the one `require` line.
+- [x] D4 README optional setup: the one `require` line.
+  *Done:* `install.sh` / `uninstall.sh` (Latch's, adapted: link + marked block with Omarchy's require_optional), `tests/install.sh` (20 checks: byte-for-byte round trip, refuses others' files, loads in nested, binds not doubled on reload, plugin removed = absent).
 - [ ] D5 Watch for Hyprland 0.56.2's content-smaller-than-tile bug.
 
 ### E. Scenes (goal 5)
@@ -253,6 +256,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: D1, D4 done, D2 built (needs Cody's real keys), D3 partly (2x2 and 3-window grid in tests; 5/6 windows and window order after reload untested). Next: install the layouts on Cody's machine (his go), the key test.
 - 2026-11-24: B5 done (Latch shows names). Phase B complete. Next: C4-C5, then D (Lua layouts).
 - 2026-11-24: B4 done (unplug/replug keeps names; visitors keep their home name). Next: B5 (Latch).
 - 2026-11-24: B3 done (rename in the settings panel). Next: B4 (two monitors), B5 (Latch), then C4-C5, D.

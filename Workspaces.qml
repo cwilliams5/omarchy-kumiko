@@ -179,6 +179,16 @@ BarWidget {
       runCommand(["omarchy-hyprland-workspace-layout-toggle"])
     }
   }
+  // Kumiko's Lua layouts (hypr/kumiko.lua) are offered only while the module
+  // is loaded in Hyprland: asked at start and after every config reload.
+  property bool luaLayouts: false
+  Process {
+    id: luaProbe
+    command: ["timeout", "3", "hyprctl", "repl", "return kumiko and kumiko.version or 'none'"]
+    stdout: StdioCollector { onStreamFinished: root.luaLayouts = /^[0-9]+\.[0-9]+/.test(text.trim()) }
+  }
+  function probeLua() { if (!luaProbe.running) luaProbe.running = true }
+
   // Sets the layout of the workspace in view (the layout menu), through
   // bin/kumiko-layout: Omarchy's own mode, like Super+L but to a chosen one.
   function setLayout(mode) {
@@ -219,6 +229,7 @@ BarWidget {
     result.activeSpecial = activeSpecial
     result.layout = activeMode
     result.block = block
+    result.luaLayouts = luaLayouts
     result.settings = settingsStore.settings
     result.settingsProblem = settingsStore.problem
     result.layoutError = layoutError
@@ -288,7 +299,12 @@ BarWidget {
       root.layoutError = ""
       modeProcess.workspace = root.activeWorkspaceId
       modeProcess.generation = root.modeGeneration
-      modeProcess.command = ["timeout", "3", "omarchy-hyprland-workspace-layout-current", String(root.activeWorkspaceId)]
+      // Omarchy's reader, except for Kumiko's Lua layouts: it can't parse
+      // `lua:` names and hyprctl misreports them, so those come from
+      // Hyprland's Lua (tiled_layout). The id is a number.
+      modeProcess.command = ["timeout", "3", "sh", "-c",
+        'm=$(omarchy-hyprland-workspace-layout-current "$1"); case $m in lua:*) hyprctl repl "return hl.get_workspace(\\"$1\\").tiled_layout" ;; *) printf "%s\\n" "$m" ;; esac',
+        "sh", String(root.activeWorkspaceId)]
       modeProcess.running = true
     }
   }
@@ -413,7 +429,7 @@ BarWidget {
         Hyprland.refreshMonitors()
         if (name === "moveworkspacev2" || name === "changeworkspaceid") Hyprland.refreshWorkspaces()
       }
-      if (name === "configreloaded") { root.refresh(); namesTimer.restart() }
+      if (name === "configreloaded") { root.refresh(); namesTimer.restart(); root.probeLua() }
       // A workspace's name dies with it, and Omarchy renumbers workspaces when
       // a monitor leaves or comes back (B4): names are checked again after each.
       if (name === "createworkspacev2" || name === "renameworkspace" || name === "changeworkspaceid"
@@ -424,7 +440,7 @@ BarWidget {
       if (name === "openwindow" || name === "movewindowv2" || name === "closewindow") Hyprland.refreshToplevels()
     }
   }
-  Component.onCompleted: { refresh(); namesTimer.restart() }
+  Component.onCompleted: { refresh(); namesTimer.restart(); probeLua() }
   onMonitorNameChanged: Qt.callLater(root.refresh)
   onActiveWorkspaceIdChanged: {
     if (modeCache[activeWorkspaceId]) lastMode = modeCache[activeWorkspaceId]

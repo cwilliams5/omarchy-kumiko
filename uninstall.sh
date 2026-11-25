@@ -1,0 +1,48 @@
+#!/bin/bash
+# Turns Kumiko's optional layouts off: removes the block install.sh added to
+# ~/.config/hypr/hyprland.lua and the ~/.config/hypr/kumiko.lua link, then
+# reloads Hyprland. Workspaces left on a Kumiko layout fall back to dwindle.
+# Leaves hyprland.lua exactly as it was before install.sh. Safe to run again.
+# (Latch's uninstaller, adapted.)
+#
+# For tests: KUMIKO_HYPR_DIR=<dir>, KUMIKO_NO_RELOAD=1 (as in install.sh).
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HYPR_DIR="${KUMIKO_HYPR_DIR:-$HOME/.config/hypr}"
+HYPR_MAIN="$HYPR_DIR/hyprland.lua"
+LINK="$HYPR_DIR/kumiko.lua"
+
+say() { printf '  %s\n' "$*"; }
+
+echo "Kumiko: uninstalling"
+
+if [[ -f $HYPR_MAIN ]] && grep -qF -e '-- >>> kumiko' "$HYPR_MAIN"; then
+  tmp=$(mktemp)
+  # Drop the block and the blank line install.sh put before it.
+  awk '
+    /^-- >>> kumiko/ { skip = 1; held = 0; next }
+    skip { if (/^-- <<< kumiko/) skip = 0; next }
+    /^$/ { if (held) print ""; held = 1; next }
+    { if (held) { print ""; held = 0 } print }
+    END { if (held) print "" }
+  ' "$HYPR_MAIN" >"$tmp"
+  cat "$tmp" >"$HYPR_MAIN"   # keep the file's own permissions and inode
+  rm -f "$tmp"
+  say "removed Kumiko's block from $HYPR_MAIN"
+else
+  say "no Kumiko block in $HYPR_MAIN"
+fi
+
+if [[ -L $LINK ]]; then
+  rm -f "$LINK"
+  say "removed the link $LINK"
+elif [[ -e $LINK ]]; then
+  say "left $LINK alone: it isn't Kumiko's link"
+fi
+
+if [[ -z ${KUMIKO_NO_RELOAD:-} ]] && hyprctl version >/dev/null 2>&1; then
+  hyprctl reload >/dev/null 2>&1 || true
+  say "Hyprland reloaded: the layouts are off"
+fi
+echo "Done."

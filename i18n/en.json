@@ -43,5 +43,8 @@
   "namesHeader": "Names",
   "nameRow": "Workspace %1",
   "nameTaken": "Workspace %1 already has that name",
-  "nameNotSaved": "Couldn't save the name (see the settings file)"
+  "nameNotSaved": "Couldn't save the name (see the settings file)",
+  "grid": "Grid",
+  "columns": "Columns",
+  "rows": "Rows"
 }

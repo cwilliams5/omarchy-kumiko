@@ -22,7 +22,7 @@ Item {
   property bool open: false
   property bool popoutSwitchClosing: false
   property int cursor: -1
-  readonly property var layouts: Policy.layoutChoices()
+  readonly property var layouts: Policy.layoutChoices(hostWidget.luaLayouts)
 
   function toggle() { open ? close() : show() }
   function show() {
