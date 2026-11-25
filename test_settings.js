@@ -10,7 +10,19 @@ const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
 assert.deepEqual(clean(S.defaults()), { displayMode: 'icons', layoutButtonSide: 'left', layoutClick: 'menu', slots: 5,
-  showSpecialWorkspaces: true, iconSize: 16, iconSpacing: 8, iconClickFocusesWindow: false, windowNameMaxWidth: 100 });
+  showSpecialWorkspaces: true, iconSize: 16, iconSpacing: 8, iconClickFocusesWindow: false, windowNameMaxWidth: 100, names: {} });
+
+// names (B1): the allow-list, by workspace number, unique ignoring case
+for (const ok of ['Main', 'Media', 'RDP', 'Game', '研发', '🦉 owl', 'emptiness', 'x'.repeat(32)]) assert.equal(S.nameProblem(ok), '', ok);
+for (const bad of ['', ' Main', 'Main ', '2nd', '+1', '-x', '~1', 'e+1', 'r-2', 'm~1', 'special', 'Special x', 'name:x', 'empty',
+  'emptynm', 'prev', 'previous', 'a\nb', 'tab\there', 'quo"te', 'back\\slash', 'x'.repeat(33), 7, null]) assert.notEqual(S.nameProblem(bad), '', JSON.stringify(bad));
+let rn = S.read(JSON.stringify({ names: { 1: 'Main', 2: 'main', 3: 'Com', 4: 'e+1', 0: 'Zero', 101: 'Far', x: 'Y' } }));
+assert.deepEqual(clean(rn.settings.names), { 1: 'Main', 3: 'Com' });
+assert.equal(rn.warnings.length, 5, 'one warning per refused name');
+assert.deepEqual(clean(S.read('{"names": []}').settings.names), {}, 'not an object: none');
+assert.deepEqual(clean(S.merge({}, { names: { 1: 'Main' } })), { names: { 1: 'Main' } });
+assert.equal(S.merge({}, { names: { 1: 'e+1' } }), null, 'a save with a refused name is refused');
+assert.equal(S.merge({}, { names: { 1: 'A', 2: 'a' } }), null, 'and with a duplicate');
 assert.equal(S.read('{"showSpecialWorkspaces": false}').settings.showSpecialWorkspaces, false);
 assert.equal(S.read('{"showSpecialWorkspaces": "no"}').settings.showSpecialWorkspaces, true, 'a bool must be a JSON boolean');
 assert.equal(S.read('{"iconClickFocusesWindow": 1}').settings.iconClickFocusesWindow, false);

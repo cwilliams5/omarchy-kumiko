@@ -57,7 +57,8 @@ BarWidget {
   readonly property var workspaceSnapshot: Hyprland.workspaces.values.map(function(ws) {
     return {id: ws.id, name: ws.name, monitorName: ws.monitor ? ws.monitor.name : "", windows: ws.toplevels.values}
   })
-  readonly property var groups: Policy.partition(workspaceSnapshot, monitorName, block, activeWorkspaceId, monitors, settingsStore.settings.slots)
+  readonly property var groups: Policy.partition(workspaceSnapshot, monitorName, block, activeWorkspaceId, monitors,
+    settingsStore.settings.slots, settingsStore.settings.names)
   readonly property var minimizedWindows: Hyprland.toplevels.values.filter(function(window) {
     return window.workspace && Policy.kind(window.workspace.name) === "minimized"
   })
@@ -306,6 +307,42 @@ BarWidget {
     }
   }
   Process { id: editorProcess }
+
+  // --- Names (B1): Hyprland's own workspace names, from kumiko.json. One bar
+  // applies them (the notifying one), at start, when a workspace is created
+  // (Hyprland forgets a name with its workspace), after a config reload, and
+  // when the names change. `appliedNames` is what Kumiko set, so a name it
+  // gave that's no longer wanted goes back to the number, and one someone
+  // else set is left alone.
+  property var appliedNames: ({})
+  readonly property var wantedNames: settingsStore.settings.names
+  onWantedNamesChanged: namesTimer.restart()
+  function applyNames() {
+    if (!settingsStore.notifier) return
+    if (renameProcess.running) { renameProcess.again = true; return }
+    var list = Policy.renames(workspaceSnapshot, wantedNames, appliedNames)
+    // A name no longer wanted is put back in this pass, or its workspace is
+    // gone and the name with it: what Kumiko has set is now just the wanted.
+    var next = {}
+    for (var key in wantedNames) next[key] = wantedNames[key]
+    appliedNames = next
+    var expression = Policy.renameDispatch(list)
+    if (!expression) return
+    renameProcess.command = ["timeout", "5", "hyprctl", "dispatch", expression]
+    renameProcess.running = true
+  }
+  Timer { id: namesTimer; interval: 60; onTriggered: root.applyNames() }
+  Process {
+    id: renameProcess
+    property bool again: false
+    stdout: StdioCollector {
+      onStreamFinished: if (text.trim() && text.trim() !== "ok") console.warn("Kumiko: renaming workspaces: " + text.trim())
+    }
+    onExited: {
+      Hyprland.refreshWorkspaces()
+      if (again) { again = false; namesTimer.restart() }
+    }
+  }
   Process {
     id: actionProcess
     // hyprctl answers errors on stdout with exit 0; anything but "ok" (or a
@@ -338,14 +375,15 @@ BarWidget {
         Hyprland.refreshMonitors()
         if (name === "moveworkspacev2" || name === "changeworkspaceid") Hyprland.refreshWorkspaces()
       }
-      if (name === "configreloaded") root.refresh()
+      if (name === "configreloaded") { root.refresh(); namesTimer.restart() }
+      if (name === "createworkspacev2" || name === "renameworkspace") namesTimer.restart()
       // A just-mapped window can reach the Wayland list before IPC metadata.
       // Moves also change minimized-origin tags; refresh identities on these
       // events rather than retaining the initial PID/class/tag snapshot.
       if (name === "openwindow" || name === "movewindowv2" || name === "closewindow") Hyprland.refreshToplevels()
     }
   }
-  Component.onCompleted: refresh()
+  Component.onCompleted: { refresh(); namesTimer.restart() }
   onMonitorNameChanged: Qt.callLater(root.refresh)
   onActiveWorkspaceIdChanged: {
     if (modeCache[activeWorkspaceId]) lastMode = modeCache[activeWorkspaceId]

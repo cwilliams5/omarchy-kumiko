@@ -31,7 +31,52 @@ var SPEC = {
   // instead of acting like a click on the workspace (U6).
   iconClickFocusesWindow: { type: "bool", fallback: false },
   // How wide a window's name may get in "names" mode, in Omarchy's spacing units.
-  windowNameMaxWidth: { type: "int", min: 40, max: 400, fallback: 100 }
+  windowNameMaxWidth: { type: "int", min: 40, max: 400, fallback: 100 },
+  // Workspace names (B1), by Hyprland's workspace number: { "1": "Main" }.
+  // A second monitor's workspaces are 11-20 (Omarchy's blocks). Applied as
+  // Hyprland's own names, so every program sees them.
+  names: { type: "names", fallback: {} }
+}
+
+// --- Workspace names (B1). An allow-list, checked before anything else: a
+// name only reaches Hyprland's Lua (through luaQuote) once it has passed.
+// Hyprland reads some words as workspace selectors (numbers, "special",
+// "name:", "empty", "prev"/"previous", "e+1", "r-1", "m~1", "+1"), so a name
+// that could look like one is refused rather than repaired.
+var NAME_MAX = 32
+function nameProblem(name) {
+  if (typeof name !== "string") return "isn't text"
+  var trimmed = name.trim()
+  if (trimmed === "") return "is empty"
+  if (trimmed !== name) return "starts or ends with a space"
+  if (Array.from(name).length > NAME_MAX) return "is longer than " + NAME_MAX + " characters"
+  if (/[\u0000-\u001f\u007f]/.test(name)) return "has a control character"
+  if (/["\\]/.test(name)) return "has a quote or backslash"
+  if (/^[0-9+\-~]/.test(name)) return "starts with a digit, +, - or ~ (Hyprland would read it as a number)"
+  if (/^(special|name:|empty|prev|previous)/i.test(name)) return "starts with a word Hyprland reads as a selector"
+  if (/^[erm][+\-~]/i.test(name)) return "looks like a relative selector (e+1, r-1, m~1)"
+  return ""
+}
+function isWorkspaceKey(key) { return /^[1-9][0-9]?$/.test(key) || key === "100" }
+
+// { names: {id: name}, warnings: [...] }: the usable ones. Names must be
+// unique (ignoring case): a duplicate keeps the lowest workspace's.
+function readNames(value) {
+  var names = {}, warnings = []
+  if (!isPlainObject(value)) return { names: names, warnings: value === undefined ? [] : ["names isn't an object ({ \"1\": \"Main\" })"] }
+  var keys = Object.keys(value).sort(function(a, b) { return Number(a) - Number(b) })
+  var seen = {}
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i], name = value[key]
+    if (!isWorkspaceKey(key)) { warnings.push("names: \"" + key + "\" isn't a workspace number (1-100)"); continue }
+    var problem = nameProblem(name)
+    if (problem) { warnings.push("names: workspace " + key + "'s name " + problem); continue }
+    var folded = name.toLowerCase()
+    if (has(seen, folded)) { warnings.push("names: \"" + name + "\" is already workspace " + seen[folded] + "'s"); continue }
+    seen[folded] = key
+    names[key] = name
+  }
+  return { names: names, warnings: warnings }
 }
 
 function isPlainObject(value) {
@@ -42,7 +87,7 @@ function has(object, key) { return Object.prototype.hasOwnProperty.call(object, 
 
 function defaults() {
   var out = {}
-  for (var key in SPEC) out[key] = SPEC[key].fallback
+  for (var key in SPEC) out[key] = SPEC[key].type === "names" ? {} : SPEC[key].fallback
   return out
 }
 
@@ -52,6 +97,7 @@ function valid(key, value) {
   if (!spec) return undefined
   if (spec.type === "enum") return spec.values.indexOf(value) !== -1 ? value : undefined
   if (spec.type === "bool") return typeof value === "boolean" ? value : undefined
+  if (spec.type === "names") return isPlainObject(value) && readNames(value).warnings.length === 0 ? value : undefined
   if (spec.type === "int") {
     return typeof value === "number" && Math.floor(value) === value && value >= spec.min && value <= spec.max
       ? value : undefined
@@ -73,6 +119,12 @@ function read(text) {
   var settings = defaults(), warnings = []
   for (var key in SPEC) {
     if (!has(parsed, key)) continue
+    if (SPEC[key].type === "names") {
+      var read = readNames(parsed[key])
+      settings[key] = read.names
+      warnings = warnings.concat(read.warnings)
+      continue
+    }
     var value = valid(key, parsed[key])
     if (value === undefined) warnings.push(key + " has a value Kumiko can't use: " + JSON.stringify(parsed[key]) + "; using " + JSON.stringify(SPEC[key].fallback))
     else settings[key] = value

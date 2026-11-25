@@ -146,15 +146,17 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 ### B. Names (goals 1 and 6)
 
   *Done 2026-11-24:* `SettingsPanel.qml` (KeyboardPanel, ButtonGroup, ToggleSwitch, NumberField saved after 350 ms, a file row via `omarchy launch config editor`); right-click on the layout button or any workspace opens it; up/down rows, left/right values, Enter. Widget test: 87 checks.
-- [ ] B1 `names` in `kumiko.json`, by monitor-local slot (1-10). Apply with
+- [x] B1 `names` in `kumiko.json`, by monitor-local slot (1-10). Apply with
   `hl.dsp.workspace.rename` at start and on `createworkspacev2`; validate
   against an allow-list before anything else (unique, not numeric or
   selector-like, 1-32 characters, no control characters; reject rather than
   repair), then `luaQuote` through `WorkspaceModel.js` only (CLAUDE.md
   rule 6). Add hostile names to `test_dispatch.js`; update
   `docs/review-notes.md`. To clear a name, rename it to its id.
-- [ ] B2 The bar shows configured names for empty workspaces too (as YASB
+  *Done 2026-11-24:* keyed by **workspace number** (a 2nd monitor's are 11-20), not slot: names must be unique, and per-slot names would repeat on every monitor. `Settings.readNames` (allow-list), `Policy.renames`/`renameDispatch`; one bar (the notifier) applies them at start, on `createworkspacev2`, `renameworkspace`, `configreloaded` and a change; a name Kumiko set that's no longer wanted goes back to the number, one someone else set is left alone. Not kept across a shell restart: `appliedNames` starts empty, so a name removed while the shell was down stays until Hyprland restarts.
+- [x] B2 The bar shows configured names for empty workspaces too (as YASB
   does), number optional.
+  *Done with B1:* placeholders carry the configured name. (A number beside the name is a possible tweak.)
 - [ ] B3 Edit names from the widget (a small rename field or panel); writes
   `kumiko.json`.
 - [ ] B4 Two monitors and renumbering: a rename travels with a workspace when
@@ -239,6 +241,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: B1, B2 done (names; 96 widget checks). Next: B3 (rename from the widget), B4, B5.
 - 2026-11-24: U2, U4, U5, U6, U8 done (the settings panel). Next: B (names), then
   C3-C5, D, E. U7 waits for Cody's list.
 - 2026-11-24: Cody decided U3 (left-click = layout menu by default) and U8

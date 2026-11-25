@@ -34,6 +34,14 @@ groups = clean(policy.partition([ws(1, 'Main'), ws(7, '7')], 'A', 0, 1, monitors
 assert.deepEqual(groups.regular.map(w => w.id), [1, 7], 'slots 0: only occupied');
 groups = clean(policy.partition([ws(9, '9')], 'A', 0, 1, monitors, 99));
 assert.equal(groups.regular.length, 10, 'slots past 10 are capped at the block');
+// names: empty workspaces show their configured name (B2); renames (B1)
+groups = clean(policy.partition([ws(1, '1')], 'A', 0, 1, monitors, 5, { 2: 'Media', 4: 'Com', 12: 'Far' }));
+assert.deepEqual(groups.regular.map(w => policy.label(w, 0)), ['1', 'Media', '3', 'Com', '5']);
+const named = [ws(1, '1'), ws(2, 'Media'), ws(3, 'Theirs'), ws(4, '4'), ws(-9, 'special:x')];
+assert.deepEqual(clean(policy.renames(named, { 1: 'Main', 2: 'Media' }, {})), [{ id: 1, name: 'Main' }], 'only what differs');
+assert.deepEqual(clean(policy.renames(named, {}, { 2: 'Media', 3: 'Mine' })), [{ id: 2, name: '2' }],
+  'a name Kumiko gave goes back to the number; one someone else changed is left alone');
+assert.deepEqual(clean(policy.renames(named, {}, {})), [], 'nothing configured: nothing renamed');
 assert.equal(policy.label(ws(11, '11', 'B'), 1), '1');
 assert.equal(policy.label(ws(20, '20', 'B'), 1), '0');
 assert.equal(policy.label(ws(10, '10'), 0), '0');

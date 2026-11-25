@@ -94,6 +94,19 @@ if (lua) {
     ['workspace.toggle_special|scratchpad', 'focus|{window=address:0xabc}', 'window.alter_zorder|{mode=top,window=address:0xabc}']);
 }
 
+// --- names (B1): renames run through the real Lua, names arrive as data
+assert.equal(policy.renameDispatch([]), '');
+assert.equal(policy.renameDispatch([{ id: 'x', name: 'A' }, { id: 1.5, name: 'B' }]), '', 'only whole workspace numbers');
+if (lua) {
+  const stand_in_rename = stand_in.replace('workspace = { toggle_special', 'workspace = { rename = dsp("workspace.rename"), toggle_special');
+  const renamed = expr => runLua(stand_in_rename, expr).split('\n').filter(Boolean);
+  assert.deepEqual(renamed(policy.renameDispatch([{ id: 1, name: 'Main' }, { id: 2, name: '研发 🦉' }])),
+    ['workspace.rename|{name=Main,workspace=1}', 'workspace.rename|{name=研发 🦉,workspace=2}']);
+  // Past the allow-list, but quoting still holds (defense in depth).
+  assert.deepEqual(renamed(policy.renameDispatch([{ id: 3, name: '"); error("pwned") --' }])),
+    ['workspace.rename|{name="); error("pwned") --,workspace=3}']);
+}
+
 // --- Omarchy's per-monitor block file
 const blocks = policy.parseBlocks('0\teDP-1\tSharp x\n1\tHDMI-A-1\tDell y\n\nbad line\n2\tconstructor\tz\n-1\tneg\tq\n');
 assert.deepEqual(clean(blocks), { 'eDP-1': 0, 'HDMI-A-1': 1, constructor: 2 });

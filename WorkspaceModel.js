@@ -40,7 +40,7 @@ function label(workspace, localBlock) {
 // `slots`: like Omarchy's widget, workspaces 1..slots of this monitor's block
 // always show, empty or not (0: only workspaces with windows, and the active
 // one). One that exists but sits on another monitor isn't shown twice.
-function partition(workspaces, monitorName, localBlock, activeId, monitors, slots) {
+function partition(workspaces, monitorName, localBlock, activeId, monitors, slots, names) {
   var regular = [], overlays = []
   for (var i = 0; i < workspaces.length; i++) {
     var ws = workspaces[i], type = kind(ws.name)
@@ -64,7 +64,10 @@ function partition(workspaces, monitorName, localBlock, activeId, monitors, slot
   for (var n = 1; n <= always; n++) {
     var id = localBlock * 10 + n, existing = null
     for (var k = 0; k < workspaces.length; k++) if (workspaces[k].id === id) existing = workspaces[k]
-    if (!existing) regular.push({ id: id, name: String(id), monitorName: monitorName, windows: [], empty: true })
+    // An empty workspace doesn't exist in Hyprland yet: it shows its name
+    // from the settings (B2); Kumiko renames it when it's created.
+    var configured = names && Object.prototype.hasOwnProperty.call(names, String(id)) ? names[String(id)] : ""
+    if (!existing) regular.push({ id: id, name: configured || String(id), monitorName: monitorName, windows: [], empty: true })
     else if ((!existing.monitorName || existing.monitorName === monitorName) && regular.indexOf(existing) === -1) regular.push(existing)
   }
   regular.sort(function(a, b) {
@@ -200,4 +203,35 @@ function focusWindow(windowAddress, activeSpecial) {
   return chunk(closeSpecial(activeSpecial).concat([
     "hl.dsp.focus({ " + target + " })",
     "hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })"]))
+}
+
+// --- Names (B1). Renames that bring Hyprland's names in line with the
+// settings: [{ id, name }]. `wanted` is the checked names map (Settings.js
+// readNames); `applied` is what Kumiko set last time, so a name it gave and
+// that's no longer wanted goes back to the number, while a name someone else
+// set is left alone.
+function renames(workspaces, wanted, applied) {
+  var out = []
+  for (var i = 0; i < workspaces.length; i++) {
+    var ws = workspaces[i]
+    if (!(ws.id > 0)) continue
+    var key = String(ws.id), current = String(ws.name)
+    var want = Object.prototype.hasOwnProperty.call(wanted, key) ? wanted[key] : ""
+    if (want && current !== want) out.push({ id: ws.id, name: want })
+    else if (!want && applied && Object.prototype.hasOwnProperty.call(applied, key) && current === applied[key] && current !== key)
+      out.push({ id: ws.id, name: key })
+  }
+  return out
+}
+
+// One dispatch for all of them; "" for none. Names come from readNames (the
+// allow-list) and still go through luaQuote.
+function renameDispatch(list) {
+  var steps = []
+  for (var i = 0; i < list.length; i++) {
+    var id = Number(list[i].id)
+    if (!(id > 0) || Math.floor(id) !== id) continue
+    steps.push("hl.dsp.workspace.rename({ workspace = " + luaQuote(String(id)) + ", name = " + luaQuote(String(list[i].name)) + " })")
+  }
+  return steps.length ? chunk(steps) : ""
 }

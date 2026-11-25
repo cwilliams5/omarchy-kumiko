@@ -231,6 +231,12 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   settings (a toggle) is computed after that read; a failed save rolls back
   and says so; a Konospaces-era bar entry is copied in once. Nothing is ever
   written to `shell.json`.
+- **Names** (B1, B2): `names` in `kumiko.json`, by workspace number
+  (`{ "1": "Main" }`; a second monitor's are 11-20). `Settings.readNames`
+  checks them (the allow-list in `docs/review-notes.md`); the notifying bar
+  renames Hyprland's workspaces to them (`Policy.renames`, one dispatch),
+  at start, on `createworkspacev2`/`renameworkspace`/`configreloaded`, and
+  when they change. Empty workspaces show their name from the settings.
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`

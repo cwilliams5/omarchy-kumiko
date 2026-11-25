@@ -416,6 +416,23 @@ ipc rightClickChip 1 >/dev/null
 check "right-click on a workspace opens the settings too" true "$(ipc settingsPanel | jq -r .open)"
 check "the display mode is in the panel (no longer a right-click cycle)" original "$(fileval displayMode)"
 
+# --- 14. names (B1, B2): Hyprland's own names, from kumiko.json
+hname() { nrun hyprctl workspaces -j | jq -r --argjson id "$1" '.[] | select(.id == $id) | .name'; }
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+jq '.names = {"1": "Main", "4": "Com", "5": "e+1"}' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1.5
+check "workspace 1 is named Main in Hyprland itself" Main "$(hname 1)"
+check "the bar shows Main" Main "$(st | jq -r '.regular[] | select(.id == 1) | .label')"
+check "empty workspace 4 shows its name before it exists" Com "$(st | jq -r '.regular[] | select(.id == 4) | .label')"
+check "a refused name (e+1) is ignored: 5 stays 5" 5 "$(st | jq -r '.regular[] | select(.id == 5) | .label')"
+check "a name someone else set (Media on 2) is left alone" Media "$(hname 2)"
+ipc click Com >/dev/null; settle 1.5
+check "clicking Com goes to workspace 4" 4 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+check "which Hyprland now calls Com" Com "$(hname 4)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+jq 'del(.names["1"])' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1.5
+check "a name taken out goes back to the number" 1 "$(hname 1)"
+check "and Media (not Kumiko's) still stands" Media "$(hname 2)"
+
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
 check "Hyprland refused nothing" "" "$(grep '^REPLY-ERROR' "$dir/calls.txt" | head -2)"
