@@ -155,6 +155,17 @@ local K2 = dofile(here .. "/hypr/kumiko.lua")
 placed = {}
 registered["kumiko-columns"].recalculate(ctx)
 check("after a reload, the same sizes", K2 ~= K and placed[1] and close(placed[1].w, before) and not close(before, 300))
+-- patterns: sizes read for a capture and set when one opens
+check("a workspace's sizes, as lines", K2.workspace_weights(3):match("^3\tcolumns\tcols\t") ~= nil)
+check("none: a word, not an empty answer", K2.workspace_weights(42) == "none")
+check("set_weights takes numbers", K2.set_weights(5, "rows", { rows = { 1, 3 } }) == true and close(K2.weights["5"].rows.rows[2], 3))
+check("and saves them", (read(weights_file) or ""):match("\n?5\trows\trows\t1,3\n") ~= nil)
+for _, bad in ipairs({ { 5, "spiral", { rows = { 1 } } }, { 0, "rows", { rows = { 1 } } }, { 1.5, "rows", { rows = { 1 } } },
+    { 5, "rows", { diag = { 1 } } }, { 5, "rows", { rows = { 0 } } }, { 5, "rows", { rows = { "1" } } }, { 5, "rows", { rows = {} } },
+    { 5, "rows", "rows" }, { 5, "rows", { rows = { 0 / 0 } } } }) do
+  check("set_weights refuses " .. tostring(bad[2]) .. " " .. tostring(bad[1]), K2.set_weights(bad[1], bad[2], bad[3]) == false)
+end
+check("a refused set changes nothing", close(K2.weights["5"].rows.rows[2], 3))
 local real = os.getenv
 os.getenv = function(name) if name == "HYPRLAND_INSTANCE_SIGNATURE" then return nil end return real(name) end
 check("outside Hyprland (no instance): no file, nothing saved", K2.weights_path() == nil and K2.save() == false and K2.load() == false)

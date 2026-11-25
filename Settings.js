@@ -78,7 +78,14 @@ var SPEC = {
   // Workspace names (B1), by Hyprland's workspace number: { "1": "Main" }.
   // A second monitor's workspaces are 11-20 (Omarchy's blocks). Applied as
   // Hyprland's own names, so every program sees them.
-  names: { type: "names", fallback: {} }
+  names: { type: "names", fallback: {} },
+  // Patterns (phase E, docs/PATTERNS.md): saved workspace arrangements, by
+  // name (readPatterns says what one holds), the workspace each is assigned
+  // to ({ "2": "Music" }), and whether assigned ones open at login (otherwise
+  // on the first visit to their workspace in a session).
+  patterns: { type: "patterns", fallback: {} },
+  assign: { type: "assign", fallback: {} },
+  patternsAtLogin: { type: "bool", fallback: false }
 }
 
 // Before U7, one key, displayMode, chose icons, app names, full-colour icons
@@ -143,6 +150,120 @@ function readNames(value) {
   return { names: names, warnings: warnings }
 }
 
+// --- Patterns (E1). Checked before use; anything that would reach a command
+// or Hyprland's Lua passes an allow-list here first, and the rest is dropped
+// with a warning, never repaired.
+//   patterns: { "<name>": {
+//     layout: one of LAYOUT_MODES (optional),
+//     weights: { cols|rows|last: [positive numbers] } (Kumiko's layouts),
+//     alreadyOpen: "bring" (move it here, the default) | "new" (start another),
+//     places: [ { app: desktop entry id ("" for none), class: the window
+//                 class, x, y: its centre (0..1 of the arrangement),
+//                 keep: "off" | "follow" | "quiet" } ] } }
+//   assign: { "<workspace number>": "<pattern name>" }
+var LAYOUT_MODES = ["dwindle", "master", "monocle", "scrolling", "floating", "lua:kumiko-grid", "lua:kumiko-columns", "lua:kumiko-rows"]
+var MAX_PATTERNS = 32, MAX_PLACES = 16, MAX_WEIGHTS = 64
+// A desktop entry id, without ".desktop": started as an argument, never
+// through a shell, and looked up among the installed entries first. Spaces
+// and @ are fine (web apps have them); paths, quotes, control characters and
+// a leading "-" (an option) are not.
+function appProblem(app) {
+  if (typeof app !== "string") return "isn't text"
+  if (app === "") return ""
+  if (app.length > 128) return "is too long"
+  if (/^[\s\-.]/.test(app)) return "starts with a space, - or ."
+  if (/[\/\\"'`$\u0000-\u001f\u007f]/.test(app)) return "has a character an app id can't have"
+  if (/\.desktop$/.test(app)) return "ends with .desktop (leave it off)"
+  return ""
+}
+// A window class: matched exactly (Kumiko escapes it for the rule).
+function classProblem(cls) {
+  if (typeof cls !== "string" || cls === "") return "isn't text"
+  if (cls.length > 256) return "is too long"
+  if (/[\u0000-\u001f\u007f]/.test(cls)) return "has a control character"
+  return ""
+}
+function readWeights(value) {
+  if (value === undefined) return {}
+  if (!isPlainObject(value)) return null
+  var out = {}
+  for (var axis in value) {
+    if (!has(value, axis)) continue
+    if (["cols", "rows", "last"].indexOf(axis) === -1) return null
+    var list = value[axis]
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_WEIGHTS) return null
+    for (var i = 0; i < list.length; i++) if (typeof list[i] !== "number" || !(list[i] > 0) || !isFinite(list[i])) return null
+    out[axis] = list.slice()
+  }
+  return out
+}
+function readPattern(value) {
+  if (!isPlainObject(value)) return { problem: "isn't an object" }
+  var out = { layout: "", weights: {}, alreadyOpen: "bring", places: [] }
+  if (has(value, "layout")) {
+    if (LAYOUT_MODES.indexOf(value.layout) === -1) return { problem: "has a layout Kumiko doesn't set" }
+    out.layout = value.layout
+  }
+  var weights = readWeights(value.weights)
+  if (weights === null) return { problem: "has sizes (weights) Kumiko can't use" }
+  out.weights = weights
+  if (has(value, "alreadyOpen")) {
+    if (value.alreadyOpen !== "bring" && value.alreadyOpen !== "new") return { problem: "alreadyOpen isn't \"bring\" or \"new\"" }
+    out.alreadyOpen = value.alreadyOpen
+  }
+  var places = has(value, "places") ? value.places : []
+  if (!Array.isArray(places) || places.length > MAX_PLACES) return { problem: "places isn't a list of up to " + MAX_PLACES }
+  for (var i = 0; i < places.length; i++) {
+    var p = places[i], n = i + 1
+    if (!isPlainObject(p)) return { problem: "place " + n + " isn't an object" }
+    var app = has(p, "app") ? p.app : ""
+    var problem = appProblem(app)
+    if (problem) return { problem: "place " + n + "'s app " + problem }
+    problem = classProblem(p["class"])
+    if (problem) return { problem: "place " + n + "'s class " + problem }
+    var x = has(p, "x") ? p.x : 0.5, y = has(p, "y") ? p.y : 0.5
+    if (typeof x !== "number" || typeof y !== "number" || !(x >= 0 && x <= 1) || !(y >= 0 && y <= 1)) return { problem: "place " + n + "'s position isn't 0 to 1" }
+    var keep = has(p, "keep") ? p.keep : "off"
+    if (["off", "follow", "quiet"].indexOf(keep) === -1) return { problem: "place " + n + "'s keep isn't off, follow or quiet" }
+    out.places.push({ app: app, "class": p["class"], x: x, y: y, keep: keep })
+  }
+  return { pattern: out }
+}
+// { patterns: {name: pattern}, warnings }
+function readPatterns(value) {
+  var patterns = {}, warnings = []
+  if (value === undefined) return { patterns: patterns, warnings: warnings }
+  if (!isPlainObject(value)) return { patterns: patterns, warnings: ["patterns isn't an object ({ \"Music\": { ... } })"] }
+  var seen = {}, count = 0
+  for (var name in value) {
+    if (!has(value, name)) continue
+    var problem = nameProblem(name)
+    if (problem) { warnings.push("patterns: the name \"" + name + "\" " + problem); continue }
+    if (has(seen, name.toLowerCase())) { warnings.push("patterns: \"" + name + "\" is already a pattern (names ignore case)"); continue }
+    if (count >= MAX_PATTERNS) { warnings.push("patterns: more than " + MAX_PATTERNS + "; \"" + name + "\" skipped"); continue }
+    var read = readPattern(value[name])
+    if (read.problem) { warnings.push("patterns: \"" + name + "\" " + read.problem); continue }
+    seen[name.toLowerCase()] = true
+    count++
+    patterns[name] = read.pattern
+  }
+  return { patterns: patterns, warnings: warnings }
+}
+// { assign: {id: name}, warnings }: only workspace numbers, only patterns
+// that exist.
+function readAssign(value, patterns) {
+  var assign = {}, warnings = []
+  if (value === undefined) return { assign: assign, warnings: warnings }
+  if (!isPlainObject(value)) return { assign: assign, warnings: ["assign isn't an object ({ \"2\": \"Music\" })"] }
+  for (var key in value) {
+    if (!has(value, key)) continue
+    if (!isWorkspaceKey(key)) { warnings.push("assign: \"" + key + "\" isn't a workspace number (1-100)"); continue }
+    if (typeof value[key] !== "string" || !has(patterns, value[key])) { warnings.push("assign: workspace " + key + "'s pattern isn't one of the patterns"); continue }
+    assign[key] = value[key]
+  }
+  return { assign: assign, warnings: warnings }
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }
@@ -151,7 +272,7 @@ function has(object, key) { return Object.prototype.hasOwnProperty.call(object, 
 
 function defaults() {
   var out = {}
-  for (var key in SPEC) out[key] = SPEC[key].type === "names" ? {} : SPEC[key].fallback
+  for (var key in SPEC) out[key] = ["names", "patterns", "assign"].indexOf(SPEC[key].type) !== -1 ? {} : SPEC[key].fallback
   return out
 }
 
@@ -162,6 +283,14 @@ function valid(key, value) {
   if (spec.type === "enum") return spec.values.indexOf(value) !== -1 ? value : undefined
   if (spec.type === "bool") return typeof value === "boolean" ? value : undefined
   if (spec.type === "names") return isPlainObject(value) && readNames(value).warnings.length === 0 ? value : undefined
+  if (spec.type === "patterns") return isPlainObject(value) && readPatterns(value).warnings.length === 0 ? value : undefined
+  // A pattern name for each workspace number; whether the pattern exists is
+  // checked when the file is read (the two keys are saved together).
+  if (spec.type === "assign") {
+    if (!isPlainObject(value)) return undefined
+    for (var key in value) if (has(value, key) && (!isWorkspaceKey(key) || typeof value[key] !== "string" || nameProblem(value[key]))) return undefined
+    return value
+  }
   if (spec.type === "int") {
     return typeof value === "number" && Math.floor(value) === value && value >= spec.min && value <= spec.max
       ? value : undefined
@@ -191,9 +320,22 @@ function read(text) {
       warnings = warnings.concat(read.warnings)
       continue
     }
+    if (SPEC[key].type === "patterns") {
+      var readP = readPatterns(parsed[key])
+      settings[key] = readP.patterns
+      warnings = warnings.concat(readP.warnings)
+      continue
+    }
+    if (SPEC[key].type === "assign") continue
     var value = valid(key, parsed[key])
     if (value === undefined) warnings.push(key + " has a value Kumiko can't use: " + JSON.stringify(parsed[key]) + "; using " + JSON.stringify(SPEC[key].fallback))
     else settings[key] = value
+  }
+  // After patterns: an assignment names one.
+  if (has(parsed, "assign")) {
+    var readA = readAssign(parsed.assign, settings.patterns)
+    settings.assign = readA.assign
+    warnings = warnings.concat(readA.warnings)
   }
   return { settings: settings, raw: parsed, problems: [], warnings: warnings }
 }

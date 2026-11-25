@@ -17,13 +17,15 @@ YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
 his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
 installed with `install.sh`, resizing confirmed with Cody's real keys).
 D3 (focus and swap checked), D5 (layout sizes survive a config reload).
-C3 (the real layout read back). **Next: phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
-open: F (strict review). The repo is private; the
+C3 (the real layout read back), and phase E, patterns (built 2026-11-25:
+save, open, arrange, keep here, first visit; `docs/PATTERNS.md` "As built").
+**Next: Cody tries patterns** (none saved on his machine yet), then F
+(strict review).
 marketplace comes after F, through `go-public`.
 
-Tests: `for t in test_*.js; do node "$t"; done` (5 suites),
+Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (168, about 3 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (203, about 4 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -103,6 +105,8 @@ manifest.json            plugin manifest (bar-widget; clonedFrom omarchy.workspa
 Workspaces.qml           the widget: layout button, workspace chips, events, actions
 WorkspaceChip.qml        one workspace: label, icons, highlight, hover
 AppIcon.qml              one app icon: true colour, grayscale, theme or plain; faded
+PatternEngine.qml        patterns: save, open (plan, claims, launch, arrange), keep rules, first visits
+PatternModel.js          pure pattern decisions: capture, plan, arrange, keepRules (tested)
 SettingsStore.qml        kumiko.json: read, watch, re-read before save, problems
 Settings.js              pure settings: spec, read, merge, the old bar entry
 WorkspaceModel.js        pure policy: grouping, labels, block file, every
@@ -181,9 +185,13 @@ Omarchy facts behind each answer.
    18). So: ids are numbers, addresses must pass `isAddress`, every string
    goes through `luaQuote` (one function, tested against a real Lua with
    hostile input in `test_dispatch.js`), names the user types are checked
-   against an allow-list first (B1), titles and classes never go in at
-   all. Commands run as argv, never a shell string. `docs/review-notes.md`
-   is the explanation for the reviewer: keep it current.
+   against an allow-list first (B1), titles never go in at all, and a
+   window class only inside a rule's `match`, regex-escaped then quoted
+   (patterns, `windowRule`; tested in `test_patterns.js`). Sizes go in as
+   checked numbers. Commands run as argv, never a shell string; an app a
+   pattern starts is an installed desktop entry id that passed
+   `appProblem`. `docs/review-notes.md` is the explanation for the
+   reviewer: keep it current.
 7. **Event-driven, no polling.** At most one short process per user action.
    Most reviewed plugins polled every 1 to 5 seconds all day.
 8. **Custom layouts are selected as `lua:<name>`.** A plain name silently
@@ -284,8 +292,21 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   paths) keeps its home name. Each monitor's block belongs to the physical
   monitor (Omarchy keeps make/model/serial → block), so names by number are
   per-screen names (Cody's choice, B4).
+- **Patterns** (phase E, `docs/PATTERNS.md`): `PatternEngine.qml`, one per
+  bar (the notifying bar does the automatic part), runs one command at a
+  time. Save: the workspace in view's layout, sizes and windows (app and
+  class, centre as a fraction) into `patterns` in kumiko.json. Open: plan
+  (`PatternModel.plan`: here, bring, start, missing), the layout through
+  `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
+  app to start, the launches (Omarchy's way, argv), then once every place is
+  filled (or 30 s) the claims off and a few swaps by geometry
+  (`PatternModel.arrange`). Keep here: named rules per kept app of each
+  assigned pattern, re-added after every reload. First visit: `workspacev2`
+  to an assigned workspace not opened this session. State in the Hyprland
+  instance's runtime folder: `kumiko-rules`, `kumiko-opened`.
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`;
-  `settings`, the panel on the focused monitor's bar),
+  `settings`, the panel on the focused monitor's bar; `openPattern <name>`
+  and `savePattern <name>`, on the focused monitor's workspace in view),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`
   (no process) and, for a workspace not seen since the last refresh, one

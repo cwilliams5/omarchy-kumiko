@@ -84,8 +84,24 @@ if [ "\$*" = "-q omarchy.workspaces refresh" ]; then
 fi
 exit 0
 EOF
+# uwsm-app (how Omarchy starts an app, and so how a pattern does): logged; a
+# test app (test-NAME) opens as a window in the nested Hyprland with no rule
+# of its own, titled launched-NAME, so only Kumiko's claim can place it.
+cat > "$dir/bin/uwsm-app" <<STANDIN
+#!/bin/bash
+echo "uwsm-app \$*" >> "$dir/calls.txt"
+id=\${3%.desktop}
+case \$id in
+  test-[a-z]*) "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id \$id --title launched-\${id#test-} -e sh -c 'sleep 36000'\")" >/dev/null ;;
+esac
+STANDIN
 chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
+# Test apps, installed in the scratch HOME (the widget's DesktopEntries).
+mkdir -p "$nested_home/.local/share/applications"
+for app in alpha beta gamma; do
+  printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
+done
 
 # --- the plugin (code only) and a Quickshell config around it
 mkdir -p "$dir/repo" "$dir/cfg/Ui"
@@ -172,6 +188,12 @@ ShellRoot {
       return JSON.stringify({ open: m.open, cursor: m.cursor, modes: m.layouts.map(function(l) { return l.mode }) })
     }
     function pick(index: int): string { w.layoutMenu.pick(index); return "picked " + index }
+    function menuItems(): string { return JSON.stringify(w.layoutMenu.items.map(function(i) { return i.type + (i.name ? ":" + i.name : "") })) }
+    function menuSaveAs(name: string): string { return w.layoutMenu.saveAs(name) ? "saved" : w.layoutMenu.nameError }
+    function savePattern(name: string): string { return w.savePattern(name) || "ok" }
+    function openPattern(name: string): bool { return w.openPattern(name) }
+    function patterns(): string { return JSON.stringify(w.diagnostics().patterns) }
+    function panelDelete(name: string): string { return String(w.settingsPanel.pressDelete(name)) + "|" + w.settingsPanel.confirmDelete }
     function setLayout(mode: string): string { w.setLayout(mode); return mode }
     function restore(title: string): string {
       var windows = w.minimizedWindows
@@ -222,7 +244,7 @@ ShellRoot {
 EOF
 
 # --- the widget
-export HOME=$nested_home XDG_CONFIG_HOME=$nested_home/.config XDG_STATE_HOME=$nested_home/.local/state XDG_CACHE_HOME=$nested_home/.cache
+export HOME=$nested_home XDG_CONFIG_HOME=$nested_home/.config XDG_STATE_HOME=$nested_home/.local/state XDG_CACHE_HOME=$nested_home/.cache XDG_DATA_HOME=$nested_home/.local/share
 export HYPRLAND_INSTANCE_SIGNATURE=$nested_sig PATH="$dir/bin:$PATH" QT_QPA_PLATFORM=offscreen
 unset WAYLAND_DISPLAY
 qs -p "$dir/cfg" > "$dir/qs.log" 2>&1 &
@@ -400,7 +422,7 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "it has a row for each option, the names and the file" "layoutButtonSide layoutClick slots specialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "it has a row for each option, the names and the file" "layoutButtonSide layoutClick slots specialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 patternsAtLogin patternsHint file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
 ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
@@ -614,6 +636,88 @@ check "omarchy-shell kumiko settings opens the settings panel" true "$(ipc setti
 qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
 check "and again closes it" false "$(ipc settingsPanel | jq -r .open)"
 setcfg '.iconsShown = "unminimized" | .tooltips = true | .activeStyle = "pill" | del(.chipPadding, .iconSpacing, .labelGap, .iconColour, .colourType, .dimIcons, .iconSort)'
+
+# --- 19. Patterns (phase E): save, open (here, bring, start), arrange,
+# keep here, first visit. Test apps are test-alpha/-beta/-gamma (entries in
+# the scratch HOME); a started one comes from the uwsm-app stand-in.
+pat() { jq -r --arg p "$1" 'getpath($p | split(".")) | if . == null then "-" else (if type == "array" or type == "object" then tojson else tostring end) end' "$cfgfile" 2>/dev/null; }
+wsof() { nrun hyprctl clients -j | jq -r --arg t "$1" '[.[] | select(.title == $t)][0].workspace.id'; }
+xof() { nrun hyprctl clients -j | jq -r --arg t "$1" '[.[] | select(.title == $t)][0].at[0]'; }
+engine() { ipc patterns | jq -r "$1"; }
+waitidle() { sleep 0.5; for _ in $(seq 160); do [[ $(engine .busy) == false ]] && return 0; sleep 0.25; done; return 1; }
+editcfg() { jq "$1" "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1.2; }
+"$N" window alpha 8 >/dev/null; "$N" window beta 8 >/dev/null
+ndispatch 'hl.dsp.focus({ workspace = "8" })'; settle
+ipc setLayout lua:kumiko-columns >/dev/null; settle 1.5
+ndispatch 'hl.dsp.focus({ window = "title:alpha" })'
+neval 'kumiko.resize(200, 0)' >/dev/null; settle
+check "E2: Save as a pattern from the menu" saved "$(ipc menuSaveAs Duo)"; waitidle; settle
+check "E2: the pattern holds the layout" lua:kumiko-columns "$(pat patterns.Duo.layout)"
+check "E2: its sizes (alpha's column wider)" yes "$(jq -r '.patterns.Duo.weights.cols | if .[0] > .[1] then "yes" else "no" end' "$cfgfile")"
+check "E2: its apps, left to right, with their classes" '["test-alpha","test-beta"]|["test-alpha","test-beta"]' "$(jq -c '[.patterns.Duo.places[].app]' "$cfgfile")|$(jq -c '[.patterns.Duo.places[].class]' "$cfgfile")"
+check "E2: a name Hyprland could misread is refused" yes "$([[ $(ipc savePattern 'e+1') == *selector* ]] && echo yes || echo no)"
+check "E6: the menu lists it" '["open:Duo","save"]' "$(ipc menuItems | jq -c '[.[] | select(startswith("layout") | not)]')"
+# Open on workspace 9, where beta already is: alpha is brought from 8, and
+# the two are put in the pattern's order (alpha arrives second, goes left).
+nrun hyprctl dispatch 'hl.dsp.window.move({ workspace = "9", follow = false, window = "title:beta" })' >/dev/null
+ndispatch 'hl.dsp.focus({ workspace = "9" })'; settle
+check "E4: open Duo here" true "$(ipc openPattern Duo)"; waitidle; settle
+check "E4: alpha was brought from 8" 9 "$(wsof alpha)"
+check "E4: beta, already here, stayed" 9 "$(wsof beta)"
+check "E3: Columns, from the pattern" lua:kumiko-columns "$(neval 'return hl.get_workspace("9").tiled_layout')"
+check "E3: alpha on the left (it arrived second; a swap put it there)" yes "$([[ $(xof alpha) -lt $(xof beta) ]] && echo yes || echo no)"
+check "E3: the pattern's sizes (alpha wider)" yes "$(nrun hyprctl clients -j | jq -r '[.[] | select(.title == "alpha" or .title == "beta")] | sort_by(.at[0]) | if .[0].size[0] > .[1].size[0] then "yes" else "no" end')"
+check "E4: what it did" "here 1, brought 1, started 0" "$(engine .lastResult | sed -E 's/.*: ([0-9]+) here, ([0-9]+) brought, ([0-9]+) started.*/here \1, brought \2, started \3/')"
+# A missing app is started; its claim sends it here; then the claim ends.
+ndispatch 'hl.dsp.window.close({ window = "title:alpha" })'; settle 1
+ndispatch 'hl.dsp.focus({ workspace = "10" })'; settle
+ipc openPattern Duo >/dev/null; waitidle; settle
+check "E4: alpha, not open anywhere, was started (as Omarchy starts apps)" yes "$(grep -q '^uwsm-app -- gtk-launch test-alpha.desktop' "$dir/calls.txt" && echo yes || echo no)"
+check "E4: its window, with no rule of its own, opened here (the claim)" 10 "$(wsof launched-alpha)"
+check "E4: beta was brought" 10 "$(wsof beta)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-alpha --title later-alpha -e sh -c 'sleep 36000'\")" >/dev/null; sleep 1.5
+check "E4: afterwards the claim is off: another alpha opens where you are" 1 "$(wsof later-alpha)"
+check "E4: no claim left on Kumiko's list" "" "$(engine '.rules | map(select(startswith("kumiko-claim"))) | join(" ")')"
+# alreadyOpen "new": another is started though beta is open.
+editcfg '.patterns.Duo.alreadyOpen = "new"'
+ndispatch 'hl.dsp.focus({ workspace = "5" })'; settle
+ipc openPattern Duo >/dev/null; waitidle; settle
+check "E4: with \"start another\", a beta started here" 5 "$(wsof launched-beta)"
+check "E4: and the open beta stayed where it was" 10 "$(wsof beta)"
+# Keep here (E5): beta's new windows open on workspace 10, Duo's home.
+editcfg '.patterns.Duo.alreadyOpen = "bring" | .patterns.Duo.places[1].keep = "quiet" | .assign = {"10": "Duo"}'
+check "E5: a keep rule for beta on 10" kumiko-keep-10-2 "$(engine '.rules | map(select(startswith("kumiko-keep"))) | join(" ")')"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-beta --title kept-beta -e sh -c 'sleep 36000'\")" >/dev/null; sleep 1.5
+check "E5: a new beta, started from 1, opens on 10" 10 "$(wsof kept-beta)"
+check "E5: quietly: you stay on 1" 1 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+nrun hyprctl reload >/dev/null; settle 3
+nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-beta --title kept-beta2 -e sh -c 'sleep 36000'\")" >/dev/null; sleep 1.5
+check "E5: after a config reload, the rule is back" 10 "$(wsof kept-beta2)"
+editcfg '.patterns.Duo.places[1].keep = "off"'
+nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-beta --title free-beta -e sh -c 'sleep 36000'\")" >/dev/null; sleep 1.5
+check "E5: keep off: the rule is turned off (beta opens where you are)" 1 "$(wsof free-beta)"
+# First visit (E4): Solo assigned to workspace 4, emptied first; going there
+# opens it, once a session.
+editcfg '.patterns.Solo = {"places": [{"app": "test-gamma", "class": "test-gamma"}]} | .assign["4"] = "Solo"'
+for t in $(nrun hyprctl clients -j | jq -r '.[] | select(.workspace.id == 4) | .address'); do nrun hyprctl dispatch "hl.dsp.window.move({ workspace = \"3\", follow = false, window = \"address:$t\" })" >/dev/null; done
+ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
+check "E4: the first visit to 4 opens Solo (gamma started there)" 4 "$(wsof launched-gamma)"
+check "E4: the session remembers it" yes "$(engine '.opened | index(4) != null | if . then "yes" else "no" end')"
+ndispatch 'hl.dsp.window.close({ window = "title:launched-gamma" })'; settle 1
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
+check "E4: a second visit opens nothing" 1 "$(grep -c '^uwsm-app -- gtk-launch test-gamma.desktop' "$dir/calls.txt")"
+check "E4: the opened list is in the session's runtime folder" yes "$(grep -qx 4 "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened" && echo yes || echo no)"
+# The settings panel (E6).
+ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
+check "E6: the panel lists assignments and each pattern's choices" yes "$(ipc settingsPanel | jq -r '.rows | if (index("assign:4") != null and index("already:Duo") != null and index("keep:Duo:1") != null and index("delete:Solo") != null) then "yes" else "no" end')"
+ipc panelCursor assign:4 >/dev/null; ipc panelAdjust 1 >/dev/null; settle
+check "E6: stepping workspace 4's pattern past the last one: none" "-" "$(pat assign.4)"
+check "E6: delete asks first" "false|Solo" "$(ipc panelDelete Solo)"
+check "E6: and deletes on the second press" "true|" "$(ipc panelDelete Solo)"; settle
+check "E6: Solo is gone" "-" "$(pat patterns.Solo)"
+check "E7: patterns reported no error" "" "$(engine .lastError)"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

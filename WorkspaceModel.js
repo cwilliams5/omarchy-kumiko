@@ -330,3 +330,56 @@ function parseMerged(text) {
   }
   return guests
 }
+
+// --- Patterns (phase E). Everything a pattern sends to Hyprland is built
+// here. A window class reaches Lua only inside a rule's match: escaped for the
+// regex, then through luaQuote. Windows by validated address, workspaces by
+// number, sizes as plain numbers.
+
+// A class as an exact regex: every character RE2 treats specially escaped.
+function escapeRegex(value) {
+  return String(value).replace(/[\\.^$|?*+()[\]{}]/g, "\\$&")
+}
+function isRuleName(name) { return /^kumiko-(keep|claim)-[1-9][0-9]{0,2}-[0-9]{1,3}$/.test(String(name)) }
+// One named window rule (Lua for `hyprctl eval`): new windows of `cls` open on
+// workspace `workspaceId` (`silent`: without going there). Re-adding a name
+// replaces the rule; enabled false turns it off (native spike).
+function windowRule(name, cls, workspaceId, silent, enabled) {
+  var id = Number(workspaceId)
+  if (!isRuleName(name) || !(id >= 1) || Math.floor(id) !== id || typeof cls !== "string" || cls === "") return ""
+  return "hl.window_rule({ name = " + luaQuote(name) + ", match = { class = " + luaQuote("^(" + escapeRegex(cls) + ")$")
+    + " }, workspace = " + luaQuote(String(id) + (silent ? " silent" : "")) + ", enabled = " + (enabled === false ? "false" : "true") + " })"
+}
+// A window moved to a workspace without following it (a dispatcher).
+function moveWindow(windowAddress, workspaceId) {
+  var id = Number(workspaceId)
+  if (!isAddress(windowAddress) || !(id >= 1) || Math.floor(id) !== id) return ""
+  return "hl.dsp.window.move({ workspace = " + luaQuote(String(id)) + ", follow = false, window = " + luaQuote("address:" + address(windowAddress)) + " })"
+}
+// Two windows trade places (a dispatcher; works in every tiled layout).
+function swapWindows(a, b) {
+  if (!isAddress(a) || !isAddress(b)) return ""
+  return "hl.dsp.window.swap({ window = " + luaQuote("address:" + address(a)) + ", target = " + luaQuote("address:" + address(b)) + " })"
+}
+// Sizes for one of Kumiko's layouts on a workspace (Lua for `hyprctl eval`;
+// needs hypr/kumiko.lua). "" unless every number is a positive finite one.
+function setWeights(workspaceId, kind, weights) {
+  var id = Number(workspaceId)
+  if (!(id >= 1) || Math.floor(id) !== id || ["grid", "columns", "rows"].indexOf(kind) === -1) return ""
+  var parts = []
+  for (var axis in weights) {
+    if (!Object.prototype.hasOwnProperty.call(weights, axis)) continue
+    if (["cols", "rows", "last"].indexOf(axis) === -1) return ""
+    var list = weights[axis]
+    if (!Array.isArray(list) || list.length === 0 || list.length > 64) return ""
+    for (var i = 0; i < list.length; i++) if (typeof list[i] !== "number" || !(list[i] > 0) || !isFinite(list[i])) return ""
+    parts.push(axis + " = { " + list.map(function(n) { return String(n) }).join(", ") + " }")
+  }
+  return "if kumiko and kumiko.set_weights then kumiko.set_weights(" + id + ", " + luaQuote(kind) + ", { " + parts.join(", ") + " }) end"
+}
+// The Lua that asks for a workspace's sizes (plain lines, D5's format).
+function weightsQuery(workspaceId) {
+  var id = Number(workspaceId)
+  if (!(id >= 1) || Math.floor(id) !== id) return ""
+  return "return kumiko and kumiko.workspace_weights and kumiko.workspace_weights(" + id + ") or 'none'"
+}

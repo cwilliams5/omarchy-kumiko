@@ -228,6 +228,36 @@ function K.load(path)
   return true
 end
 
+-- Patterns (phase E): a workspace's sizes, read for a capture ("none" when it
+-- has none: hyprctl repl prints an empty answer as an error) and set when a
+-- pattern opens. Numbers only; anything else is refused.
+function K.workspace_weights(id)
+  local key = tostring(math.floor(tonumber(id) or 0))
+  local text = K.weights[key] and K.serialize({ [key] = K.weights[key] }) or ""
+  return text ~= "" and text or "none"
+end
+
+function K.set_weights(id, kind, weights)
+  id = tonumber(id)
+  if not id or id < 1 or id ~= math.floor(id) or not KIND_SET[kind] or type(weights) ~= "table" then return false end
+  local state = {}
+  for axis, list in pairs(weights) do
+    if not AXIS_SET[axis] or type(list) ~= "table" or #list == 0 or #list > MAX_WEIGHTS then return false end
+    local copy = {}
+    for i, w in ipairs(list) do
+      if type(w) ~= "number" or w ~= w or w <= 0 or w == math.huge then return false end
+      copy[i] = w
+    end
+    state[axis] = copy
+  end
+  local key = tostring(id)
+  K.weights[key] = K.weights[key] or {}
+  K.weights[key][kind] = state
+  local saved, problem = pcall(K.save)
+  if not saved then note(problem) end
+  return true
+end
+
 -- ------------------------------------------------------------ inside Hyprland
 
 local function workspace_key(ctx)

@@ -147,6 +147,51 @@ BarWidget {
     notifier: root.monitorName !== "" && root.monitorName === Hyprland.monitors.values.map(function(m) { return m.name }).sort()[0]
   }
   ApplicationResolver { id: applications }
+  // Patterns (phase E): saving, opening, keep-here rules, first visits.
+  PatternEngine { id: patternEngine; host: root; notifier: settingsStore.notifier }
+  readonly property alias patternEngine: patternEngine
+  readonly property var patternNames: Object.keys(settingsStore.settings.patterns || {}).sort(function(a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1 })
+  // The layout of a workspace as last read (the one in view: its button's).
+  function modeOf(workspaceId) { return workspaceId === activeWorkspaceId ? activeMode : (modeCache[workspaceId] || "") }
+  function savePatterns(change) { return settingsStore.save(change) }
+  // The workspace in view, saved as a pattern: "" or why not.
+  function savePattern(name) {
+    if (activeSpecial) return strings.t("patternNoWorkspace")
+    return patternEngine.capture(String(name || "").trim(), activeWorkspaceId)
+  }
+  function openPattern(name) {
+    if (activeSpecial || activeWorkspaceId <= 0) return false
+    return patternEngine.open(name, activeWorkspaceId)
+  }
+  // E6: assigning, the per-pattern choices, deleting: saved like any setting.
+  function assignPattern(workspaceId, name) {
+    return settingsStore.save(function(current) {
+      var assign = {}
+      for (var key in current.assign) assign[key] = current.assign[key]
+      if (name) assign[String(workspaceId)] = name
+      else delete assign[String(workspaceId)]
+      return { assign: assign }
+    })
+  }
+  function changePattern(name, edit) {
+    return settingsStore.save(function(current) {
+      if (!current.patterns[name]) return {}
+      var patterns = {}
+      for (var key in current.patterns) patterns[key] = current.patterns[key]
+      var copy = JSON.parse(JSON.stringify(current.patterns[name]))
+      edit(copy)
+      patterns[name] = copy
+      return { patterns: patterns }
+    })
+  }
+  function deletePattern(name) {
+    return settingsStore.save(function(current) {
+      var patterns = {}, assign = {}
+      for (var key in current.patterns) if (key !== name) patterns[key] = current.patterns[key]
+      for (var ws in current.assign) if (current.assign[ws] !== name) assign[ws] = current.assign[ws]
+      return { patterns: patterns, assign: assign }
+    })
+  }
   function translate(key) { return strings.t(key) }
   // A window that has just closed reads null until the lists catch up.
   readonly property var noApplication: ({ name: "", icon: "", entryId: "", source: "none" })
@@ -296,6 +341,7 @@ BarWidget {
   function diagnostics() {
     var result = applications.diagnostics()
     result.chipShows = chipShows
+    result.patterns = patternEngine.diagnostics()
     result.focusOrder = focusOrder.slice(0, 10)
     result.monitor = monitorName
     result.activeWorkspace = activeWorkspaceId
@@ -334,15 +380,18 @@ BarWidget {
     // Opens (or closes) the settings panel on the focused monitor's bar, for
     // a key of the user's own: omarchy-shell kumiko settings.
     function settings(): void { root.toggleSettingsOnFocusedMonitor() }
+    // Patterns, for keys of the user's own: on the focused monitor's
+    // workspace in view.
+    function openPattern(name: string): string { return root.focusedInstance().openPattern(name) ? "opening " + name : "no pattern " + name + " (or no workspace)" }
+    function savePattern(name: string): string { var problem = root.focusedInstance().savePattern(name); return problem || "saving " + name }
   }
-  function toggleSettingsOnFocusedMonitor() {
+  function focusedInstance() {
     var focused = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
     var items = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : [root]
-    var target = null
-    for (var i = 0; i < items.length; i++) if (items[i] && items[i].monitorName === focused) target = items[i]
-    target = target || items[0] || root
-    target.openSettings(null)
+    for (var i = 0; i < items.length; i++) if (items[i] && items[i].monitorName === focused) return items[i]
+    return items[0] || root
   }
+  function toggleSettingsOnFocusedMonitor() { focusedInstance().openSettings(null) }
   // Omarchy's layout scripts end with `omarchy-shell -q omarchy.workspaces
   // refresh`. Kumiko declares `clonedFrom: omarchy.workspaces`, so it stands
   // in for that widget on the bar and answers its refresh: the layout button
@@ -521,6 +570,7 @@ BarWidget {
         if (name === "moveworkspacev2" || name === "changeworkspaceid") Hyprland.refreshWorkspaces()
       }
       if (name === "configreloaded") { root.refresh(); namesTimer.restart(); root.probeLua() }
+      patternEngine.event(name, event ? String(event.data || "") : "")
       // A workspace's name dies with it, and Omarchy renumbers workspaces when
       // a monitor leaves or comes back (B4): names are checked again after each.
       if (name === "createworkspacev2" || name === "renameworkspace" || name === "changeworkspaceid"

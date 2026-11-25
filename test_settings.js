@@ -13,7 +13,8 @@ assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutClick: '
   showNumber: false, slots: 5, specialWorkspaces: 'none', activeStyle: 'pill', hoverHighlight: true, tooltips: true,
   iconsShown: 'unminimized', iconsOn: 'all', iconSort: 'launch', iconColour: 'activeWindow', colourType: 'true',
   focusedTrueColour: false, dimIcons: 'allButActive', iconSize: 16, iconClickFocusesWindow: false, iconSpacing: 4,
-  workspaceSpacing: 2, chipPadding: 5, labelGap: 4, windowNameMaxWidth: 100, names: {} });
+  workspaceSpacing: 2, chipPadding: 5, labelGap: 4, windowNameMaxWidth: 100, names: {}, patterns: {}, assign: {},
+  patternsAtLogin: false });
 
 // names (B1): the allow-list, by workspace number, unique ignoring case
 for (const ok of ['Main', 'Media', 'RDP', 'Game', '研发', '🦉 owl', 'emptiness', 'x'.repeat(32)]) assert.equal(S.nameProblem(ok), '', ok);
@@ -107,5 +108,52 @@ assert.deepEqual(['both', 'name', 'windows'].map(v => S.nextValue('chipShows', v
 assert.equal(S.nextValue('tooltips', true), false);
 assert.equal(S.nextValue('iconSize', 16), undefined);
 assert.equal(S.nextValue('nope', 1), undefined);
+
+
+// --- patterns (E1): what a pattern holds, checked before anything uses it
+const music = { layout: 'lua:kumiko-columns', weights: { cols: [1.2, 0.8] }, alreadyOpen: 'new',
+  places: [{ app: 'spotify', class: 'Spotify', x: 0.25, y: 0.5, keep: 'follow' }, { app: '', class: 'foot' }] };
+let rp = S.read(JSON.stringify({ patterns: { Music: music }, assign: { 2: 'Music' }, patternsAtLogin: true }));
+assert.deepEqual(clean(rp.warnings), []);
+assert.deepEqual(clean(rp.settings.patterns.Music), { layout: 'lua:kumiko-columns', weights: { cols: [1.2, 0.8] }, alreadyOpen: 'new',
+  places: [{ app: 'spotify', class: 'Spotify', x: 0.25, y: 0.5, keep: 'follow' }, { app: '', class: 'foot', x: 0.5, y: 0.5, keep: 'off' }] },
+  'defaults filled in: no app (bring only), the middle, keep off');
+assert.deepEqual(clean(rp.settings.assign), { 2: 'Music' });
+assert.equal(rp.settings.patternsAtLogin, true);
+assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'bring', places: [] }, 'an empty pattern: bring, no layout');
+const bad = p => S.read(JSON.stringify({ patterns: { P: Object.assign({ places: [{ class: 'c' }] }, p) } }));
+for (const [what, p] of [
+  ['an unknown layout', { layout: 'spiral' }], ['a plain layout name for a Lua one', { layout: 'kumiko-grid' }],
+  ['weights not a list', { weights: { cols: 2 } }], ['a zero weight', { weights: { cols: [1, 0] } }],
+  ['a negative weight', { weights: { rows: [-1] } }], ['an unknown axis', { weights: { diag: [1] } }],
+  ['too many weights', { weights: { cols: Array(65).fill(1) } }], ['alreadyOpen other', { alreadyOpen: 'maybe' }],
+  ['places not a list', { places: {} }], ['too many places', { places: Array(17).fill({ class: 'c' }) }],
+  ['a place without a class', { places: [{ app: 'x' }] }], ['an empty class', { places: [{ class: '' }] }],
+  ['a class with a newline', { places: [{ class: 'a\nb' }] }], ['a position past 1', { places: [{ class: 'c', x: 1.5 }] }],
+  ['a position as text', { places: [{ class: 'c', y: '0.5' }] }], ['keep true (old style)', { places: [{ class: 'c', keep: true }] }],
+]) {
+  const r = bad(p);
+  assert.equal(Object.keys(r.settings.patterns).length, 0, what + ': the pattern is dropped');
+  assert.equal(r.warnings.length, 1, what + ': and said once');
+}
+for (const app of ['spotify', 'Google Messages', 'org.telegram', 'a@b.c', 'Slay the Spire 2', '']) assert.equal(S.appProblem(app), '', JSON.stringify(app));
+for (const app of ['-x', ' x', '.hidden', 'a/b', '../x', 'a"b', "a'b", 'a`b', 'a$b', 'a\\b', 'a\nb', 'x.desktop', 'x'.repeat(129), 3, null])
+  assert.notEqual(S.appProblem(app), '', JSON.stringify(app));
+const names = S.read(JSON.stringify({ patterns: { 'e+1': {}, Code: {}, code: {}, Music: [] } }));
+assert.deepEqual(Object.keys(names.settings.patterns), ['Code'], 'pattern names: the allow-list, unique ignoring case, objects only');
+assert.equal(names.warnings.length, 3);
+const many = {}; for (let i = 0; i < 40; i++) many['P' + i] = {};
+assert.equal(Object.keys(S.read(JSON.stringify({ patterns: many })).settings.patterns).length, 32, 'at most 32');
+const as = S.read(JSON.stringify({ patterns: { Music: {} }, assign: { 2: 'Music', 3: 'Gone', x: 'Music', 4: 7, 101: 'Music' } }));
+assert.deepEqual(clean(as.settings.assign), { 2: 'Music' }, 'only workspace numbers, only existing patterns');
+assert.equal(as.warnings.length, 4);
+assert.equal(S.read(JSON.stringify({ assign: { 2: 'Music' } })).settings.assign[2], undefined, 'no patterns: no assignment');
+// saving: a pattern that wouldn't read back is refused whole
+assert.deepEqual(clean(S.merge({}, { patterns: { Music: music } })), { patterns: { Music: music } });
+assert.equal(S.merge({}, { patterns: { Music: { layout: 'spiral' } } }), null);
+assert.equal(S.merge({}, { patterns: { 'e+1': {} } }), null);
+assert.deepEqual(clean(S.merge({}, { assign: { 2: 'Music' } })), { assign: { 2: 'Music' } });
+assert.equal(S.merge({}, { assign: { 2: 'e+1' } }), null);
+assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
 
 console.log('Settings tests passed');

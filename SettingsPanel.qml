@@ -32,7 +32,54 @@ Item {
 
   // The rows, in SPEC's order. `options` for choices; `from`/`to` for numbers.
   // Then the Names section (B3): this monitor's workspaces 1..N, by number.
-  readonly property var rows: baseRows.concat(nameRows).concat([{ key: "", type: "file", label: t("openSettingsFile") }])
+  readonly property var rows: baseRows.concat(nameRows).concat(patternRows).concat([{ key: "", type: "file", label: t("openSettingsFile") }])
+  // E6: patterns. At login or first visit; a pattern for each workspace;
+  // for each pattern, what to do with an app already open, "keep here" for
+  // each app, and delete (asks for a second press).
+  readonly property var patternNames: hostWidget.patternNames
+  readonly property var patternRows: {
+    var out = [{ key: "patternsAtLogin", type: "toggle", label: t("setPatternsAtLogin"), section: t("sectionPatterns") }]
+    if (!patternNames.length) return out.concat([{ key: "patternsHint", type: "hint", label: t("patternsHint") }])
+    var count = Math.max(5, Number(settings.slots) || 0)
+    for (var n = 1; n <= count; n++) {
+      var id = hostWidget.block * 10 + n
+      out.push({ key: "assign:" + id, type: "assign", id: id, label: t("assignRow").arg(n === 10 ? 0 : n) })
+    }
+    for (var i = 0; i < patternNames.length; i++) {
+      var name = patternNames[i], pattern = (settings.patterns || {})[name]
+      if (!pattern) continue
+      out.push({ key: "already:" + name, type: "patternChoice", name: name, section: name, label: t("patternAlreadyOpen"),
+        options: [{ value: "bring", label: t("optBring") }, { value: "new", label: t("optNew") }] })
+      for (var j = 0; j < pattern.places.length; j++) {
+        var place = pattern.places[j]
+        var entry = place.app ? DesktopEntries.byId(place.app) : null
+        out.push({ key: "keep:" + name + ":" + j, type: "keep", name: name, place: j,
+          label: t("placeKeep").arg(entry && entry.name ? entry.name : place["class"]),
+          options: [{ value: "off", label: t("optOff") }, { value: "follow", label: t("optFollow") }, { value: "quiet", label: t("optQuiet") }] })
+      }
+      out.push({ key: "delete:" + name, type: "delete", name: name, label: t("patternDelete").arg(name) })
+    }
+    return out
+  }
+  property string confirmDelete: ""
+  function rowValue(row) {
+    if (!row) return undefined
+    var patterns = settings.patterns || {}
+    if (row.type === "assign") return (settings.assign || {})[String(row.id)] || ""
+    if (row.type === "patternChoice") return patterns[row.name] ? patterns[row.name].alreadyOpen : ""
+    if (row.type === "keep") return patterns[row.name] && patterns[row.name].places[row.place] ? patterns[row.name].places[row.place].keep : "off"
+    return settings[row.key]
+  }
+  function setRow(row, value) {
+    if (row.type === "assign") return hostWidget.assignPattern(row.id, value)
+    if (row.type === "patternChoice") return hostWidget.changePattern(row.name, function(p) { p.alreadyOpen = value })
+    if (row.type === "keep") return hostWidget.changePattern(row.name, function(p) { if (p.places[row.place]) p.places[row.place].keep = value })
+    return save(row.key, value)
+  }
+  function assignLabel(row) {
+    var value = rowValue(row)
+    return value || t("optNone")
+  }
   readonly property var nameRows: {
     var out = [], count = Math.max(5, Number(settings.slots) || 0)
     for (var n = 1; n <= count; n++) {
@@ -120,6 +167,7 @@ Item {
   // Up/down between rows, wrapping.
   function moveCursor(step) {
     cursor = cursor < 0 ? 0 : (cursor + step + rows.length) % rows.length
+    confirmDelete = ""
   }
   // The panel scrolls (its rows outgrow a screen): the cursor's row stays in
   // view, its section header too.
@@ -139,13 +187,13 @@ Item {
   function adjust(step) {
     var row = rows[cursor]
     if (!row) return
-    var value = settings[row.key]
+    var value = rowValue(row)
     if (row.type === "toggle") save(row.key, !value)
     else if (row.type === "number") save(row.key, Math.max(row.from, Math.min(row.to, value + step)))
-    else if (row.type === "choice") {
-      var values = row.options.map(function(o) { return o.value })
+    else if (row.type === "choice" || row.type === "patternChoice" || row.type === "keep" || row.type === "assign") {
+      var values = row.type === "assign" ? [""].concat(patternNames) : row.options.map(function(o) { return o.value })
       var index = values.indexOf(value)
-      save(row.key, values[(index + step + values.length) % values.length])
+      setRow(row, values[(index + step + values.length) % values.length])
     }
   }
   function activate() {
@@ -153,7 +201,14 @@ Item {
     if (!row) return
     if (row.type === "file") hostWidget.openSettingsFile()
     else if (row.type === "name") startEdit(row.id)
-    else adjust(1)
+    else if (row.type === "delete") pressDelete(row.name)
+    else if (row.type !== "hint") adjust(1)
+  }
+  // Delete asks twice: the first press arms it, the second deletes.
+  function pressDelete(name) {
+    if (confirmDelete !== name) { confirmDelete = name; return false }
+    confirmDelete = ""
+    return hostWidget.deletePattern(name)
   }
 
   KeyboardPanel {
@@ -251,10 +306,11 @@ Item {
 
             Text {
               id: label
-              visible: rowItem.modelData.type !== "file"
+              visible: rowItem.modelData.type !== "file" && rowItem.modelData.type !== "delete"
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
-              width: parent.width * 0.42
+              width: rowItem.modelData.type === "hint" ? parent.width : parent.width * 0.42
+              opacity: rowItem.modelData.type === "hint" ? 0.7 : 1
               wrapMode: Text.Wrap
               textFormat: Text.PlainText
               text: rowItem.modelData.label
@@ -264,17 +320,39 @@ Item {
             }
 
             ButtonGroup {
-              visible: rowItem.modelData.type === "choice"
+              visible: ["choice", "patternChoice", "keep"].indexOf(rowItem.modelData.type) !== -1
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               options: rowItem.modelData.options || []
-              value: String(panelOwner.settings[rowItem.modelData.key])
+              value: String(panelOwner.rowValue(rowItem.modelData))
               foreground: panelOwner.foreground
               fontFamily: panelOwner.fontFamily
               fontSize: Style.font.bodySmall
               focusable: false
               cursorIndex: rowItem.cursored ? (rowItem.modelData.options || []).map(function(o) { return o.value }).indexOf(value) : -1
-              onChanged: function(picked) { panelOwner.save(rowItem.modelData.key, picked) }
+              onChanged: function(picked) { panelOwner.setRow(rowItem.modelData, picked) }
+            }
+
+            // A pattern for a workspace: left/right (or a click) steps
+            // through None and the patterns.
+            Text {
+              visible: rowItem.modelData.type === "assign"
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width * 0.55
+              horizontalAlignment: Text.AlignRight
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              text: rowItem.modelData.type === "assign" ? "\u2039 " + panelOwner.assignLabel(rowItem.modelData) + " \u203a" : ""
+              color: panelOwner.foreground
+              opacity: panelOwner.rowValue(rowItem.modelData) ? 1 : 0.5
+              font.family: panelOwner.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            MouseArea {
+              visible: rowItem.modelData.type === "assign"
+              anchors.fill: parent
+              onClicked: { panelOwner.cursor = rowItem.index; panelOwner.adjust(1) }
             }
 
             ToggleSwitch {
@@ -344,6 +422,19 @@ Item {
               onAccepted: panelOwner.finishEdit(rowItem.modelData.id, text)
               onEditingFinished: if (rowItem.editing && !activeFocus) panelOwner.finishEdit(rowItem.modelData.id, text)
               Keys.onEscapePressed: panelOwner.cancelEdit()
+            }
+
+            Button {
+              visible: rowItem.modelData.type === "delete"
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              text: panelOwner.confirmDelete === rowItem.modelData.name ? panelOwner.t("patternDeleteConfirm").arg(rowItem.modelData.name) : rowItem.modelData.label
+              foreground: panelOwner.confirmDelete === rowItem.modelData.name ? Commons.Color.urgent : panelOwner.foreground
+              fontFamily: panelOwner.fontFamily
+              fontSize: Style.font.bodySmall
+              bordered: true
+              hasCursor: rowItem.cursored
+              onClicked: { panelOwner.cursor = rowItem.index; panelOwner.pressDelete(rowItem.modelData.name) }
             }
 
             Button {

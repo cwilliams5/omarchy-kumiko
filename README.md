@@ -12,6 +12,26 @@ layouts, and patterns (saved workspace arrangements).
 [Konospaces](https://github.com/xvvhang/omarchy-konospaces-plugin) by Alec Xu
 (MIT), which is derived from Omarchy's own workspaces widget.
 
+## Patterns
+
+A pattern is a workspace's arrangement, saved to open again: its layout, its
+sizes, and the app in each place. Arrange a workspace, then choose **Save as
+a pattern…** in the layout menu (click the layout button). Open one from the
+same menu, or assign it to a workspace in Kumiko's settings (right-click
+Kumiko): it then opens the first time you go to that workspace in a session
+(or at login, a setting). Apps already open elsewhere are brought over,
+missing ones are started, and nothing is ever closed. An app can also be
+kept on its pattern's workspace: its new windows open there.
+
+For keys of your own, in `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + ALT + O", "Open the Music pattern here", "omarchy-shell kumiko openPattern Music")
+```
+
+`omarchy-shell kumiko savePattern <name>` saves the workspace in view, and
+`omarchy-shell kumiko settings` opens Kumiko's settings.
+
 ## Optional: Grid, Columns and Rows
 
 The bar widget works on its own. Kumiko's extra layouts run inside Hyprland,

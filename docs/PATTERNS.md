@@ -90,6 +90,26 @@ or deleting a pattern.
 - Files or URLs per place (Apptorium's Workspaces does this; later, maybe).
 - Patterns across monitors (one pattern, one workspace).
 
+## As built (2026-11-25)
+
+The design above, with these changes found while building (`docs/PLAN.md`
+E1-E7 has the details):
+
+- **Placement by swaps.** Hyprland can swap two named windows in any layout,
+  so once a pattern's windows have arrived Kumiko sends a few swaps, worked
+  out from each place's captured position. It works in every tiled layout,
+  needs no class strings in Lua, and leaves the user's own swaps alone
+  afterwards. (Planned: sorting windows inside Kumiko's Lua layouts.)
+- **One choice per app for "keep here":** off, yes (follow), quietly.
+- **Claims for every app a pattern starts**, not only single-process ones.
+  Omarchy starts apps in a uwsm scope, so a rule tied to the launch's process
+  can't follow them; a short-lived rule by class does.
+- **Gaps left out.** Omarchy sets gaps for every workspace, so a capture has
+  none of its own to record.
+- **No rename yet.** Save under the new name and delete the old one.
+- **"Save as a pattern…" is in the layout menu**, since right-click opens
+  the settings panel.
+
 ## Prior art (what we learned from)
 
 - Omarchy plugins reviewed 2026-11-24 (`~/Work/workspace-review/`):

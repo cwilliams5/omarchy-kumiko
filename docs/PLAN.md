@@ -315,32 +315,97 @@ Design decided with Cody 2026-11-24: `docs/PATTERNS.md` (read it first). Name
 command; "already open" per pattern (default bring it here); "keep here" per
 app per pattern (new windows of that app open on that workspace).
 
-- [ ] E1 Model and storage: `patterns` (name → layout, weights, gaps, places
+- [x] E1 Model and storage: `patterns` (name → layout, weights, gaps, places
   [{ entry, class, keep, quiet }], alreadyOpen) and `assign` (workspace
   number → pattern) in `kumiko.json`; `Settings.readPatterns` with the
   name allow-list, desktop-entry ids checked against `DesktopEntries`, classes
   as exact strings. Unit tests.
-- [ ] E2 Capture: from the workspace in view: layout (Lua `tiled_layout`),
+  *Done 2026-11-25:* `patterns`, `assign`, `patternsAtLogin` in SPEC;
+  `readPatterns`/`readAssign` (a bad pattern or assignment is dropped with a
+  warning). Changed on the way: a place is `{ app, class, x, y, keep }`, with
+  `keep` one choice (off, follow, quiet) instead of two switches, and `x, y`
+  its centre (0..1 of the arrangement) for E3. `app` passes `appProblem`
+  (no paths, quotes, `$`, control characters, leading `-`) and is looked up in
+  `DesktopEntries` at launch. **Gaps left out**: Omarchy sets gaps for all
+  workspaces, so a capture has none of its own to record; a pattern could
+  carry its own later (`hl.workspace_rule` gaps_in/gaps_out). Up to 32
+  patterns of 16 places. 30 unit checks.
+- [x] E2 Capture: from the workspace in view: layout (Lua `tiled_layout`),
   Kumiko's weights (`kumiko.weights` via `hyprctl repl`), gaps, each window's
   desktop entry (ApplicationResolver) and class, in slot order. "Save as
   pattern…" on right-click; `savePattern <name>` command.
-- [ ] E3 Placement by app in Kumiko's Lua layouts (places matched by class,
+  *Done 2026-11-25:* `PatternEngine.capture` + `PatternModel.capture`: the
+  layout as Kumiko reads it (C3), sizes from `kumiko.workspace_weights`
+  (Kumiko's layouts), tiled windows (all of them on a floating workspace) in
+  reading order by top-left corner, each with its app (resolver) and class.
+  "Save as a pattern…" is in the layout menu (a name field in place), not on
+  right-click (right-click is the settings panel); `omarchy-shell kumiko
+  savePattern <name>`. Saving over a name keeps its choices for the apps it
+  still has.
+- [x] E3 Placement by app in Kumiko's Lua layouts (places matched by class,
   the rest after them) and per-workspace gaps (`hl.workspace_rule`, re-applied
   on reload). Lua tests with a fake context.
-- [ ] E4 Opening: launch missing apps by entry (argv, `uwsm-app`, a workspace
+  *Done differently, 2026-11-25:* found in the nested Hyprland that
+  `hl.dsp.window.swap({ window = A, target = B })` swaps two named windows in
+  any layout. So once a pattern's windows are there, `PatternModel.arrange`
+  works out a few swaps by geometry (each place's captured centre, in the
+  arrangement's current bounding box) and sends them. Better than sorting
+  inside the Lua layouts: works in every tiled layout (Hyprland's too, without
+  the optional module), no class strings in Lua, the user's own swaps aren't
+  undone afterwards, and Hyprland keeps the order through a reload (D3).
+  Floating workspaces aren't arranged. Gaps: see E1.
+- [x] E4 Opening: launch missing apps by entry (argv, `uwsm-app`, a workspace
   rule), bring over already-open ones (per pattern), claims for
   single-process apps; triggers: first visit (`createworkspacev2`, a
   per-session marker in `$XDG_RUNTIME_DIR`), at login (setting), right-click
   and the layout menu, `openPattern <name>`. Never close anything.
-- [ ] E5 Keep here: named window rules (`kumiko-keep-<ws>-<n>`, `^(class)$`
+  *Done 2026-11-25:* `PatternModel.plan` (here, bring, launch, missing; each
+  window serves one place) and `PatternEngine` (one command at a time):
+  layout through `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves,
+  then for each app to start a claim (a named silent window rule for its
+  class, `kumiko-claim-<ws>-<place>`) and the launch the way Omarchy's
+  AppLibrary does it (`uwsm-app -- gtk-launch <id>.desktop`, or
+  `omarchy-launch-tui` for terminal apps; argv). Claims are used for every
+  started app (a PID rule can't follow uwsm's scope or Chrome's single
+  process). Done when every place has a window here, or after 30 s; then the
+  claims are turned off and E3 arranges. Triggers: first visit is
+  `workspacev2` (coming into view, not creation), at login (a setting: the
+  first shell of a Hyprland instance; otherwise the workspaces in view then
+  count as first visits), the layout menu, `omarchy-shell kumiko
+  openPattern <name>`. The session's opened list: `kumiko-opened` in the
+  instance's runtime folder. "Start another" when an app is already open is
+  per pattern (`alreadyOpen`).
+- [x] E5 Keep here: named window rules (`kumiko-keep-<ws>-<n>`, `^(class)$`
   escaped, luaQuote), added on assign, re-added on `configreloaded`,
   re-added disabled on unassign/off; follow by default, "quietly" = silent.
-- [ ] E6 UI: settings panel Patterns section (assign per workspace, per-app
+  *Done 2026-11-25* as planned (`PatternModel.keepRules`,
+  `PatternEngine.applyKeep`, the notifying bar only). The names Kumiko has
+  added are kept in `kumiko-rules` (instance folder), so a shell restart can
+  still turn off a rule no longer wanted. Keep defaults to off per app; the
+  panel offers Off, Yes (follow), Quietly.
+- [x] E6 UI: settings panel Patterns section (assign per workspace, per-app
   switches, already-open choice, rename, delete); layout menu "Patterns"
   ("Open … here", "Save this as pattern…"); README lines for keys.
-- [ ] E7 Widget tests in the nested Hyprland for each of E2-E5 (stand-in
+  *Done 2026-11-25:* layout menu: "Open <name> here" per pattern and "Save
+  as a pattern…" (an inline name field; refused names say why). Settings
+  panel: Patterns section (open at login; a pattern per workspace, stepped
+  with left/right; per pattern: already open bring or start another, keep
+  each app here off/yes/quietly, delete with a second press). README: the
+  two commands for keys. **Not done: rename** (save under the new name and
+  delete the old, or edit kumiko.json); small to add if Cody wants it.
+- [~] E7 Widget tests in the nested Hyprland for each of E2-E5 (stand-in
   apps: foot with app ids), `docs/review-notes.md` updated (classes and
   entries reaching Lua), then show Cody.
+  *Tests and notes done 2026-11-25:* widget test section 19 (35 checks): save
+  from the menu, open with bring + arrange (a swap puts the late arrival in
+  its place) + sizes, a missing app started through a `uwsm-app` stand-in
+  that opens a nested window with no rule (only the claim can place it),
+  the claim off afterwards, "start another", keep here quietly and after a
+  reload and off again, first visit once a session, the panel. The test now
+  also pins `XDG_DATA_HOME` to the scratch HOME (Cody's environment sets it
+  to his real one). `test_patterns.js` (hostile classes through real Lua;
+  three mutants killed). review-notes.md updated. **Left: show Cody**, and
+  live use (no pattern exists on his machine yet).
 
 ### F. Hardening
 
@@ -373,6 +438,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: Phase E built (E1-E6, E7's tests and notes): patterns save, open, arrange, keep, first visit. E3 done by geometry swaps instead of sorting in the Lua layouts. Left for Cody: try it, rename (not built), gaps (left out).
 - 2026-11-25: C3 done (direct layout reader). Next: E1.
 - 2026-11-25: D3 done (tests/layouts.nested.sh). Next: C3, then E1.
 - 2026-11-25: D5 done (sizes in the instance's runtime folder). Next: D3 leftovers, C3, then E1.

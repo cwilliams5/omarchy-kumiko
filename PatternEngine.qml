@@ -1,0 +1,371 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Hyprland
+import "WorkspaceModel.js" as Policy
+import "PatternModel.js" as Patterns
+import "Settings.js" as SettingsModel
+
+// Patterns (phase E, docs/PATTERNS.md): saving the workspace in view as a
+// pattern, opening one on a workspace, "keep here" rules, and opening an
+// assigned pattern on the first visit to its workspace in a session (or at
+// login). One per bar; the automatic part (rules, first visits, login) runs
+// on the notifying bar only.
+//
+// Opening never closes a window and never touches one that isn't the
+// pattern's: windows already in place stay, ones open elsewhere are brought
+// (unless the pattern says to start another), missing apps are started the
+// way Omarchy starts them, and a short-lived "claim" rule sends each one's
+// first window here. Once they're all there (or after 30 s), a few swaps put
+// each in its place (PatternModel.arrange: by geometry, in any layout).
+Item {
+  id: engine
+  visible: false
+  required property var host
+  property bool notifier: false
+  readonly property var settings: host.settingsValues
+  readonly property var patterns: settings.patterns || ({})
+  readonly property var assign: settings.assign || ({})
+  // This Hyprland instance's runtime folder: gone with the session.
+  readonly property string instanceDir: {
+    var dir = Quickshell.env("XDG_RUNTIME_DIR"), signature = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+    return dir && signature && /^[A-Za-z0-9_.\-]+$/.test(signature) ? dir + "/hypr/" + signature : ""
+  }
+  readonly property int claimSeconds: 30
+  property string lastError: ""
+  property string lastResult: ""
+  property var queue: []
+  property var job: null
+  readonly property bool busy: job !== null || queue.length > 0
+
+  function has(object, key) { return Object.prototype.hasOwnProperty.call(object || {}, key) }
+
+  // --- One command at a time, in order (argv, under a deadline). `done`
+  // gets its output and exit code.
+  property var commands: []
+  function run(argv, done) {
+    commands = commands.concat([{ argv: argv, done: done || null }])
+    next()
+  }
+  function next() {
+    if (runner.running || runner.current || !commands.length) return
+    var item = commands[0]
+    commands = commands.slice(1)
+    runner.current = item
+    runner.outText = ""
+    runner.outDone = false
+    runner.exitCode = -1
+    runner.command = ["timeout", "10"].concat(item.argv)
+    runner.running = true
+  }
+  Process {
+    id: runner
+    property var current: null
+    property string outText: ""
+    property bool outDone: false
+    property int exitCode: -1
+    function settle() {
+      if (!outDone || exitCode < 0 || !current) return
+      var item = current
+      current = null
+      if (exitCode !== 0) console.warn("Kumiko patterns: " + item.argv[0] + " exited with code " + exitCode)
+      if (item.done) {
+        try { item.done(outText, exitCode) } catch (error) { console.warn("Kumiko patterns: " + error) }
+      }
+      Qt.callLater(engine.next)
+    }
+    stdout: StdioCollector { onStreamFinished: { runner.outText = text; runner.outDone = true; runner.settle() } }
+    onExited: function(code) { exitCode = code; settle() }
+  }
+  function evalLua(lua) { if (lua) run(["hyprctl", "eval", lua]) }
+  function dispatch(steps) {
+    var list = steps.filter(function(s) { return !!s })
+    if (list.length) run(["hyprctl", "dispatch", Policy.chunk(list)])
+  }
+
+  // Every window, as plain facts (hyprctl clients -j).
+  function windowsOf(json) {
+    var list
+    try { list = JSON.parse(json) } catch (error) { return [] }
+    if (!Array.isArray(list)) return []
+    return list.map(function(c) {
+      var ws = c.workspace || {}
+      return { address: String(c.address || "").replace(/^0x/, ""), "class": String(c["class"] || ""),
+        workspace: Number(ws.id) || 0, special: String(ws.name || "").indexOf("special:") === 0,
+        minimized: ws.name === "special:minimized", floating: c.floating === true,
+        x: (c.at || [0, 0])[0], y: (c.at || [0, 0])[1], w: (c.size || [0, 0])[0], h: (c.size || [0, 0])[1] }
+    }).filter(function(w) { return Policy.isAddress(w.address) })
+  }
+
+  // --- Saving the workspace in view as a pattern (E2). Its layout, its
+  // sizes (Kumiko's layouts), and each window's app and class, in reading
+  // order. Saving over a pattern of that name keeps its choices (already
+  // open, keep here) for the apps it still has. Returns "" or why not.
+  function capture(name, workspaceId) {
+    var problem = SettingsModel.nameProblem(name)
+    if (problem) return host.translate("patternNameProblem").arg(problem)
+    if (!(workspaceId >= 1)) return host.translate("patternNoWorkspace")
+    var layout = host.modeOf(workspaceId)
+    run(["hyprctl", "clients", "-j"], function(out) {
+      var all = engine.windowsOf(out).filter(function(w) { return w.workspace === workspaceId && !w.special })
+      var tiled = all.filter(function(w) { return !w.floating })
+      var wins = (layout === "floating" || !tiled.length ? all : tiled).map(function(w) {
+        w.app = engine.appOf(w.address)
+        return w
+      })
+      var kind = Patterns.kumikoKind(layout)
+      if (kind && host.luaLayouts) {
+        engine.run(["hyprctl", "repl", Policy.weightsQuery(workspaceId)], function(text) {
+          engine.store(name, Patterns.capture(wins, layout, Patterns.weightsFromLines(text, workspaceId, kind)))
+        })
+      } else engine.store(name, Patterns.capture(wins, layout, {}))
+    })
+    return ""
+  }
+  function appOf(address) {
+    var tops = Hyprland.toplevels.values
+    for (var i = 0; i < tops.length; i++) {
+      if (String(tops[i].address).replace(/^0x/, "") !== address) continue
+      var id = String(host.resolveWindow(tops[i]).entryId || "").replace(/\.desktop$/, "")
+      return SettingsModel.appProblem(id) ? "" : id
+    }
+    return ""
+  }
+  function store(name, pattern) {
+    var ok = host.savePatterns(function(current) {
+      var next = {}
+      for (var key in current.patterns) {
+        if (key.toLowerCase() === name.toLowerCase()) {
+          var old = current.patterns[key]
+          pattern.alreadyOpen = old.alreadyOpen
+          for (var i = 0; i < pattern.places.length; i++) {
+            for (var j = 0; j < old.places.length; j++) {
+              if (old.places[j]["class"] === pattern.places[i]["class"]) { pattern.places[i].keep = old.places[j].keep; break }
+            }
+          }
+        } else next[key] = current.patterns[key]
+      }
+      next[name] = pattern
+      return { patterns: next }
+    })
+    lastResult = ok ? "saved " + name + " (" + pattern.places.length + " places)" : ""
+    if (!ok) lastError = host.translate("patternNotSaved")
+  }
+
+  // --- Opening (E3, E4).
+  function open(name, workspaceId) {
+    if (!has(patterns, name) || !(workspaceId >= 1)) return false
+    queue = queue.concat([{ name: name, ws: workspaceId }])
+    markOpened(workspaceId)
+    startNext()
+    return true
+  }
+  function startNext() {
+    if (job || !queue.length) return
+    var item = queue[0]
+    queue = queue.slice(1)
+    var pattern = patterns[item.name]
+    if (!pattern) { startNext(); return }
+    job = { name: item.name, ws: item.ws, pattern: pattern, steps: [], claims: [], deadline: Date.now() + claimSeconds * 1000 }
+    run(["hyprctl", "clients", "-j"], function(out) { engine.begin(out) })
+  }
+  function begin(out) {
+    var ws = job.ws, pattern = job.pattern
+    job.steps = Patterns.plan(pattern, windowsOf(out), ws)
+    // Its layout, through Omarchy's own mode (rule 3); its sizes.
+    if (pattern.layout) run([host.layoutScript, String(ws), pattern.layout])
+    var kind = Patterns.kumikoKind(pattern.layout)
+    if (kind && host.luaLayouts && Object.keys(pattern.weights || {}).length) evalLua(Policy.setWeights(ws, kind, pattern.weights))
+    // Windows from elsewhere, moved here without following them.
+    dispatch(job.steps.filter(function(s) { return s.action === "bring" }).map(function(s) { return Policy.moveWindow(s.address, ws) }))
+    // Missing apps: a claim for each first, then the app.
+    var rules = [], launches = []
+    for (var i = 0; i < job.steps.length; i++) {
+      var step = job.steps[i]
+      if (step.action !== "launch") continue
+      var argv = launchCommand(step.app)
+      if (!argv.length) { step.action = "missing"; continue }
+      var claim = "kumiko-claim-" + ws + "-" + (step.place + 1)
+      var rule = Policy.windowRule(claim, step["class"], ws, true, true)
+      if (rule) { rules.push(rule); job.claims.push({ name: claim, cls: step["class"] }) }
+      launches.push(argv)
+    }
+    if (rules.length) {
+      noteRules(job.claims.map(function(c) { return c.name }), true)
+      evalLua(rules.join("; "))
+    }
+    run(["true"], function() {
+      for (var k = 0; k < launches.length; k++) Quickshell.execDetached(launches[k])
+      deadlineTimer.interval = Math.max(1000, engine.job.deadline - Date.now())
+      deadlineTimer.restart()
+      engine.check()
+    })
+  }
+  // How Omarchy starts an app (its AppLibrary.launch): a terminal app through
+  // its TUI launcher, anything else with gtk-launch in a uwsm scope. Argv,
+  // never a shell; only an installed entry.
+  function launchCommand(app) {
+    if (!app || SettingsModel.appProblem(app)) return []
+    var entry = DesktopEntries.byId(app)
+    if (!entry) return []
+    if (entry.runInTerminal) {
+      var words = (entry.command || []).filter(function(w) { return !/^%[a-zA-Z]$/.test(String(w)) })
+      return words.length ? ["omarchy-launch-tui"].concat(words) : []
+    }
+    return ["uwsm-app", "--", "gtk-launch", app + ".desktop"]
+  }
+  // Called on window events while opening: done once every place that can
+  // be filled has a window here.
+  function check() {
+    if (!job || job.finishing) return
+    run(["hyprctl", "clients", "-j"], function(out) {
+      if (!engine.job || engine.job.finishing) return
+      var here = engine.windowsOf(out).filter(function(w) { return w.workspace === engine.job.ws })
+      var used = {}, filled = true
+      for (var i = 0; i < engine.job.steps.length; i++) {
+        var step = engine.job.steps[i]
+        if (step.action === "missing") continue
+        var found = null
+        for (var j = 0; j < here.length; j++) if (here[j]["class"] === engine.job.pattern.places[i]["class"] && !used[here[j].address]) { found = here[j]; break }
+        if (found) used[found.address] = true
+        else filled = false
+      }
+      if (filled || Date.now() >= engine.job.deadline) engine.finish()
+    })
+  }
+  Timer { id: checkTimer; interval: 300; onTriggered: engine.check() }
+  Timer { id: deadlineTimer; onTriggered: engine.check() }
+  function finish() {
+    job.finishing = true
+    deadlineTimer.stop()
+    var off = job.claims.map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, false) })
+    if (off.length) evalLua(off.join("; "))
+    noteRules(job.claims.map(function(c) { return c.name }), false)
+    arrangeTimer.restart()
+  }
+  // The layout settles first; then the swaps.
+  Timer { id: arrangeTimer; interval: 600; onTriggered: engine.arrange() }
+  function arrange() {
+    run(["hyprctl", "clients", "-j"], function(out) {
+      var j = engine.job
+      if (!j) return
+      var here = engine.windowsOf(out).filter(function(w) { return w.workspace === j.ws && !w.floating })
+      var owner = {}, used = {}
+      // A place keeps the window the plan chose for it (here or brought),
+      // else the first new one of its class.
+      for (var i = 0; i < j.steps.length; i++) {
+        var a = j.steps[i].address
+        if (a && here.some(function(w) { return w.address === a })) { owner[i] = a; used[a] = true }
+      }
+      for (var k = 0; k < j.steps.length; k++) {
+        if (owner[k] !== undefined) continue
+        for (var m = 0; m < here.length; m++) {
+          if (here[m]["class"] === j.pattern.places[k]["class"] && !used[here[m].address]) { owner[k] = here[m].address; used[here[m].address] = true; break }
+        }
+      }
+      var swaps = Patterns.arrange(j.pattern.places, owner, here)
+      engine.dispatch(swaps.map(function(s) { return Policy.swapWindows(s[0], s[1]) }))
+      var count = function(action) { return j.steps.filter(function(s) { return s.action === action }).length }
+      engine.lastResult = "opened " + j.name + " on " + j.ws + ": " + count("here") + " here, " + count("bring") + " brought, "
+        + count("launch") + " started, " + count("missing") + " missing, " + swaps.length + " swaps"
+      engine.job = null
+      engine.startNext()
+    })
+  }
+
+  // --- Keep here (E5): one named rule per kept app of each assigned
+  // pattern. Rules last until a config reload, so they're added again after
+  // each; the names Kumiko has added (claims too) are kept in the instance
+  // folder, so one no longer wanted is turned off even after a shell restart.
+  property var ruleNames: []
+  property bool rulesRead: false
+  function noteRules(names, add) {
+    var list = ruleNames.filter(function(n) { return names.indexOf(n) === -1 })
+    if (add) list = list.concat(names)
+    ruleNames = list
+    if (instanceDir) rulesFile.setText(list.join("\n") + (list.length ? "\n" : ""))
+  }
+  function applyKeep(afterReload) {
+    if (!notifier || !rulesRead) return
+    var wanted = Patterns.keepRules(assign, patterns)
+    var names = wanted.map(function(r) { return r.name })
+    var lua = wanted.map(function(r) { return Policy.windowRule(r.name, r.cls, r.workspace, r.silent, true) })
+    var active = job ? job.claims.map(function(c) { return c.name }) : []
+    if (!afterReload) {
+      for (var i = 0; i < ruleNames.length; i++) {
+        var name = ruleNames[i]
+        if (names.indexOf(name) !== -1 || active.indexOf(name) !== -1) continue
+        var ws = Number(name.split("-")[2])
+        lua.push(Policy.windowRule(name, "kumiko-off", ws, true, false))
+      }
+    }
+    var text = lua.filter(function(l) { return !!l }).join("; ")
+    if (text) evalLua(text)
+    ruleNames = names.concat(active)
+    if (instanceDir) rulesFile.setText(ruleNames.join("\n") + (ruleNames.length ? "\n" : ""))
+  }
+  Timer { id: keepTimer; interval: 200; onTriggered: engine.applyKeep(false) }
+  onPatternsChanged: keepTimer.restart()
+  onAssignChanged: keepTimer.restart()
+  onNotifierChanged: { keepTimer.restart(); sessionCheck.restart() }
+  FileView {
+    id: rulesFile
+    path: engine.instanceDir ? engine.instanceDir + "/kumiko-rules" : ""
+    printErrors: false
+    onLoaded: { engine.ruleNames = Patterns.parseRuleNames(text()); engine.rulesRead = true; keepTimer.restart() }
+    onLoadFailed: { engine.rulesRead = true; keepTimer.restart() }
+  }
+
+  // --- First visit and login (E4). The session's opened workspaces sit in
+  // the instance folder: a shell restart opens nothing again, a new login
+  // starts afresh.
+  property var opened: []
+  property bool openedRead: false
+  property bool sessionStart: false
+  property bool sessionHandled: false
+  function markOpened(workspaceId) {
+    if (opened.indexOf(workspaceId) !== -1) return
+    opened = opened.concat([workspaceId])
+    if (instanceDir) openedFile.setText(opened.join("\n") + "\n")
+  }
+  FileView {
+    id: openedFile
+    path: engine.instanceDir ? engine.instanceDir + "/kumiko-opened" : ""
+    printErrors: false
+    onLoaded: { engine.opened = Patterns.parseOpened(text()); engine.openedRead = true; sessionCheck.restart() }
+    onLoadFailed: { engine.sessionStart = true; engine.openedRead = true; sessionCheck.restart() }
+  }
+  Timer { id: sessionCheck; interval: 300; onTriggered: engine.startOfSession() }
+  function startOfSession() {
+    if (!notifier || !openedRead || sessionHandled) return
+    sessionHandled = true
+    if (!sessionStart) return
+    if (instanceDir) openedFile.setText(opened.join("\n") + (opened.length ? "\n" : ""))
+    var keys = Object.keys(assign).sort(function(a, b) { return Number(a) - Number(b) })
+    var viewed = host.monitors.map(function(m) { return m.activeWorkspace ? Number(m.activeWorkspace.id) : 0 })
+    for (var i = 0; i < keys.length; i++) {
+      var ws = Number(keys[i])
+      if (settings.patternsAtLogin || viewed.indexOf(ws) !== -1) open(assign[keys[i]], ws)
+    }
+  }
+  // A workspace come into view (Hyprland's workspacev2: "id,name").
+  function visited(workspaceId) {
+    if (!notifier || !openedRead || !(workspaceId >= 1)) return
+    var key = String(workspaceId)
+    if (!has(assign, key) || opened.indexOf(workspaceId) !== -1) return
+    open(assign[key], workspaceId)
+  }
+
+  // Hyprland's events, from the widget.
+  function event(name, data) {
+    if (name === "workspacev2") visited(Number(String(data).split(",")[0]))
+    if (job && !job.finishing && (name === "openwindow" || name === "movewindowv2" || name === "closewindow" || name === "windowtitlev2")) checkTimer.restart()
+    if (name === "configreloaded") applyKeep(true)
+  }
+
+  function diagnostics() {
+    return { busy: busy, job: job ? { name: job.name, ws: job.ws, steps: job.steps.map(function(s) { return s.action }), claims: job.claims.map(function(c) { return c.name }) } : null,
+      queue: queue, rules: ruleNames, opened: opened, sessionStart: sessionStart, lastResult: lastResult, lastError: lastError }
+  }
+}

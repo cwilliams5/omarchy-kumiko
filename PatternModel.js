@@ -1,0 +1,170 @@
+// Patterns (phase E, docs/PATTERNS.md): pure decisions, node-testable. The
+// pattern engine in Workspaces.qml gathers the facts and sends what
+// WorkspaceModel.js builds.
+
+// The kind of one of Kumiko's layouts ("grid"), or "" for any other.
+function kumikoKind(layout) {
+  var match = /^lua:kumiko-(grid|columns|rows)$/.exec(String(layout || ""))
+  return match ? match[1] : ""
+}
+
+// D5's lines ("<ws>\t<kind>\t<axis>\t<w,...>") → { axis: [numbers] } for one
+// workspace and kind. Lines that don't fit are skipped.
+function weightsFromLines(text, workspaceId, kind) {
+  var out = {}
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var m = /^(-?\d+)\t(grid|columns|rows)\t(cols|rows|last)\t([0-9.eE+\-,]+)$/.exec(lines[i])
+    if (!m || Number(m[1]) !== Number(workspaceId) || m[2] !== kind) continue
+    var list = m[4].split(",").map(Number)
+    if (list.length && list.length <= 64 && list.every(function(n) { return n > 0 && isFinite(n) })) out[m[3]] = list
+  }
+  return out
+}
+
+// A pattern from a workspace as it is: windows [{ address, class, app, x, y,
+// w, h }] (tiled ones; positions in pixels), its layout, its sizes. Places in
+// reading order (by top-left corner: rows, left to right), each with its centre as
+// a fraction of the arrangement's bounding box, so it fits any screen.
+function capture(windows, layout, weights) {
+  var list = (windows || []).filter(function(w) { return w && w["class"] && w.w > 0 && w.h > 0 })
+  var pattern = { alreadyOpen: "bring", places: [] }
+  if (layout) pattern.layout = layout
+  if (kumikoKind(layout) && weights && Object.keys(weights).length) pattern.weights = weights
+  if (!list.length) return pattern
+  var box = bounds(list)
+  // By top-left corners: a row at a time, left to right (tops within a
+  // quarter of the shorter window count as one row).
+  list = list.slice().sort(function(a, b) {
+    if (Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 4) return a.y - b.y
+    return a.x - b.x
+  })
+  pattern.places = list.map(function(w) {
+    return { app: w.app || "", "class": w["class"], x: round(fraction(w.x + w.w / 2, box.x, box.w)),
+      y: round(fraction(w.y + w.h / 2, box.y, box.h)), keep: "off" }
+  })
+  return pattern
+}
+function bounds(list) {
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (var i = 0; i < list.length; i++) {
+    x0 = Math.min(x0, list[i].x); y0 = Math.min(y0, list[i].y)
+    x1 = Math.max(x1, list[i].x + list[i].w); y1 = Math.max(y1, list[i].y + list[i].h)
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+function fraction(v, start, size) { return size > 0 ? Math.max(0, Math.min(1, (v - start) / size)) : 0.5 }
+function round(n) { return Math.round(n * 1000) / 1000 }
+
+// What opening a pattern on workspace `workspaceId` takes. windows: every
+// window [{ address, class, workspace (id), special (bool) }]. For each place,
+// in order: a window already there of its class ("here"), else one from
+// elsewhere when the pattern brings ("bring"), else its app started
+// ("launch"), else nothing it can do ("missing": no app to start). Each
+// window serves one place. Never closes or touches anything else.
+function plan(pattern, windows, workspaceId) {
+  var used = {}, steps = []
+  var places = (pattern && pattern.places) || []
+  var all = windows || []
+  for (var i = 0; i < places.length; i++) {
+    var here = pick(all, places[i]["class"], used, function(w) { return w.workspace === workspaceId })
+    steps.push(here ? { place: i, action: "here", address: here.address } : { place: i, action: "" })
+  }
+  for (var j = 0; j < steps.length; j++) {
+    if (steps[j].action) continue
+    var place = places[j]
+    var other = pattern.alreadyOpen !== "new"
+      ? pick(all, place["class"], used, function(w) { return (w.workspace !== workspaceId && w.workspace >= 1) || w.minimized === true }) : null
+    if (other) steps[j] = { place: j, action: "bring", address: other.address }
+    else if (place.app) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"] }
+    else steps[j] = { place: j, action: "missing" }
+  }
+  return steps
+}
+function pick(windows, cls, used, where) {
+  for (var i = 0; i < windows.length; i++) {
+    var w = windows[i]
+    if (w["class"] === cls && !used[w.address] && where(w)) { used[w.address] = true; return w }
+  }
+  return null
+}
+
+// The swaps that put each place's window where the pattern had it, once the
+// windows are there: places [{ x, y }] (fractions), owner: { placeIndex:
+// address }, windows on the workspace [{ address, x, y, w, h }] (pixels, as
+// laid out now). For each place in order: the window now at its point (in
+// the current arrangement's bounding box) trades with the place's window.
+// A window already settled into an earlier place is never moved again.
+// Returns [[a, b], ...], to run in order.
+function arrange(places, owner, windows) {
+  var list = (windows || []).map(function(w) { return { address: w.address, x: w.x, y: w.y, w: w.w, h: w.h } })
+  if (list.length < 2) return []
+  var box = bounds(list), swaps = [], settled = {}
+  for (var i = 0; i < places.length; i++) {
+    var mine = owner[i]
+    var me = find(list, mine)
+    if (!me) continue
+    var px = box.x + places[i].x * box.w, py = box.y + places[i].y * box.h
+    var there = at(list, px, py)
+    if (there && there !== me && !settled[there.address]) {
+      swaps.push([me.address, there.address])
+      var keep = { x: me.x, y: me.y, w: me.w, h: me.h }
+      me.x = there.x; me.y = there.y; me.w = there.w; me.h = there.h
+      there.x = keep.x; there.y = keep.y; there.w = keep.w; there.h = keep.h
+    }
+    settled[mine] = true
+  }
+  return swaps
+}
+function find(list, address) {
+  for (var i = 0; i < list.length; i++) if (list[i].address === address) return list[i]
+  return null
+}
+// The window whose box holds the point, else the one whose centre is nearest.
+function at(list, x, y) {
+  var best = null, bestD = Infinity
+  for (var i = 0; i < list.length; i++) {
+    var w = list[i]
+    if (x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h) return w
+    var d = Math.pow(w.x + w.w / 2 - x, 2) + Math.pow(w.y + w.h / 2 - y, 2)
+    if (d < bestD) { bestD = d; best = w }
+  }
+  return best
+}
+
+// "Keep here" (E5): one rule per kept place of each assigned pattern:
+// [{ name, cls, workspace, silent }]. Names kumiko-keep-<workspace>-<place>.
+function keepRules(assign, patterns) {
+  var rules = []
+  var keys = Object.keys(assign || {}).sort(function(a, b) { return Number(a) - Number(b) })
+  for (var i = 0; i < keys.length; i++) {
+    var pattern = patterns[assign[keys[i]]]
+    if (!pattern) continue
+    for (var j = 0; j < pattern.places.length; j++) {
+      var place = pattern.places[j]
+      if (place.keep === "follow" || place.keep === "quiet")
+        rules.push({ name: "kumiko-keep-" + keys[i] + "-" + (j + 1), cls: place["class"], workspace: Number(keys[i]), silent: place.keep === "quiet" })
+    }
+  }
+  return rules
+}
+
+// The session's opened workspaces file: one workspace number a line.
+function parseOpened(text) {
+  var out = []
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length && out.length < 200; i++) {
+    var n = Number(lines[i])
+    if (/^[1-9][0-9]{0,2}$/.test(lines[i]) && out.indexOf(n) === -1) out.push(n)
+  }
+  return out
+}
+// Rule names file (one a line): only names Kumiko gives.
+function parseRuleNames(text) {
+  var out = []
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length && out.length < 2000; i++) {
+    if (/^kumiko-(keep|claim)-[1-9][0-9]{0,2}-[0-9]{1,3}$/.test(lines[i]) && out.indexOf(lines[i]) === -1) out.push(lines[i])
+  }
+  return out
+}
