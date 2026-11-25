@@ -447,6 +447,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: Overnight run done (Cody's /goal): U7, D5, D3, C3, E1-E6, E7 tests; all deployed. Next: show Cody patterns (none saved on his machine yet), confirm U7 interpretations, then F.
 - 2026-11-25: Phase E built (E1-E6, E7's tests and notes): patterns save, open, arrange, keep, first visit. E3 done by geometry swaps instead of sorting in the Lua layouts. Left for Cody: try it, rename (not built), gaps (left out).
 - 2026-11-25: C3 done (direct layout reader). Next: E1.
 - 2026-11-25: D3 done (tests/layouts.nested.sh). Next: C3, then E1.
