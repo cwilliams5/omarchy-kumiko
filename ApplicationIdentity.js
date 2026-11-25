@@ -85,3 +85,34 @@ function resolve(window, entries, processes, defaultTerminalId) {
   entry = processId ? unique(entries.filter(function(e) { return e.id === processId })) : null
   return result(entry, entry ? "process" : "unresolved", fallback)
 }
+
+// --- PID fallback (Kumiko; replaces Konospaces' process-apps.py). For windows
+// nothing above matched: which desktop entry runs the same executable.
+// `findOutput` is `find /proc/<pid>/exe ... -maxdepth 0 -printf '%p\t%l\n'`.
+// An exact path wins over a basename; ambiguity stays unresolved.
+function parseExecutables(findOutput) {
+  var byPid = Object.create(null)
+  var rows = String(findOutput || "").split("\n")
+  for (var i = 0; i < rows.length; i++) {
+    var match = /^\/proc\/([1-9][0-9]*)\/exe\t(\/.+)$/.exec(rows[i])
+    if (match) byPid[match[1]] = match[2]
+  }
+  return byPid
+}
+
+function basename(path) { return String(path || "").split("/").pop() }
+
+function processMatches(entries, executablesByPid) {
+  var matches = Object.create(null)
+  for (var pid in executablesByPid) {
+    var path = executablesByPid[pid]
+    var exact = entries.filter(function(e) { return (e.command || [])[0] === path })
+    var ids = exact.length ? exact : entries.filter(function(e) {
+      var command = (e.command || [])[0]
+      return command && basename(command) === basename(path)
+    })
+    var unique = ids.filter(function(e, index) { return ids.findIndex(function(o) { return o.id === e.id }) === index })
+    if (unique.length === 1) matches[pid] = unique[0].id
+  }
+  return matches
+}

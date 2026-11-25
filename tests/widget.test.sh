@@ -62,11 +62,26 @@ if [[ \${HYPRLAND_INSTANCE_SIGNATURE:-} != "$nested_sig" ]]; then
   echo "REFUSED hyprctl \$*" >> "$dir/calls.txt"
   exit 1
 fi
-exec /usr/bin/hyprctl "\$@"
+out=\$(/usr/bin/hyprctl "\$@" 2>&1); code=\$?
+printf '%s\\n' "\$out"
+case "\$out" in error*|*"Bad workspace"*|*"rror:"*) echo "REPLY-ERROR \$* -> \$out" >> "$dir/calls.txt" ;; esac
+exit \$code
 EOF
-for c in omarchy-shell notify-send omarchy-notification-send omarchy-restart-hyprctl; do
+for c in notify-send omarchy-notification-send omarchy-restart-hyprctl python3 python; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
 done
+# omarchy-shell: logged; its refresh of the stock widget is passed on to the
+# test's own Quickshell, as Omarchy routes it to the widget that replaces it
+# (clonedFrom). Nothing reaches the desktop's shell.
+cat > "$dir/bin/omarchy-shell" <<EOF
+#!/bin/sh
+echo "omarchy-shell \$*" >> "$dir/calls.txt"
+if [ "\$*" = "-q omarchy.workspaces refresh" ]; then
+  env -u WAYLAND_DISPLAY qs ipc -p "$dir/cfg" call omarchy.workspaces refresh >> "$dir/calls.txt" 2>&1
+  echo "forwarded: exit \$?" >> "$dir/calls.txt"
+fi
+exit 0
+EOF
 chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 
@@ -109,7 +124,7 @@ ShellRoot {
     function state(): string {
       if (!w) return JSON.stringify({ loaded: false })
       var d = w.diagnostics()
-      return JSON.stringify({ loaded: true, monitor: d.monitor, active: d.activeWorkspace, layout: d.layout,
+      return JSON.stringify({ loaded: true, monitor: d.monitor, block: d.block, active: d.activeWorkspace, layout: d.layout,
         glyph: w.layoutGlyph, regular: d.regular, overlays: d.overlays, actionError: d.actionError })
     }
     function click(name: string): string {
@@ -118,7 +133,13 @@ ShellRoot {
       w.selectWorkspace(g)
       return "clicked " + name
     }
-    function layout(): string { w.runAction("layout", ""); return "layout" }
+    function layout(): string { w.cycleLayout(); return "layout" }
+    function restore(title: string): string {
+      var windows = w.minimizedWindows
+      for (var i = 0; i < windows.length; i++) if (String(windows[i].title) === title) { w.restoreWindow(windows[i]); return "restore " + title }
+      return "no minimized " + title
+    }
+    function minimizedCount(): int { return w.minimizedWindows.length }
     function refresh(): string { w.refresh(); return "refresh" }
   }
 }
@@ -163,7 +184,49 @@ check "Omarchy's mode file says scrolling" scrolling "$(sed -n 's/.*mode = "\([a
 check "the widget shows scrolling" scrolling "$(st | jq -r .layout)"
 check "the toggle asked the bar to refresh" yes "$(grep -q 'omarchy-shell -q omarchy.workspaces refresh' "$dir/calls.txt" && echo yes || echo no)"
 
+# --- 6. Super+L from outside (Omarchy's script, run as the key does): the
+# refresh it sends reaches Kumiko through the omarchy.workspaces target
+nrun env PATH="$dir/bin:$PATH" HOME="$nested_home" XDG_STATE_HOME="$nested_home/.local/state" XDG_CONFIG_HOME="$nested_home/.config" \
+  omarchy-hyprland-workspace-layout-toggle >/dev/null 2>&1; settle 1.5
+check "after an outside toggle, workspace 1 floats (Hyprland's mode file)" floating "$(sed -n 's/.*mode = "\([a-z:-]*\)".*/\1/p' "$nested_home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null)"
+check "and the widget shows floating, through Omarchy's refresh" floating "$(st | jq -r .layout)"
+
+# --- 7. a special workspace: its chip opens and closes it
+"$N" window sp special:scratchpad >/dev/null; settle
+ndispatch 'hl.dsp.workspace.toggle_special("scratchpad")'; settle
+check "the scratchpad chip shows" true "$(st | jq -r '[.overlays[] | select(.name == "special:scratchpad")] | length > 0')"
+open_special() { nrun hyprctl monitors -j | jq -r '.[] | select(.name == "TEST-A") | .specialWorkspace.name'; }
+before=$(open_special)
+ipc click special:scratchpad >/dev/null; settle 1
+check "clicking it toggles the scratchpad" yes "$([[ $(open_special) != "$before" ]] && echo yes || echo no)"
+[[ -n $(open_special) ]] && { ipc click special:scratchpad >/dev/null; settle 1; }
+
+# --- 8. a minimized window comes back to the workspace in view
+"$N" window mini 1 >/dev/null; settle
+mini=$(nrun hyprctl clients -j | jq -r '.[] | select(.title == "mini") | .address')
+ndispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-1\", window = \"address:$mini\" })"
+ndispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$mini\" })"
+ndispatch 'hl.dsp.focus({ workspace = "2" })'; settle 1
+check "the widget lists the minimized window" 1 "$(ipc minimizedCount)"
+ipc restore mini >/dev/null; settle 1.5
+check "restored onto workspace 2 (the one in view)" 2 "$(nrun hyprctl clients -j | jq -r '.[] | select(.title == "mini") | .workspace.id')"
+check "and focused" mini "$(nrun hyprctl activewindow -j | jq -r .title)"
+
+# --- 9. a click that fails says so
+check "no action error so far" "" "$(st | jq -r .actionError)"
+
+# --- 10. the next Omarchy release's block file (monitors/workspaces) wins
+check "block from Omarchy 4.5's file" 0 "$(st | jq -r .block)"
+mkdir -p "$nested_home/.local/state/omarchy/monitors"
+printf '1\tTEST-A\tTEST-A\n0\tTEST-B\tTEST-B\n' > "$nested_home/.local/state/omarchy/monitors/workspaces"
+ipc refresh >/dev/null; settle
+check "the newer file wins once it exists" 1 "$(st | jq -r .block)"
+rm -f "$nested_home/.local/state/omarchy/monitors/workspaces"; ipc refresh >/dev/null; settle
+check "and without it, 4.5's file again" 0 "$(st | jq -r .block)"
+
 # --- safety and health
+check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
+check "Hyprland refused nothing" "" "$(grep '^REPLY-ERROR' "$dir/calls.txt" | head -2)"
 check "no hyprctl call outside the nested Hyprland" 0 "$(grep -c '^REFUSED' "$dir/calls.txt")"
 check "no QML errors" "" "$(grep -E 'ReferenceError|TypeError|is not defined|Cannot assign|Unable to assign|unavailable|Failed to load|is not a type' "$dir/qs.log" | head -3)"
 

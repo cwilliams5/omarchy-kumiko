@@ -51,16 +51,27 @@ for the marketplace (`go-public`).
   restores move by name (`:127`): both break once workspaces are named, so
   A2 must address workspaces by id (and should use Omarchy's own
   `o.workspaces.focus(slot, monitor)`, as the stock widget does).
-- [ ] A2 **No Python.** Replace `bounded_process.py`/`FiniteProcess.qml`,
+- [x] A2 **No Python.** Replace `bounded_process.py`/`FiniteProcess.qml`,
   `workspace-actions.py` and `process-apps.py` with Quickshell `Process`
   (argv), the Hyprland module's events, and a `FileView` watch on
   `workspace-layouts/`. Measure CPU per workspace switch before and after
   (Konospaces: ~20 ms of Python start-up per switch, plus a resident watcher).
-- [ ] A3 Read both per-monitor state paths (4.5 and the next release).
+  *Done 2026-11-24:* monitors from `HyprlandMonitor.lastIpcObject`; the
+  watcher replaced by answering `omarchy.workspaces` refresh; clicks are one
+  `hyprctl dispatch` each, by id, through Omarchy's `o.workspaces.focus`;
+  the PID fallback is one `find` call for unmatched windows only. Now
+  nothing is resident and a switch spawns at most Omarchy's layout script.
+  `test_dispatch.js` replaces the Python tests (quoting in real Lua, a
+  recording stand-in, four mutants killed); the widget test has 27 checks.
+- [x] A3 Read both per-monitor state paths (4.5 and the next release).
+  *Done with A2:* the newer file wins; both re-read on refresh (tested).
 - [ ] A4 `clonedFrom`: verify enabling swaps Kumiko into the built-in's place
   and disabling restores it; add a second IPC handler, target
   `omarchy.workspaces`, so Super+L's `omarchy-shell -q omarchy.workspaces
   refresh` reaches Kumiko. Test with `omarchy-shell`.
+  *Half done with A2:* the handler exists and the widget test proves the
+  refresh path (a stand-in forwards it as Omarchy routes it). Left for the
+  live bar (A8): the `clonedFrom` swap, and Omarchy's real routing.
 - [ ] A5 Settings to `~/.config/omarchy/kumiko.json` per the omarchy-plugin
   skill's `settings.md`: read before save, never save over an unreadable
   file, keep unknown keys, migrate the bar entry's values once.
@@ -80,7 +91,11 @@ for the marketplace (`go-public`).
 
 - [ ] B1 `names` in `kumiko.json`, by monitor-local slot (1-10). Apply with
   `hl.dsp.workspace.rename` at start and on `createworkspacev2`; validate
-  (unique, not numeric or selector-like, length); quote for Lua.
+  against an allow-list before anything else (unique, not numeric or
+  selector-like, 1-32 characters, no control characters; reject rather than
+  repair), then `luaQuote` through `WorkspaceModel.js` only (CLAUDE.md
+  rule 6). Add hostile names to `test_dispatch.js`; update
+  `docs/review-notes.md`. To clear a name, rename it to its id.
 - [ ] B2 The bar shows configured names for empty workspaces too (as YASB
   does), number optional.
 - [ ] B3 Edit names from the widget (a small rename field or panel); writes
@@ -144,6 +159,8 @@ for the marketplace (`go-public`).
 ### Release prep (go-public)
 
 - [ ] CLAUDE.md current: status, rules, platform facts, Credits
+- [ ] `docs/review-notes.md` current, ready to paste for the marketplace
+  reviewer (what reaches Hyprland's Lua and why it's safe)
 - [ ] Then run the `go-public` skill
 
 ## Testing
@@ -165,6 +182,10 @@ for the marketplace (`go-public`).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: A2 and A3 done, A4 half (see their notes). Planned with the
+  marketplace in mind: one quoting function, an allow-list for typed names,
+  `docs/review-notes.md` (the reviewer blocks untrusted text in Hyprland's
+  Lua). Next: A5 (settings file), A6, then A8 (first deploy, with Cody).
 - 2026-11-24: A7 done first (see its note). Found: a bare workspace name
   works in a dispatcher while that workspace exists (the click on "Media"
   passed); it fails only for one that doesn't exist yet. Rule 2 reworded;

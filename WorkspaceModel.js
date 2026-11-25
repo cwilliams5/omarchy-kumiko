@@ -80,3 +80,78 @@ function origin(tags) {
 function safeTooltip(value) {
   return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
+
+// --- Dispatch building (Kumiko). Everything that reaches Hyprland's Lua is
+// either a number Hyprland gave us, a validated window address, or a string
+// through luaQuote. Workspaces are addressed by id, never by name (CLAUDE.md,
+// rule 2): a bare name only works while that workspace exists.
+
+// A Lua string literal for any value: quotes and backslashes escaped, control
+// bytes as fixed-width decimal escapes (Lua takes UTF-8 as is, but not JSON's
+// \uXXXX). Ported from Konospaces' workspace-actions.py quote().
+function luaQuote(value) {
+  var text = String(value), out = '"'
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i), code = text.charCodeAt(i)
+    if (ch === '"' || ch === "\\") out += "\\" + ch
+    else if (code < 32 || code === 127) out += "\\" + ("00" + code).slice(-3)
+    else out += ch
+  }
+  return out + '"'
+}
+
+function isAddress(value) { return /^(0x)?[0-9a-fA-F]{1,16}$/.test(String(value || "")) }
+function address(value) { return "0x" + String(value).replace(/^0x/, "") }
+
+// One Hyprland dispatch that runs several steps in order, in one call.
+function chunk(steps) {
+  if (steps.length === 1) return steps[0]
+  return "function() " + steps.map(function(step) { return "hl.dispatch(" + step + ")" }).join("; ") + " end"
+}
+
+function closeSpecial(activeSpecial) {
+  return activeSpecial && activeSpecial.indexOf("special:") === 0
+    ? ["hl.dsp.workspace.toggle_special(" + luaQuote(activeSpecial.slice(8)) + ")"] : []
+}
+
+// Go to a regular workspace from this monitor's bar: Omarchy's own focus for
+// one of this monitor's block (it also focuses the monitor), a plain focus by
+// id for a guest, by name only for a name: workspace (negative id).
+function focusWorkspace(workspace, localBlock, monitorName, activeSpecial) {
+  var id = Number(workspace.id)
+  var step
+  if (id > 0 && block(id) === localBlock) step = "o.workspaces.focus(" + slot(id) + ", " + luaQuote(monitorName) + ")"
+  else if (id > 0) step = "hl.dsp.focus({ workspace = " + luaQuote(String(id)) + " })"
+  else step = "hl.dsp.focus({ workspace = " + luaQuote("name:" + workspace.name) + " })"
+  return chunk(closeSpecial(activeSpecial).concat([step]))
+}
+
+function toggleOverlay(name, monitorName) {
+  return chunk(["hl.dsp.focus({ monitor = " + luaQuote(monitorName) + " })",
+    "hl.dsp.workspace.toggle_special(" + luaQuote(String(name).slice(8)) + ")"])
+}
+
+// A minimized window back onto a regular workspace (by id), focused and on
+// top, as Omarchy's dock does it. Returns "" for anything it can't vouch for.
+function restoreWindow(windowAddress, workspaceId, activeSpecial) {
+  if (!isAddress(windowAddress) || !(Number(workspaceId) >= 1)) return ""
+  var target = "window = " + luaQuote("address:" + address(windowAddress))
+  return chunk(closeSpecial(activeSpecial).concat([
+    "hl.dsp.window.move({ workspace = " + luaQuote(String(Number(workspaceId))) + ", follow = false, " + target + " })",
+    "hl.dsp.focus({ " + target + " })",
+    "hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })"]))
+}
+
+// Omarchy's per-monitor state file: "<block>\t<connector>\t<identity>" lines.
+// Connectors become keys, so the map has no prototype (a monitor named
+// "constructor" must not reach Object.prototype).
+function parseBlocks(text) {
+  var blocks = Object.create(null)
+  var rows = String(text || "").split("\n")
+  for (var i = 0; i < rows.length; i++) {
+    var fields = rows[i].split("\t")
+    var number = parseInt(fields[0], 10)
+    if (fields.length >= 3 && fields[1] && number >= 0) blocks[fields[1]] = number
+  }
+  return blocks
+}

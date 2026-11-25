@@ -10,10 +10,12 @@ Cody's work setup.
 
 ## Status (2026-11-24)
 
-Identity done, development starting: phase A of `docs/PLAN.md`. The code is
-still Konospaces 1.4.3 with the rename sweep applied (id, name, author,
-version 0.1.0, `clonedFrom`, log prefixes). Nothing is installed on Cody's
-machine yet, and the repo is private.
+In development, phase A of `docs/PLAN.md`: A1, A2, A3 and A7 done, A4 half
+done. The fork no longer uses Python: clicks dispatch by id through Omarchy's
+own commands, and nothing runs in the background. The tests are the JS unit
+tests and `tests/widget.test.sh` (27 checks against a nested Hyprland). Next:
+A5 (settings in `kumiko.json`), A6, then A8, the first deploy to Cody's bar
+(with Cody). Nothing is installed on Cody's machine yet; the repo is private.
 
 ## What Kumiko is
 
@@ -84,17 +86,18 @@ or `shell.json`, and takes no keys away from Omarchy.
 manifest.json            plugin manifest (bar-widget; clonedFrom omarchy.workspaces)
 Workspaces.qml           the widget: layout button, workspace chips, events, actions
 WorkspaceChip.qml        one workspace: label, icons, hover
-WorkspaceModel.js        pure grouping/labeling policy (tested)
+WorkspaceModel.js        pure policy: grouping, labels, block file, every
+                         dispatch Kumiko sends and luaQuote (tested)
 ApplicationResolver.qml  window → desktop entry → icon
-ApplicationIdentity.js   pure identity policy (tested)
+ApplicationIdentity.js   pure identity policy, PID fallback matching (tested)
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
-FiniteProcess.qml        runs a command through bounded_process.py
-bounded_process.py       Konospaces' supervisor for short-lived commands
-workspace-actions.py     focus/restore/layout actions + the mode-file watcher
-process-apps.py          PID → desktop entry fallback
 shaders/                 monochrome icon shader (.frag source + compiled .qsb)
 i18n/                    en, zh-CN strings
-test_*.js, test_*.py     Konospaces' unit tests
+test_*.js                unit tests (node); test_dispatch.js runs dispatches
+                         in a real Lua against a recording stand-in
+tests/widget.test.sh     the real widget offscreen against a nested Hyprland
+tests/nested.sh          a hidden nested Hyprland (scratch HOME)
+docs/review-notes.md     what reaches Hyprland's Lua, for the marketplace
 TESTING.md               Konospaces' test log (before the fork)
 branding/                logo kit; icon.svg at the root is the app tile
 docs/PLAN.md             the development plan
@@ -142,10 +145,16 @@ Omarchy facts behind each answer.
    module loads only through a `require` line the user adds. Reviewed
    plugins that edited `hyprland.lua` left lines behind that outlive an
    uninstall.
-6. **Quote everything that reaches Lua or a shell.** Omarchy 4.5's
-   `hyprctl dispatch`/`eval` take Lua, and window titles are set by
-   whatever runs in the window (any web page). Use the Lua quoting function,
-   argv only, never a shell string.
+6. **Text reaches Hyprland's Lua only through `WorkspaceModel.js`.**
+   Omarchy 4.5's `hyprctl dispatch`/`eval` take Lua, window titles are set
+   by whatever runs in the window (any web page), and the marketplace
+   reviewer blocks untrusted text reaching Hyprland's Lua (Transom's rule
+   18). So: ids are numbers, addresses must pass `isAddress`, every string
+   goes through `luaQuote` (one function, tested against a real Lua with
+   hostile input in `test_dispatch.js`), names the user types are checked
+   against an allow-list first (B1), titles and classes never go in at
+   all. Commands run as argv, never a shell string. `docs/review-notes.md`
+   is the explanation for the reviewer: keep it current.
 7. **Event-driven, no polling.** At most one short process per user action.
    Most reviewed plugins polled every 1 to 5 seconds all day.
 8. **Custom layouts are selected as `lua:<name>`.** A plain name silently
@@ -159,47 +168,52 @@ Omarchy facts behind each answer.
 
 ## How it works, in one screen
 
-As forked (Konospaces 1.4.3, read in full 2026-11-24). Phase A2 replaces the
-Python parts; this section changes with it.
+Updated after phase A2 (2026-11-24): no Python, no polling.
 
 - **One widget per bar** (`Workspaces.qml`, a `BarWidget`). It draws a layout
   button, one chip per workspace, overlay chips (scratchpad, Quake console,
   other special workspaces) and the minimized windows inline.
 - **What shows:** `WorkspaceModel.js` `partition()` takes Quickshell's
   `Hyprland.workspaces`: this monitor's *occupied* workspaces plus the active
-  one (empty ones are hidden, unlike the stock widget's fixed 1-5), and the
-  special workspaces open here or occupied. `label()` prints the
+  one (empty ones are hidden, unlike the stock widget's fixed 1-5: phase B2),
+  and the special workspaces open here or occupied. `label()` prints the
   monitor-local slot (1-9, 0) for a numbered workspace still called by its
-  number, and the name otherwise, so Hyprland names already display.
-- **Per-monitor blocks** come from a `FileView` on Omarchy's state file (4.5
-  path only). **Each monitor's active and special workspace** comes from
-  `hyprctl monitors -j`, re-run 30 ms after any workspace or monitor event.
+  number, and Hyprland's name otherwise.
+- **Monitors:** each monitor's active and special workspace come from
+  Quickshell's `HyprlandMonitor.lastIpcObject`, refreshed by
+  `Hyprland.refreshMonitors()` 30 ms after any workspace or monitor event.
+  **Per-monitor blocks** come from Omarchy's state file, both paths (4.5's
+  `monitor-workspaces`, the next release's `monitors/workspaces`, which
+  wins), re-read on every refresh.
 - **The layout button** shows the active workspace's mode, read with
   `omarchy-hyprland-workspace-layout-current <id>` and cached per workspace.
-  The cache is invalidated by a resident Python inotify watcher on
-  `workspace-layouts/` (`workspace-actions.py watch-modes`) and by
-  `configreloaded`. Only dwindle, scrolling and floating are recognized.
-  Left-click runs Omarchy's toggle; right-click cycles the display mode.
+  The cache is cleared on a refresh: Kumiko answers the stock widget's IPC
+  target, `omarchy.workspaces`, whose `refresh` Omarchy's layout scripts
+  send after Super+L (Kumiko replaces that widget, `clonedFrom`), and on
+  `configreloaded` and its own clicks. Left-click runs Omarchy's toggle
+  (focusing this bar's monitor first); right-click cycles the display mode.
 - **Icons:** `ApplicationResolver.qml` maps each window (Wayland app id,
   class, initial class) to a desktop entry through `ApplicationIdentity.js`
   (exact id, `org.omarchy.*` launchers, the default terminal, Omarchy web
-  app URLs, then a relaxed match), with a PID → executable fallback
-  (`process-apps.py`). Icons come from `Quickshell.iconPath`, tinted by
-  `shaders/monochrome.frag.qsb` (byte-identical to a rebuild of the `.frag`,
-  checked 2026-11-24).
-- **Clicks** run `workspace-actions.py <action> <monitor> <target>`, which
-  re-checks fresh `hyprctl` state, then dispatches Lua: focus a workspace
-  **by name** (breaks once workspaces have names: rule 2), toggle a special
-  workspace, restore a minimized window (moved by workspace name), or run
-  Omarchy's layout toggle. Every Python call goes through
-  `bounded_process.py` (a deadline, output caps, process-group cleanup).
+  app URLs, then a relaxed match). Only windows still unmatched are looked
+  up by executable: one `find /proc/<pid>/exe ... -printf` call when that
+  set changes, matched by path, then basename (`processMatches`). Icons
+  come from `Quickshell.iconPath`, tinted by `shaders/monochrome.frag.qsb`
+  (byte-identical to a rebuild of the `.frag`, checked 2026-11-24).
+- **Clicks** are one `hyprctl dispatch` each, built in `WorkspaceModel.js`:
+  a workspace of this monitor's block through Omarchy's own
+  `o.workspaces.focus(slot, monitor)`, a guest by id, a special workspace by
+  `toggle_special`, a minimized window moved back by id, focused and raised
+  (as Omarchy's dock does). Several steps go as one Lua function
+  (`chunk`). Every process runs under `timeout`.
 - **Display mode** (icons / names / full-colour / none) is saved in the
   widget's bar entry (`bar.shell.updateEntryInline`), so it's lost on
   disable (phase A5).
-- **IPC** target `kumiko`: `status` (a JSON diagnostics dump) and `refresh`.
-- **Cost:** about 20 ms of Python start-up per process; one or two
-  processes per workspace switch, more per click; one resident Python
-  watcher per bar.
+- **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`),
+  and `omarchy.workspaces` (`refresh`).
+- **Cost:** nothing resident; per workspace switch, one `refreshMonitors`
+  (no process) and, for a workspace not seen since the last refresh, one
+  layout read (Omarchy's script: bash, hyprctl, jq).
 
 ## Platform facts this depends on (re-check after updates)
 
@@ -244,15 +258,9 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
 
 ## Working on it
 
-- **Unit tests** (all pass, 2026-11-24):
-
-  ```bash
-  for t in test_*.js; do node "$t"; done
-  python3 -m unittest -q test_bounded_process test_process_apps test_workspace_actions
-  ```
-
-  The Lua quoting test needs a `lua` binary (`/usr/bin/lua`). Phase A2
-  removes the Python files with their tests; the JS ones stay.
+- **Unit tests** (all pass, 2026-11-24): `for t in test_*.js; do node "$t"; done`.
+  `test_dispatch.js` needs a `lua` binary (`/usr/bin/lua`) to check quoting
+  against a real parser; without one it says SKIP.
 - **The shader:** after editing `shaders/monochrome.frag`, rebuild with
   `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/monochrome.frag.qsb shaders/monochrome.frag`.
 - **The widget test** (`tests/widget.test.sh`, about 20 s): the real

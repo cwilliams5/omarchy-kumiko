@@ -18,14 +18,18 @@ Item {
   readonly property var windows: Hyprland.toplevels.values.map(function(window) {
     return root.identity(window)
   })
-  // Binding dependencies include model membership, app ID, and lastIpcObject.
-  // Query again when PIDs become available, not a fixed delay after openwindow.
-  readonly property string processRequest: JSON.stringify({
-    entries: entries.map(function(entry) {
-      return {id: entry.id, executable: entry.command[0] || "", workingDirectory: entry.workingDirectory}
-    }),
-    pids: windows.map(function(window) { return window.pid }).filter(function(pid) { return pid > 0 })
-  })
+  // PIDs of the windows no desktop entry matched by id. Only these are looked
+  // up by executable, and only when the set changes (usually it's empty).
+  readonly property var unresolvedPids: {
+    var pids = []
+    for (var i = 0; i < windows.length; i++) {
+      var w = windows[i]
+      if (w.pid > 0 && pids.indexOf(w.pid) === -1
+          && Identity.resolve(w, entries, ({}), defaultTerminalId).source === "unresolved") pids.push(w.pid)
+    }
+    return pids.sort(function(a, b) { return a - b })
+  }
+  readonly property string processRequest: unresolvedPids.join(" ")
   property var processApplications: ({})
   property string processError: ""
   property string defaultTerminalId: ""
@@ -62,19 +66,19 @@ Item {
     queryPending = false
     processError = ""
     processQuery.request = processRequest
-    if (processQuery.request.length > 24000) {
+    if (!unresolvedPids.length) {
       processApplications = ({})
-      processError = "Process lookup request exceeds size limit"
       return
     }
-    processQuery.jobCommand = ["python3", decodeURIComponent(Qt.resolvedUrl("process-apps.py").toString().replace(/^file:\/\//, "")), processQuery.request]
+    processQuery.command = ["timeout", "3", "find"].concat(unresolvedPids.map(function(pid) { return "/proc/" + pid + "/exe" }))
+      .concat(["-maxdepth", "0", "-printf", "%p\t%l\n"])
     processQuery.running = true
   }
   Component.onCompleted: Qt.callLater(queryProcesses)
   onProcessRequestChanged: Qt.callLater(queryProcesses)
 
-  FiniteProcess {
-    jobCommand: ["xdg-terminal-exec", "--print-id"]
+  Process {
+    command: ["timeout", "3", "xdg-terminal-exec", "--print-id"]
     running: true
     stdout: StdioCollector {
       onStreamFinished: root.defaultTerminalId = text.trim().split(":")[0]
@@ -94,32 +98,21 @@ Item {
     }
   }
 
-  FiniteProcess {
+  Process {
     id: processQuery
     property string request: ""
+    // A process that ended or isn't ours to read prints an error and is left
+    // out; find then exits 1, which is expected. Only stdout counts.
     stdout: StdioCollector {
       onStreamFinished: {
-        // Never publish results for a superseded window/desktop-entry snapshot.
+        // Never publish results for a superseded set of windows.
         if (processQuery.request !== root.processRequest) return
-        try {
-          root.processApplications = JSON.parse(text)
-        } catch (error) {
-          root.processApplications = ({})
-          root.processError = "Invalid process lookup output: " + error
-          console.warn("Kumiko", root.processError)
-        }
-      }
-    }
-    stderr: StdioCollector {
-      onStreamFinished: if (text.trim()) {
-        root.processError = text.trim()
-        console.warn("Kumiko", root.processError)
+        root.processApplications = Identity.processMatches(root.entries, Identity.parseExecutables(text))
       }
     }
     onExited: function(code) {
-      if (code !== 0) {
-        root.processApplications = ({})
-        root.processError = "Process lookup exited with code " + code + ": " + root.processError
+      if (code === 124) {
+        root.processError = "Process lookup timed out"
         console.warn("Kumiko", root.processError)
       }
       if (root.queryPending) Qt.callLater(root.queryProcesses)

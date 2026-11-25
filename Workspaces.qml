@@ -18,14 +18,22 @@ BarWidget {
   readonly property bool noIconsMode: displayMode === "none"
   readonly property real windowNameMaxWidth: Style.space(Math.max(40, Number(setting("windowNameMaxWidth", 100)) || 100))
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"
-  readonly property string actionScript: decodeURIComponent(Qt.resolvedUrl("workspace-actions.py").toString().replace(/^file:\/\//, ""))
   readonly property var monitor: {
     var window = root.QsWindow.window
     return window && window.screen ? Hyprland.monitorFor(window.screen) : Hyprland.focusedMonitor
   }
   readonly property string monitorName: monitor ? monitor.name : ""
-  property var monitors: []
-  property var blocks: ({})
+  // Each monitor as Hyprland last described it (`hyprctl monitors -j`'s
+  // shape: activeWorkspace, specialWorkspace). Quickshell refreshes it on
+  // Hyprland.refreshMonitors(), which the event handler below asks for.
+  readonly property var monitors: Hyprland.monitors.values.map(function(m) { return m.lastIpcObject || ({ name: m.name }) })
+  // Monitor (connector) → its block of ten workspace ids, from Omarchy's state
+  // file. The next Omarchy release moves the file (monitors/workspaces); the
+  // newer one wins when both exist.
+  property var oldBlocks: ({})
+  property var newBlocks: ({})
+  property bool newBlocksLoaded: false
+  readonly property var blocks: newBlocksLoaded ? newBlocks : oldBlocks
   readonly property var currentMonitor: monitors.find(function(m) { return m.name === root.monitorName }) || ({})
   readonly property int activeWorkspaceId: currentMonitor.activeWorkspace ? currentMonitor.activeWorkspace.id
     : (monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0)
@@ -46,7 +54,6 @@ BarWidget {
   readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
   readonly property string layoutGlyph: activeMode === "floating" ? "󰔶" : activeMode === "scrolling" ? "󰝥" : activeMode === "dwindle" ? "󱓻" : ""
   property int modeGeneration: 0
-  property string monitorError: ""
   property string layoutError: ""
   property string actionError: ""
   readonly property bool actionBusy: actionProcess.running
@@ -92,25 +99,43 @@ BarWidget {
     settings = entry
     if (bar && bar.shell) bar.shell.updateEntryInline(moduleName, entry)
   }
-  function runAction(action, target) {
-    if (actionBusy || !monitorName) return
+  // Runs one command (argv, never a shell string) under a deadline; a click
+  // while the last one is still running is dropped.
+  function runCommand(command) {
+    if (actionBusy) return
     actionError = ""
-    actionProcess.requestAction = action
-    actionProcess.jobCommand = ["python3", actionScript, action, monitorName, String(target || ""),
-      action === "restore" ? activeWorkspaceName : ""]
+    actionProcess.command = ["timeout", "10"].concat(command)
     actionProcess.running = true
   }
+  function dispatch(expression) { if (expression) runCommand(["hyprctl", "dispatch", expression]) }
   function selectWorkspace(workspace) {
-    if (Policy.kind(workspace.name) === "overlay") runAction("overlay", workspace.name)
-    else runAction("workspace", workspace.name)
+    if (!monitorName) return
+    var type = Policy.kind(workspace.name)
+    if (type === "overlay") dispatch(Policy.toggleOverlay(workspace.name, monitorName))
+    else if (type === "regular") dispatch(Policy.focusWorkspace(workspace, block, monitorName, activeSpecial))
   }
-  function restoreWindow(window) { runAction("restore", window.address) }
+  function restoreWindow(window) {
+    dispatch(Policy.restoreWindow(window.address, activeWorkspaceId, activeSpecial))
+  }
+  // Omarchy's own layout toggle (what Super+L runs), on the focused workspace:
+  // a click on another monitor's bar focuses that monitor first.
+  function cycleLayout() {
+    if (!monitorName || activeSpecial || activeWorkspaceId <= 0) return
+    if (currentMonitor.focused === false) {
+      runCommand(["sh", "-c", 'hyprctl dispatch "$1" >/dev/null && exec omarchy-hyprland-workspace-layout-toggle',
+        "sh", "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })"])
+    } else {
+      runCommand(["omarchy-hyprland-workspace-layout-toggle"])
+    }
+  }
   function refreshState() { monitorRefresh.restart() }
   function refreshMode() {
     modeGeneration++
     modeRefresh.restart()
   }
-  function refresh() { refreshState(); refreshMode() }
+  // Also re-reads Omarchy's block files: a file that didn't exist when the
+  // widget loaded isn't watched (a refresh comes on every config reload).
+  function refresh() { oldBlocksFile.reload(); newBlocksFile.reload(); refreshState(); refreshMode() }
   function diagnostics() {
     var result = applications.diagnostics()
     result.displayMode = displayMode
@@ -118,9 +143,8 @@ BarWidget {
     result.activeWorkspace = activeWorkspaceId
     result.activeSpecial = activeSpecial
     result.layout = activeMode
-    result.monitorError = monitorError
+    result.block = block
     result.layoutError = layoutError
-    result.monitorQueryRunning = monitorQuery.running
     result.layoutQueryRunning = modeProcess.running
     result.regular = groups.regular.map(function(ws) { return {id: ws.id, name: ws.name, label: root.workspaceLabel(ws), viewed: Policy.isViewed(ws, root.activeWorkspaceId, root.activeSpecial)} })
     result.overlays = groups.overlays.map(function(ws) { return {id: ws.id, name: ws.name, label: root.workspaceLabel(ws), icon: root.workspaceIcon(ws), viewed: Policy.isViewed(ws, root.activeWorkspaceId, root.activeSpecial)} })
@@ -140,61 +164,43 @@ BarWidget {
     return result
   }
 
-  IpcHandler {
+  ShellIpc {
     target: "kumiko"
     function status(): string { return JSON.stringify(root.diagnostics()) }
     function refresh(): void { root.broadcast("refresh") }
   }
+  // Omarchy's layout scripts end with `omarchy-shell -q omarchy.workspaces
+  // refresh`. Kumiko declares `clonedFrom: omarchy.workspaces`, so it stands
+  // in for that widget on the bar and answers its refresh: the layout button
+  // learns about Super+L the way the stock widget does, without a watcher.
+  ShellIpc {
+    target: "omarchy.workspaces"
+    function refresh(): void { root.broadcast("refresh") }
+  }
 
   FileView {
+    id: oldBlocksFile
     path: root.stateHome + "/omarchy/monitor-workspaces"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: {
-      var next = {}
-      var rows = text().split("\n")
-      for (var i = 0; i < rows.length; i++) {
-        var fields = rows[i].split("\t")
-        if (fields.length >= 3 && fields[1]) next[fields[1]] = Number(fields[0])
-      }
-      root.blocks = next
-    }
+    onLoaded: root.oldBlocks = Policy.parseBlocks(text())
+    onLoadFailed: root.oldBlocks = ({})
   }
-  Process {
-    command: ["python3", root.actionScript, "watch-modes"]
-    running: true
-    stdout: SplitParser { onRead: data => root.refreshMode() }
-    stderr: SplitParser { onRead: data => console.warn("Kumiko layout watcher:", data) }
+  FileView {
+    id: newBlocksFile
+    path: root.stateHome + "/omarchy/monitors/workspaces"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { root.newBlocks = Policy.parseBlocks(text()); root.newBlocksLoaded = true }
+    onLoadFailed: { root.newBlocks = ({}); root.newBlocksLoaded = false }
   }
+  // Hyprland's events arrive in bursts; one refresh after them.
   Timer {
     id: monitorRefresh
     interval: 30
-    onTriggered: {
-      if (monitorQuery.running) monitorQuery.again = true
-      else { root.monitorError = ""; monitorQuery.running = true }
-    }
-  }
-  FiniteProcess {
-    id: monitorQuery
-    property bool again: false
-    jobCommand: ["hyprctl", "monitors", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { root.monitors = JSON.parse(text) }
-        catch (error) { console.warn("Kumiko: monitor query failed", error) }
-      }
-    }
-    stderr: StdioCollector {
-      onStreamFinished: if (text.trim()) root.monitorError = text.trim()
-    }
-    onExited: function(code) {
-      if (code !== 0) {
-        if (!root.monitorError) root.monitorError = "Monitor query exited with code " + code
-        console.warn("Kumiko:", root.monitorError)
-      }
-      if (again) { again = false; monitorRefresh.restart() }
-    }
+    onTriggered: Hyprland.refreshMonitors()
   }
   Timer {
     id: modeRefresh
@@ -205,11 +211,11 @@ BarWidget {
       root.layoutError = ""
       modeProcess.workspace = root.activeWorkspaceId
       modeProcess.generation = root.modeGeneration
-      modeProcess.jobCommand = ["omarchy-hyprland-workspace-layout-current", String(root.activeWorkspaceId)]
+      modeProcess.command = ["timeout", "3", "omarchy-hyprland-workspace-layout-current", String(root.activeWorkspaceId)]
       modeProcess.running = true
     }
   }
-  FiniteProcess {
+  Process {
     id: modeProcess
     property int workspace: 0
     property int generation: 0
@@ -236,11 +242,17 @@ BarWidget {
       if (workspace !== root.activeWorkspaceId || generation !== root.modeGeneration) modeRefresh.restart()
     }
   }
-  FiniteProcess {
+  Process {
     id: actionProcess
-    timeoutSeconds: 15
-    property string requestAction: ""
-    stderr: StdioCollector { onStreamFinished: root.actionError = text.trim() }
+    // hyprctl answers errors on stdout with exit 0; anything but "ok" (or a
+    // script's silence) is reported.
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var reply = text.trim()
+        if (reply && reply !== "ok") root.actionError = reply
+      }
+    }
+    stderr: StdioCollector { onStreamFinished: if (text.trim()) root.actionError = text.trim() }
     onExited: function(code) {
       if (code !== 0) {
         if (!root.actionError) root.actionError = "Action exited with code " + code
@@ -299,7 +311,7 @@ BarWidget {
         .arg(root.activeMode === "floating" ? strings.t("floating") : root.activeMode === "scrolling" ? strings.t("scrolling") : strings.t("tiling")))
       onPressed: function(button) {
         if (button === Qt.RightButton) root.toggleDisplayMode()
-        else if (button === Qt.LeftButton && !root.activeSpecial && root.activeWorkspaceId > 0) root.runAction("layout", "")
+        else if (button === Qt.LeftButton) root.cycleLayout()
       }
     }
     Repeater {
