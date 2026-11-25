@@ -256,9 +256,17 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   test the action with `hyprctl`, Cody presses the keys).
   *Built 2026-11-24:* boundary moves like dwindle's (a negative step moves it left/up, either side focused; measured in nested); 12 binds mirror Omarchy's resize keys and act only on a tiled window on a `lua:kumiko-*` workspace. Widget test: grid placement, a resize, a reload keeping the grid, columns, rows (124 checks). **Left: Cody presses the real keys** (both binds on one combo must fire).
   *Confirmed live 2026-11-24 with Cody's real keys:* Hyprland runs both binds on one combo (Omarchy's resized tiling as before; Kumiko's counters showed its key and message). His first try found a bug: a grid of one full row (2 windows) ignored left/right; fixed in b97267d. Vertical: Super+Shift+minus/equals (Omarchy's own combos).
-- [~] D3 Focus and swap on 3, 5 and 6 windows (the spike only tested 2x2);
+- [x] D3 Focus and swap on 3, 5 and 6 windows (the spike only tested 2x2);
   window order after a config reload.
   *Partly:* Cody shuffled windows (Super+Shift+arrows) in Grid (4 windows) and Columns live, all fine. Not yet checked: 5/6-window grids by test, window order after a config reload.
+  *Done 2026-11-25:* `tests/layouts.nested.sh` (26 checks, about a minute):
+  grids of 3, 5 and 6 in a nested Hyprland; from every window in every
+  direction, the dispatch Super+arrows sends reaches the geometric
+  neighbour wherever there is one; Super+Shift+Right trades exactly two
+  windows; after `hyprctl reload` every window is where it was, swaps
+  included. Found: with no window in a direction, Hyprland 0.56 wraps to a
+  window on the far side, in dwindle too (checked): Hyprland's behaviour,
+  not Kumiko's.
 - [x] D4 README optional setup: the one `require` line.
   *Done:* `install.sh` / `uninstall.sh` (Latch's, adapted: link + marked block with Omarchy's require_optional), `tests/install.sh` (20 checks: byte-for-byte round trip, refuses others' files, loads in nested, binds not doubled on reload, plugin removed = absent).
 - [ ] D6 Watch for Hyprland 0.56.2's content-smaller-than-tile bug (was a
@@ -358,6 +366,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: D3 done (tests/layouts.nested.sh). Next: C3, then E1.
 - 2026-11-25: D5 done (sizes in the instance's runtime folder). Next: D3 leftovers, C3, then E1.
 - 2026-11-25: U7 done overnight (Cody's YASB tweak list, every item; deployed, his settings set to the YASB look). Next: D5.
 - 2026-11-25: D5 added (sizes survive reloads for the session; from a side agent's note, scoped with Cody). Do it before E1.

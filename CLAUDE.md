@@ -16,14 +16,15 @@ phase A (foundation), U (Cody's options, the settings panel, and U7: his
 YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
 his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
 installed with `install.sh`, resizing confirmed with Cody's real keys).
-D5 (layout sizes survive a config reload). **Next: D3's leftovers, C3, then
-phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
+D3 (focus and swap checked), D5 (layout sizes survive a config reload).
+**Next: C3, then phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
 open: F (strict review). The repo is private; the
 marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (5 suites),
 `lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (165, about 3 minutes).
+`tests/widget.test.sh` (165, about 3 minutes), `tests/layouts.nested.sh`
+(26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
 
@@ -115,6 +116,7 @@ bin/kumiko-layout        sets a workspace's layout through Omarchy's own mode
 hypr/kumiko.lua          the optional Lua layouts (Grid, Columns, Rows) + resize binds
 install.sh, uninstall.sh link hypr/kumiko.lua and add/remove its hyprland.lua block
 tests/layouts.test.lua   the layout math and wiring in real Lua (lua tests/layouts.test.lua)
+tests/layouts.nested.sh  Grid in a nested Hyprland: focus, swap, a reload (D3)
 tests/install.sh         the installer round trip + the block in a nested Hyprland
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
 shaders/                 icon shaders (.frag source + compiled .qsb): monochrome
@@ -305,7 +307,8 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
 - `hyprctl workspaces -j` `.tiledLayout` misreports Lua layouts (shows the
   first registered one); Lua's `hl.get_workspace(id).tiled_layout` is right.
 - Custom Lua layouts (`hl.layout.register`): Super+arrows (focus) and
-  Super+Shift+arrows (swap) work by geometry; Super+-/= (resize) does
+  Super+Shift+arrows (swap) work by geometry (grids of 3, 5, 6 checked; with
+  no window in a direction Hyprland wraps to the far side, in dwindle too); Super+-/= (resize) does
   nothing; `hl.dsp.layout("<msg>")` reaches the provider's `layout_msg`
   (the way to add resizing). A rule naming a layout before it's registered
   still applies once it is.
