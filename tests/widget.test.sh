@@ -492,6 +492,17 @@ read -r _ ya _ _ <<<"$(geo g1)"; read -r _ yb _ _ <<<"$(geo g3)"
 check "columns: side by side" "$ya" "$yb"
 ipc press left >/dev/null; ipc pick 7 >/dev/null; settle 1.5
 check "Rows" lua:kumiko-rows "$(neval 'return hl.get_workspace("6").tiled_layout')"
+# A grid of two windows is one full row (Cody's first try found its resize
+# did nothing: the one row was treated as a short last row).
+ndispatch 'hl.dsp.window.close({ window = "title:g3" })'; settle 1
+ipc press left >/dev/null; ipc pick 5 >/dev/null; settle 1.5
+ndispatch 'hl.dsp.focus({ window = "title:g1" })'
+read -r _ _ a1 _ <<<"$(geo g1)"
+neval 'kumiko.resize(-100, 0)' >/dev/null; settle
+read -r _ _ a2 _ <<<"$(geo g1)"; read -r _ _ b2 _ <<<"$(geo g2)"
+check "grid of 2: Super+minus's step makes the focused window narrower" yes "$([[ $a2 -lt $a1 && $b2 -gt $a2 ]] && echo yes || echo no)"
+check "the module counted the key and the message" yes "$([[ $(neval 'return kumiko.status()') == *"resize messages "[1-9]* ]] && echo yes || echo no)"
+
 # (an empty string back from hyprctl repl reads "unknown request": use a word)
 check "the module noted no errors" none "$(neval 'return #kumiko.errors > 0 and kumiko.errors[#kumiko.errors] or "none"')"
 

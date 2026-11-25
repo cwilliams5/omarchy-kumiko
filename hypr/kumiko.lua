@@ -18,7 +18,7 @@
 
 if kumiko then return kumiko end
 
-local K = { version = "0.1.0", errors = {}, weights = {} }
+local K = { version = "0.1.0", errors = {}, weights = {}, resizes = 0, messages = 0 }
 
 local function note(err)
   K.errors[#K.errors + 1] = tostring(err)
@@ -77,7 +77,9 @@ function K.boxes(kind, area, n, state)
     local cols, rows, last = K.grid_shape(n)
     local rowsplit = K.split(area.y, area.h, (K.weights_of(state.rows, rows)))
     local full = K.split(area.x, area.w, (K.weights_of(state.cols, cols)))
-    local lastsplit = K.split(area.x, area.w, (K.weights_of(state.cols, last)))
+    -- A short last row has widths of its own (it has fewer windows); a full
+    -- one is like any other row.
+    local lastsplit = last < cols and K.split(area.x, area.w, (K.weights_of(state.last, last))) or full
     for i = 1, n do
       local r = math.floor((i - 1) / cols) + 1
       local c = (i - 1) % cols + 1
@@ -112,7 +114,7 @@ end
 
 -- The weights after a resize of item `index` of n by (dx, dy).
 function K.resized(kind, state, index, n, dx, dy, area)
-  state = { cols = state and state.cols, rows = state and state.rows }
+  state = { cols = state and state.cols, rows = state and state.rows, last = state and state.last }
   if kind == "columns" then
     if dx ~= 0 then state.cols = K.move_boundary((K.weights_of(state.cols, n)), index, dx, area.w) end
   elseif kind == "rows" then
@@ -121,9 +123,12 @@ function K.resized(kind, state, index, n, dx, dy, area)
     local cols, rows, last = K.grid_shape(n)
     local r = math.floor((index - 1) / cols) + 1
     local c = (index - 1) % cols + 1
-    -- The last row is spread evenly over fewer windows: its columns aren't
-    -- the grid's columns, so only rows resize there.
-    if dx ~= 0 and r < rows then state.cols = K.move_boundary((K.weights_of(state.cols, cols)), c, dx, area.w) end
+    -- A short last row (fewer windows than columns) has widths of its own;
+    -- a full one (a grid of one row, say) shares the grid's columns.
+    if dx ~= 0 then
+      if r == rows and last < cols then state.last = K.move_boundary((K.weights_of(state.last, last)), c, dx, area.w)
+      else state.cols = K.move_boundary((K.weights_of(state.cols, cols)), c, dx, area.w) end
+    end
     if dy ~= 0 then state.rows = K.move_boundary((K.weights_of(state.rows, rows)), r, dy, area.h) end
   end
   return state
@@ -156,6 +161,7 @@ end
 local function message(kind, ctx, msg)
   local dx, dy = string.match(tostring(msg), "^resize (%-?%d+) (%-?%d+)$")
   if not dx then return false end
+  K.messages = K.messages + 1
   local active = hl.get_active_window()
   if not active then return false end
   local index
@@ -172,6 +178,7 @@ end
 
 -- What a resize key does on a workspace using one of these layouts.
 function K.resize(dx, dy)
+  K.resizes = K.resizes + 1
   local ok, err = pcall(function()
     local active = hl.get_active_window()
     local ws = active and active.workspace
@@ -194,7 +201,8 @@ K.RESIZE_KEYS = {
 }
 
 function K.status()
-  local parts = { "kumiko " .. K.version, "layouts " .. table.concat(K.registered or {}, ",") }
+  local parts = { "kumiko " .. K.version, "layouts " .. table.concat(K.registered or {}, ","),
+    "resize keys " .. K.resizes, "resize messages " .. K.messages }
   if #K.errors > 0 then parts[#parts + 1] = "errors " .. #K.errors .. ": " .. K.errors[#K.errors] end
   return table.concat(parts, "; ")
 end
