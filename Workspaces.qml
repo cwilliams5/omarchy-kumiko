@@ -114,6 +114,11 @@ BarWidget {
     })
     return Policy.shownWindows(entries, settingsStore.settings, viewed)
   }
+  readonly property string modeReader: 'm=$(sed -n \'s/.*mode = "\\([a-z:-]*\\)".*/\\1/p\' "$2/$1.lua" 2>/dev/null); '
+    + '[ -n "$m" ] || m=$(sed -n \'s/.*default = "\\([a-z]*\\)".*/\\1/p\' "$2/default.lua" 2>/dev/null); '
+    + 'if [ "$m" = floating ]; then echo floating; exit 0; fi; '
+    + 'r=$(hyprctl repl "return hl.get_workspace(\\"$1\\").tiled_layout" 2>/dev/null); '
+    + 'case $r in dwindle|master|monocle|scrolling|lua:kumiko-grid|lua:kumiko-columns|lua:kumiko-rows) echo "$r" ;; *) echo "${m:-dwindle}" ;; esac'
   property var modeCache: ({})
   property string lastMode: "dwindle"
   readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
@@ -380,12 +385,17 @@ BarWidget {
       root.layoutError = ""
       modeProcess.workspace = root.activeWorkspaceId
       modeProcess.generation = root.modeGeneration
-      // Omarchy's reader, except for Kumiko's Lua layouts: it can't parse
-      // `lua:` names and hyprctl misreports them, so those come from
-      // Hyprland's Lua (tiled_layout). The id is a number.
-      modeProcess.command = ["timeout", "3", "sh", "-c",
-        'm=$(omarchy-hyprland-workspace-layout-current "$1"); case $m in lua:*) hyprctl repl "return hl.get_workspace(\\"$1\\").tiled_layout" ;; *) printf "%s\\n" "$m" ;; esac',
-        "sh", String(root.activeWorkspaceId)]
+      // C3: the real layout, from the two places that know it. Floating is
+      // Omarchy's mode, not a Hyprland layout, so it comes from Omarchy's
+      // mode file (the workspace's own, else the default file); every tiled
+      // layout comes from Hyprland's Lua (tiled_layout), which is right for
+      // Kumiko's `lua:` layouts too. Not Omarchy's -current reader (its
+      // pattern can't read a `lua:` mode, so a Lua workspace showed the
+      // default layout) nor hyprctl's tiledLayout (it misreports Lua
+      // layouts). If Hyprland can't answer, the file's mode. The id is a
+      // number.
+      modeProcess.command = ["timeout", "3", "sh", "-c", root.modeReader, "sh",
+        String(root.activeWorkspaceId), root.stateHome + "/omarchy/workspace-layouts"]
       modeProcess.running = true
     }
   }

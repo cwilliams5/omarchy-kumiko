@@ -237,8 +237,15 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   refresh`). Floating stays Omarchy's mode. Verify reboot restores master and
   `lua:kumiko-grid`.
   *Done with U3 (`bin/kumiko-layout`); restart persistence of master and `lua:` modes still to verify live (D).*
-- [ ] C3 Read the real layout from Lua `tiled_layout` and the mode file, not
+- [x] C3 Read the real layout from Lua `tiled_layout` and the mode file, not
   `hyprctl .tiledLayout` or `-current` (both wrong for Lua layouts).
+  *Done 2026-11-25:* one `sh` per uncached workspace (`modeReader` in
+  Workspaces.qml): floating from Omarchy's mode file (the workspace's own,
+  else `default.lua`), every tiled layout from `hl.get_workspace(id).tiled_layout`,
+  the file's mode if Hyprland can't answer. Found: `-current` reads the mode
+  file with `[a-z]*`, so a `lua:` workspace fell through to the default file
+  and showed the default layout once one was set (Cody has none yet). Cheaper
+  too: no Omarchy script, no jq. 3 widget checks (168).
 - [x] C4 Glyphs for master, monocle, grid, columns, rows.
   *Master and monocle done (U+F0BCC, U+F0293); grid/columns/rows come with D.*
 - [ ] C5 (Maybe) master's per-workspace orientation for komorebi's stack
@@ -366,6 +373,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: C3 done (direct layout reader). Next: E1.
 - 2026-11-25: D3 done (tests/layouts.nested.sh). Next: C3, then E1.
 - 2026-11-25: D5 done (sizes in the instance's runtime folder). Next: D3 leftovers, C3, then E1.
 - 2026-11-25: U7 done overnight (Cody's YASB tweak list, every item; deployed, his settings set to the YASB look). Next: D5.

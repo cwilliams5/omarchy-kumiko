@@ -17,13 +17,13 @@ YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
 his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
 installed with `install.sh`, resizing confirmed with Cody's real keys).
 D3 (focus and swap checked), D5 (layout sizes survive a config reload).
-**Next: C3, then phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
+C3 (the real layout read back). **Next: phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
 open: F (strict review). The repo is private; the
 marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (5 suites),
 `lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (165, about 3 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (168, about 3 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -215,8 +215,10 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   **Per-monitor blocks** come from Omarchy's state file, both paths (4.5's
   `monitor-workspaces`, the next release's `monitors/workspaces`, which
   wins), re-read on every refresh.
-- **The layout button** shows the active workspace's mode, read with
-  `omarchy-hyprland-workspace-layout-current <id>` and cached per workspace.
+- **The layout button** shows the active workspace's mode, read by
+  `modeReader` (C3: floating from Omarchy's mode file or its default file,
+  any tiled layout from Hyprland's Lua `tiled_layout`) and cached per
+  workspace.
   The cache is cleared on a refresh: Kumiko answers the stock widget's IPC
   target, `omarchy.workspaces`, whose `refresh` Omarchy's layout scripts
   send after Super+L (Kumiko replaces that widget, `clonedFrom`), and on
@@ -287,7 +289,7 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`
   (no process) and, for a workspace not seen since the last refresh, one
-  layout read (Omarchy's script: bash, hyprctl, jq).
+  layout read (`sh`, `sed`, `hyprctl repl`).
 
 ## Platform facts this depends on (re-check after updates)
 

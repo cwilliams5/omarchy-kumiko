@@ -486,6 +486,18 @@ ipc press left >/dev/null; ipc pick 5 >/dev/null; settle 1.5
 check "Grid is set (Hyprland's Lua says so)" lua:kumiko-grid "$(neval 'return hl.get_workspace("6").tiled_layout')"
 check "and saved in Omarchy's mode file" yes "$(grep -q 'mode = "lua:kumiko-grid"' "$nested_home/.local/state/omarchy/workspace-layouts/6.lua" && echo yes || echo no)"
 check "the button reads it back (not hyprctl's misreport)" lua:kumiko-grid "$(st | jq -r .layout)"
+# C3: Omarchy's own reader took a lua: mode for "no mode" and answered with
+# the default layout once one was set; Kumiko reads Hyprland's Lua instead.
+defaultfile="$nested_home/.local/state/omarchy/workspace-layouts/default.lua"
+printf 'o.workspace_default({ default = "scrolling" })\n' > "$defaultfile"
+ipc refresh >/dev/null; settle 1
+check "C3: with a default layout set, Grid still reads as Grid" lua:kumiko-grid "$(st | jq -r .layout)"
+printf 'o.workspace_default({ default = "floating" })\n' > "$defaultfile"
+ndispatch 'hl.dsp.focus({ workspace = "8" })'; settle 1
+check "C3: a workspace with no mode of its own follows a floating default" floating "$(st | jq -r .layout)"
+rm -f "$defaultfile"; ipc refresh >/dev/null; settle 1
+check "C3: and without a default, Hyprland's tiling" dwindle "$(st | jq -r .layout)"
+ndispatch 'hl.dsp.focus({ workspace = "6" })'; settle 1
 read -r x1 y1 w1 h1 <<<"$(geo g1)"; read -r x3 y3 w3 h3 <<<"$(geo g3)"
 check "3 windows: two on top, the third below spanning both" yes "$([[ $y3 -gt $y1 && $w3 -gt $((w1 * 3 / 2)) ]] && echo yes || echo no)"
 ndispatch 'hl.dsp.focus({ window = "title:g1" })'
