@@ -60,3 +60,14 @@ resize won't reach a Lua layout), larger grids' swap order, order after reload.
 ## Renaming (2026-11-24, during the widget harness)
 - `hl.dsp.workspace.rename({ workspace = "2", name = "Media" })` works; `{ id = 2, ... }` and positional forms are errors.
 - `rename({ workspace = "2" })` and `name = ""` both leave an **empty** name (not "2").
+
+## Window rules at runtime ("keep here", 2026-11-24, nested)
+- `hl.window_rule({ name = "kumiko-keep-x", match = { class = "^(test-chrome)$" }, workspace = "1 silent" })`
+  added with `hyprctl eval`: a new window of that class, launched while
+  workspace 3 is focused, **opens directly on workspace 1** (no move after
+  opening); focus stays on 3 with `silent`.
+- Re-adding a rule with the **same name replaces it** (disabling the latest
+  handle left no older copy active), and re-adding it with `enabled = false`
+  turns it off. So Kumiko manages "keep here" rules by name, no handles kept.
+- Rules added at runtime last until a config reload: re-apply on
+  `configreloaded` (as names are).

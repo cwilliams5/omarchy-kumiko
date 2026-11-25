@@ -1,0 +1,104 @@
+# Patterns: design
+
+Decided with Cody, 2026-11-24 (phase E of `docs/PLAN.md`). A **pattern** is a
+workspace's arrangement saved for reuse: its layout and spacing, and the app
+in each place. Kumiko craftsmen give their patterns names (asanoha, goma); so
+does Kumiko ("Music", "Code").
+
+## What a pattern holds
+
+- **Layout:** one of Kumiko's (`lua:kumiko-grid`, `-columns`, `-rows`) or
+  Hyprland's (dwindle, master, monocle, scrolling), with Kumiko's sizes
+  (the weights its layouts keep) and the workspace's gaps.
+- **Places,** in order: each one **an app** (its desktop entry, which says how
+  to start it, and the window class captured with it, which says which window
+  is it) and two choices:
+  - **Keep here** (off by default): new windows of this app always open on
+    this workspace, whatever workspace they were started from. Cody's
+    example: the browser lives on workspace 1, so a Chrome window opened from
+    workspace 3 opens on 1. A Hyprland window rule by class does it, so the
+    window *opens* there, nothing moves after the fact (verified in the
+    nested spike, `docs/research/native-spike.md`). It takes you there,
+    since you asked for the window; a "quietly" variant stays put.
+- **If an app is already open elsewhere** (per pattern; default **bring it
+  here**): move that window into its place instead of starting another.
+  Single-window apps (Chrome web apps, Spotify) are always brought, since a
+  second launch only focuses the first.
+
+## Making one: capture
+
+Arrange a workspace by hand (any layout, sizes, swaps), then right-click
+Kumiko → **Save as pattern…** and name it. Kumiko records the layout, the
+sizes and gaps, and each window's app and class, in slot order. Nothing is
+drawn. A small editor in the settings panel changes what capture can't see:
+the per-app switches, the "already open" choice, removing a place, renaming
+or deleting a pattern.
+
+## Using one
+
+- **Assign** a pattern to a workspace: in the settings panel, beside the
+  workspace's name (Media → Music). A workspace has at most one.
+- **Open** it, by any of these (Cody wants all four):
+  - **On first visit** (the default for an assigned pattern): the first time
+    you go to that workspace in a session, its apps open and fall into place.
+    Login stays fast.
+  - **At login** (a setting): every assigned pattern opens when the session
+    starts.
+  - **Right-click or the layout menu:** "Open Music here" on any workspace,
+    assigned or not.
+  - **Commands** for keys of your own: `omarchy-shell kumiko openPattern
+    <name>`, `savePattern <name>`. Kumiko binds no keys itself (CLAUDE.md,
+    rule 4); the README gives lines to paste into `bindings.lua`.
+- Opening never closes anything, and never touches windows that aren't
+  the pattern's. Apps already in their place stay; missing ones start.
+
+## How it works
+
+1. **Placement without races** (i3's "placeholders"): a pattern's workspace
+   uses a Kumiko layout that sorts windows into places by app (matching the
+   captured class), so apps land in their place whenever they appear, in any
+   order, however slowly. Windows that aren't the pattern's take the
+   remaining space after the places. For Hyprland's own layouts, places
+   follow the order apps open in, so they're started one at a time.
+2. **Starting apps:** by desktop entry, as argv, the way Omarchy starts apps
+   (`uwsm-app -- <entry>.desktop`), onto the workspace (a `workspace` rule on
+   the launch). Never a command string from the settings file.
+3. **Claims** for apps that open into a process that's already running
+   (Chrome and its web apps): "the next window of this class, within 20 s,
+   goes to workspace N" (omaplace's tickets).
+4. **Keep here:** one named window rule per kept app
+   (`kumiko-keep-<workspace>-<n>`), added when a pattern is assigned,
+   re-added after every config reload, and re-added disabled when it's
+   unassigned or switched off.
+5. **First visit:** Kumiko already sees Hyprland create a workspace
+   (`createworkspacev2`); an assigned pattern that hasn't opened this session
+   opens then. "This session" is a marker in `$XDG_RUNTIME_DIR`, so a shell
+   restart doesn't open everything again.
+
+## Safety (CLAUDE.md, rule 6; `docs/review-notes.md`)
+
+- Pattern names pass the same allow-list as workspace names.
+- Apps are desktop entry ids from the user's own installed apps, checked
+  against `DesktopEntries` before use; launched as argv.
+- Window classes reach Hyprland only inside a rule's `match`, through
+  `luaQuote`, with regex characters escaped (a class is matched exactly).
+- Nothing from a window's title reaches Lua.
+
+## Not in the first version
+
+- Drawing a pattern from scratch (capture covers it; an editor could come).
+- Files or URLs per place (Apptorium's Workspaces does this; later, maybe).
+- Patterns across monitors (one pattern, one workspace).
+
+## Prior art (what we learned from)
+
+- Omarchy plugins reviewed 2026-11-24 (`~/Work/workspace-review/`):
+  imryiuk's Workspace Profiles (drawn trees, rebuilt by preselect; fiddly),
+  ReidenXerx's Tile Blueprints (apps land in their tile whenever they open:
+  no race), bjarneo's Workspace Layout (learns a web app's real class),
+  felipecpaiva's omaplace (argv launches, claims, single-instance apps
+  brought over), novuon's Tableau (closed every window first: never), and
+  Omarchy's own unmerged PR #18858, "Scenes".
+- Elsewhere: PowerToys Workspaces (capture, then one click), Moom and
+  Rectangle Pro (saved layouts), Apptorium's Workspaces (project app sets),
+  i3/sway `append_layout` (placeholders that windows fill as they appear).

@@ -31,7 +31,10 @@ Cody had on Windows with YASB (a bar) and komorebi (a tiling window manager):
    across restarts.
 4. **More tiling layouts:** Hyprland's dwindle (BSP), master, scrolling and
    monocle, plus Grid, Columns and Rows from an optional Lua module.
-5. **Scenes:** a set of apps started onto one workspace, arranged.
+5. **Patterns:** a workspace's arrangement (layout, spacing, the app in each
+   place) saved by capture, assigned to a workspace, opened on first visit,
+   at login or on demand; apps can be kept on their workspace
+   (`docs/PATTERNS.md`).
 6. **Names other programs can see:** the names are Hyprland's own workspace
    names, so Transom, Latch, `hyprctl` and any other tool read them.
 

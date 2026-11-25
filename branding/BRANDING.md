@@ -17,6 +17,13 @@ other logo, the palettes tried on it, and the name it was compared with are in
 - Sunlight through a kumiko screen falls as patterned light and shade, the
   feeling the Japanese word *komorebi* names for sunlight through leaves.
 
+**Patterns.** Kumiko calls a saved workspace arrangement (its layout and
+spacing, and the app in each place) a *pattern*. Kumiko craftsmen name their
+patterns (*asanoha*, the hemp leaf; *goma*, the sesame seed): a pattern is a
+named way of fitting the same small pieces together, and that's what a saved
+workspace is, the same apps fitted the same way. Use "pattern" in the UI and
+docs, never "scene", "profile" or "layout" for this.
+
 Kumiko is a hard fork of Konospaces and deliberately not named like it.
 
 **Other finalists:**

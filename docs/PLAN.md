@@ -213,19 +213,40 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   *Done:* `install.sh` / `uninstall.sh` (Latch's, adapted: link + marked block with Omarchy's require_optional), `tests/install.sh` (20 checks: byte-for-byte round trip, refuses others' files, loads in nested, binds not doubled on reload, plugin removed = absent).
 - [ ] D5 Watch for Hyprland 0.56.2's content-smaller-than-tile bug.
 
-### E. Scenes (goal 5)
+### E. Patterns (goal 5)
 
-- [ ] E1 Design with Cody: what a scene is (name, workspace, layout, ordered
-  apps as desktop entries or commands, how each window is matched).
-- [ ] E2 Launch: set the mode first, then the apps in slot order as argv
-  through `uwsm-app`, with `hl.dsp.exec_cmd(cmd, { workspace = "N silent" })`.
-  Single-instance apps (Chrome and its web apps) need class-based placement.
-  Donors to read first: bjarneo/omarchy-workspace-layout (slot engine,
-  pins as window rules, learning a web app's real class), felipecpaiva/omaplace
-  (`js/AppResolve.js`, `lua/tickets.lua`), imRYiUK/omarchy-workspace-profiles
-  (dwindle tree builder). Lesson: never build dwindle splits depth-first.
-- [ ] E3 UI: scenes in the widget's menu; capture the current workspace as a
-  scene.
+Design decided with Cody 2026-11-24: `docs/PATTERNS.md` (read it first). Name
+"Pattern"; made by capture; assigned per workspace; opened on first visit
+(default), at login (setting), from right-click/the layout menu, or by
+command; "already open" per pattern (default bring it here); "keep here" per
+app per pattern (new windows of that app open on that workspace).
+
+- [ ] E1 Model and storage: `patterns` (name → layout, weights, gaps, places
+  [{ entry, class, keep, quiet }], alreadyOpen) and `assign` (workspace
+  number → pattern) in `kumiko.json`; `Settings.readPatterns` with the
+  name allow-list, desktop-entry ids checked against `DesktopEntries`, classes
+  as exact strings. Unit tests.
+- [ ] E2 Capture: from the workspace in view: layout (Lua `tiled_layout`),
+  Kumiko's weights (`kumiko.weights` via `hyprctl repl`), gaps, each window's
+  desktop entry (ApplicationResolver) and class, in slot order. "Save as
+  pattern…" on right-click; `savePattern <name>` command.
+- [ ] E3 Placement by app in Kumiko's Lua layouts (places matched by class,
+  the rest after them) and per-workspace gaps (`hl.workspace_rule`, re-applied
+  on reload). Lua tests with a fake context.
+- [ ] E4 Opening: launch missing apps by entry (argv, `uwsm-app`, a workspace
+  rule), bring over already-open ones (per pattern), claims for
+  single-process apps; triggers: first visit (`createworkspacev2`, a
+  per-session marker in `$XDG_RUNTIME_DIR`), at login (setting), right-click
+  and the layout menu, `openPattern <name>`. Never close anything.
+- [ ] E5 Keep here: named window rules (`kumiko-keep-<ws>-<n>`, `^(class)$`
+  escaped, luaQuote), added on assign, re-added on `configreloaded`,
+  re-added disabled on unassign/off; follow by default, "quietly" = silent.
+- [ ] E6 UI: settings panel Patterns section (assign per workspace, per-app
+  switches, already-open choice, rename, delete); layout menu "Patterns"
+  ("Open … here", "Save this as pattern…"); README lines for keys.
+- [ ] E7 Widget tests in the nested Hyprland for each of E2-E5 (stand-in
+  apps: foot with app ids), `docs/review-notes.md` updated (classes and
+  entries reaching Lua), then show Cody.
 
 ### F. Hardening
 
@@ -258,6 +279,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: Patterns designed with Cody (`docs/PATTERNS.md`): capture, assign, open on first visit, keep-here per app (verified: a named runtime window rule opens new windows on their home workspace; same name replaces). Phase E rewritten as E1-E7.
 - 2026-11-24: D installed on Cody's machine (dotfiles 0949d30); D2 confirmed with real keys after fixing the one-row grid (b97267d). Cody: "it worked GREAT". Next: D3's leftovers, E (scenes, needs Cody), U7 (his tweak list), F.
 - 2026-11-24: D1, D4 done, D2 built (needs Cody's real keys), D3 partly (2x2 and 3-window grid in tests; 5/6 windows and window order after reload untested). Next: install the layouts on Cody's machine (his go), the key test.
 - 2026-11-24: B5 done (Latch shows names). Phase B complete. Next: C4-C5, then D (Lua layouts).
