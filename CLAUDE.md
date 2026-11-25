@@ -49,9 +49,9 @@ or `shell.json`, and takes no keys away from Omarchy.
 - **Sister projects** (read their CLAUDE.md for interactions):
   - **Transom** (`cwilliams5/omarchy-transom`), the bottom taskbar: already
     reads `workspace.name` (`TasksModel.js:184`), so Kumiko's names reach it.
-  - **Latch** (`cwilliams5/omarchy-latch`), Alt+Tab: its workspaces view
-    prints the id (`views/WorkspacesBody.qml:90`); a one-line change in
-    Latch shows names. Latch owns Alt+Tab: never bind it.
+  - **Latch** (`cwilliams5/omarchy-latch`), Alt+Tab: shows Hyprland's
+    workspace names in Super+Tab and its workspace views since Latch
+    93700f0 (Alt+Tab rows always did). Latch owns Alt+Tab: never bind it.
   - **Legend** (`cwilliams5/omarchy-legend`) owns Super+H. **Sash**
     (`cwilliams5/omarchy-sash`) maximizes windows on Omarchy's floating
     workspaces, so floating must stay Omarchy's own mode.

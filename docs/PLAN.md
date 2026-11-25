@@ -166,8 +166,13 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   Omarchy renumbers it, so avoid duplicate names. Test in the nested
   Hyprland with two outputs.
   *Done 2026-11-24:* Omarchy ties each block to a physical monitor (make, model, serial; kept across plugs), so names by number are per-screen names. Found in the nested test: on unplug Omarchy moved 11 onto the laptop as free number 3, and Kumiko renamed it to 3's name. Fixed: Omarchy's merged file (`monitor-workspaces-merged`, both paths) marks visitors, which keep their home name and are never renamed back. Names are also re-checked on `changeworkspaceid`, `moveworkspacev2`, monitor added/removed. 112 widget checks.
-- [ ] B5 Latch shows names (`views/WorkspacesBody.qml:90`): in Latch's repo,
+- [x] B5 Latch shows names (`views/WorkspacesBody.qml:90`): in Latch's repo,
   under Latch's rules. Confirm Transom shows them.
+  *Done 2026-11-24:* Latch 93700f0 (Super+Tab rows and its workspace views show a
+  workspace's Hyprland name; Alt+Tab rows already did; Latch's overlay test checks it).
+  Transom only uses the name to spot `special:minimized`, which a Kumiko name can't be
+  (the allow-list refuses "special…"): no change needed.
+
 
 ### C. Layout button and picker (goals 3 and 4)
 
@@ -245,6 +250,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: B5 done (Latch shows names). Phase B complete. Next: C4-C5, then D (Lua layouts).
 - 2026-11-24: B4 done (unplug/replug keeps names; visitors keep their home name). Next: B5 (Latch).
 - 2026-11-24: B3 done (rename in the settings panel). Next: B4 (two monitors), B5 (Latch), then C4-C5, D.
 - 2026-11-24: Cody's YASB names set (Main, Media, Com, RDP, Game; dotfiles 74849b6).
