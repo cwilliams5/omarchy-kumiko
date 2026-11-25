@@ -8,6 +8,23 @@ local function check(name, cond)
 end
 local function close(a, b) return math.abs(a - b) < 0.01 end
 
+-- D5: the module keeps sizes in a file in its Hyprland instance's runtime
+-- folder. Here that's a scratch folder: never the desktop's file.
+local scratch = os.tmpname()
+os.remove(scratch)
+assert(os.execute("mkdir -p '" .. scratch .. "/hypr/test-instance'"))
+local real_getenv = os.getenv
+os.getenv = function(name)
+  if name == "XDG_RUNTIME_DIR" then return scratch end
+  if name == "HYPRLAND_INSTANCE_SIGNATURE" then return "test-instance" end
+  return real_getenv(name)
+end
+local weights_file = scratch .. "/hypr/test-instance/kumiko-weights"
+local function write(path, text) local f = assert(io.open(path, "w")); f:write(text); f:close() end
+local function read(path) local f = io.open(path, "r"); if not f then return nil end; local t = f:read("a"); f:close(); return t end
+-- A file from before a reload: one good line, and junk the module must skip.
+write(weights_file, "9\tcolumns\tcols\t2,1\nnot a line\n9\tgrid\tdiagonal\t1,1\n")
+
 -- The stand-in.
 local registered, binds, dispatched = {}, {}, {}
 local active = nil
@@ -100,6 +117,51 @@ check("nor for a floating window", #dispatched == 0)
 active = nil
 binds[1].fn()
 check("no window: nothing, no error", #dispatched == 0 and #K.errors == 1)
+
+-- --- D5: sizes survive a config reload, for the session
+check("at load, the sizes file's good line was read", K.weights["9"] and K.weights["9"].columns
+  and close(K.weights["9"].columns.cols[1], 2) and close(K.weights["9"].columns.cols[2], 1))
+check("and its junk skipped", K.weights["9"] ~= nil and K.weights["9"].grid == nil)
+check("the file is this instance's runtime folder", K.weights_path() == weights_file)
+local sample = { ["3"] = { columns = { cols = { 1.3, 0.7 } }, grid = { rows = { 1, 2 }, last = { 0.5, 1.5 } } }, ["-1300"] = { rows = { rows = { 1, 3 } } } }
+local text = K.serialize(sample)
+check("serialized as plain lines", text == "-1300\trows\trows\t1,3\n3\tgrid\trows\t1,2\n3\tgrid\tlast\t0.5,1.5\n3\tcolumns\tcols\t1.3,0.7\n")
+local back = K.parse(text)
+check("and read back the same", close(back["3"].columns.cols[1], 1.3) and close(back["3"].grid.last[2], 1.5) and close(back["-1300"].rows.rows[2], 3))
+check("nothing to save: an empty file", K.serialize({}) == "")
+local junk = table.concat({
+  "1\tgrid\tcols\t1,0", "1\tgrid\tcols\t-1,1", "1\tgrid\tcols\tnan,1", "1\tgrid\tcols\tinf", "1\tgrid\tcols\t1e999,1",
+  "1\tgrid\tcols\t0x10", "1\tgrid\tcols\t", "1\tspiral\tcols\t1,1", "1\tgrid\tsize\t1,1", "x\tgrid\tcols\t1,1",
+  "1\tgrid\tcols\t1,1\textra", "1 grid cols 1,1", 'os.execute("touch /tmp/kumiko-pwned")', "1\tgrid\tcols\t" .. string.rep("1,", 70) .. "1",
+}, "\n")
+local parsed = K.parse(junk)
+check("malformed lines, bad weights and code are all skipped", next(parsed) == nil)
+check("a good line among them still reads", K.parse(junk .. "\n2\trows\trows\t1,2\n")["2"].rows.rows[2] == 2)
+check("nothing was run", read("/tmp/kumiko-pwned") == nil)
+
+-- a resize writes the file; a fresh Lua state (a reload) reads it back
+write(weights_file, "")
+K.weights = {}
+placed = {}
+active = { address = "0xa", floating = false, workspace = { id = 3, tiled_layout = "lua:kumiko-columns" } }
+registered["kumiko-columns"].layout_msg(ctx, "resize 90 0")
+registered["kumiko-columns"].recalculate(ctx)
+local before = placed[1].w
+check("a resize writes the sizes file", (read(weights_file) or ""):match("^3\tcolumns\tcols\t") ~= nil)
+check("no temporary file left behind", read(weights_file .. ".tmp") == nil)
+kumiko = nil
+registered, binds = {}, {}
+local K2 = dofile(here .. "/hypr/kumiko.lua")
+placed = {}
+registered["kumiko-columns"].recalculate(ctx)
+check("after a reload, the same sizes", K2 ~= K and placed[1] and close(placed[1].w, before) and not close(before, 300))
+local real = os.getenv
+os.getenv = function(name) if name == "HYPRLAND_INSTANCE_SIGNATURE" then return nil end return real(name) end
+check("outside Hyprland (no instance): no file, nothing saved", K2.weights_path() == nil and K2.save() == false and K2.load() == false)
+os.getenv = function(name) if name == "HYPRLAND_INSTANCE_SIGNATURE" then return "../../etc" end return real(name) end
+check("an instance name with a path in it: no file", K2.weights_path() == nil)
+os.getenv = real
+os.execute("rm -rf '" .. scratch .. "'")
 
 print(passed .. " passed, " .. failed .. " failed")
 os.exit(failed == 0 and 0 or 1)

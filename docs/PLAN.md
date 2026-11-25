@@ -264,7 +264,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 - [ ] D6 Watch for Hyprland 0.56.2's content-smaller-than-tile bug (was a
   second "D5").
 
-- [ ] D5 **Sizes survive a config reload, for the session** (decided with
+- [x] D5 **Sizes survive a config reload, for the session** (decided with
   Cody 2026-11-25). Kumiko's Grid/Columns/Rows weights live in Hyprland's Lua
   state, which every reload starts fresh, and Omarchy reloads often: monitor
   plug/unplug and clamshell (`omarchy-hyprland-monitor-watch`, `-clamshell`),
@@ -281,6 +281,16 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (rare). Patterns keep their own sizes (E2). Tests: `tests/layouts.test.lua`
   (write, read back, malformed lines ignored) and a widget-test check
   (resize, `hyprctl reload`, same sizes).
+  *Done 2026-11-25:* as planned, except where the file lives:
+  `$XDG_RUNTIME_DIR/hypr/<HYPRLAND_INSTANCE_SIGNATURE>/kumiko-weights`, this
+  Hyprland instance's own runtime folder. Same session-only life (a new
+  login is a new instance), and the nested test Hyprland can't share or
+  overwrite the desktop's file (a plain `$XDG_RUNTIME_DIR/kumiko-weights`
+  would have been shared). Written whole through a temporary file on every
+  resize; read at module load; lines parsed with patterns (positive finite
+  weights, at most 64 a list), never run. 14 Lua checks (scratch runtime
+  folder, so tests never touch the desktop's file; three mutants killed),
+  2 widget checks (165).
 
 ### E. Patterns (goal 5)
 
@@ -348,6 +358,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: D5 done (sizes in the instance's runtime folder). Next: D3 leftovers, C3, then E1.
 - 2026-11-25: U7 done overnight (Cody's YASB tweak list, every item; deployed, his settings set to the YASB look). Next: D5.
 - 2026-11-25: D5 added (sizes survive reloads for the session; from a side agent's note, scoped with Cody). Do it before E1.
 - 2026-11-25: Cody agreed the pattern defaults (first visit; keep-here follows, "quietly" optional). Handoff to a new session; next E1.

@@ -134,9 +134,101 @@ function K.resized(kind, state, index, n, dx, dy, area)
   return state
 end
 
--- ------------------------------------------------------------ inside Hyprland
+-- ------------------------------------------- sizes across a config reload (D5)
+--
+-- A reload starts Hyprland's Lua fresh, and Omarchy reloads often (a monitor
+-- plugged in or out, a theme change, the bar or window toggles, a workspace's
+-- first float). So the sizes are kept in a file, in this Hyprland instance's
+-- own runtime folder: they last the session and no longer (a new login is a
+-- new instance, with a folder of its own), and a nested test Hyprland never
+-- shares a desktop's file. Plain lines, read with patterns, never run as code:
+--   <workspace id>\t<grid|columns|rows>\t<cols|rows|last>\t<w1,w2,...>
 
 local KINDS = { "grid", "columns", "rows" }
+local KIND_SET = { grid = true, columns = true, rows = true }
+local AXES = { "cols", "rows", "last" }
+local AXIS_SET = { cols = true, rows = true, last = true }
+local MAX_WEIGHTS = 64
+
+function K.serialize(weights)
+  local keys = {}
+  for key in pairs(weights or {}) do
+    if type(key) == "string" and key:match("^%-?%d+$") then keys[#keys + 1] = key end
+  end
+  table.sort(keys, function(a, b) return tonumber(a) < tonumber(b) end)
+  local lines = {}
+  for _, key in ipairs(keys) do
+    for _, kind in ipairs(KINDS) do
+      local state = weights[key][kind]
+      for _, axis in ipairs(AXES) do
+        local list = type(state) == "table" and state[axis]
+        if type(list) == "table" and #list > 0 and #list <= MAX_WEIGHTS then
+          local parts = {}
+          for i, w in ipairs(list) do parts[i] = string.format("%.6g", w) end
+          lines[#lines + 1] = key .. "\t" .. kind .. "\t" .. axis .. "\t" .. table.concat(parts, ",")
+        end
+      end
+    end
+  end
+  return #lines > 0 and table.concat(lines, "\n") .. "\n" or ""
+end
+
+-- The weights table from a file's text. A line that isn't exactly the format,
+-- or holds a weight that isn't a positive finite number, is skipped.
+function K.parse(text)
+  local out, count = {}, 0
+  for line in tostring(text or ""):gmatch("[^\n]+") do
+    count = count + 1
+    if count > 4096 then break end
+    local key, kind, axis, list = line:match("^(%-?%d+)\t(%a+)\t(%a+)\t([%d%.,eE%+%-]+)$")
+    if key and KIND_SET[kind] and AXIS_SET[axis] and tonumber(key) then
+      local weights, good = {}, true
+      for part in list:gmatch("[^,]+") do
+        local w = tonumber(part)
+        if not w or w ~= w or w <= 0 or w == math.huge or #weights >= MAX_WEIGHTS then good = false; break end
+        weights[#weights + 1] = w
+      end
+      if good and #weights > 0 then
+        key = tostring(math.floor(tonumber(key)))
+        out[key] = out[key] or {}
+        out[key][kind] = out[key][kind] or {}
+        out[key][kind][axis] = weights
+      end
+    end
+  end
+  return out
+end
+
+-- This Hyprland instance's file, or nil outside one.
+function K.weights_path()
+  local dir, signature = os.getenv("XDG_RUNTIME_DIR"), os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+  if not dir or dir == "" or not signature or not signature:match("^[%w_%.%-]+$") then return nil end
+  return dir .. "/hypr/" .. signature .. "/kumiko-weights"
+end
+
+-- Written whole, to a temporary file renamed over the old one.
+function K.save(path)
+  path = path or K.weights_path()
+  if not path then return false end
+  local file = io.open(path .. ".tmp", "w")
+  if not file then return false end
+  file:write(K.serialize(K.weights))
+  file:close()
+  return os.rename(path .. ".tmp", path) and true or false
+end
+
+function K.load(path)
+  path = path or K.weights_path()
+  if not path then return false end
+  local file = io.open(path, "r")
+  if not file then return false end
+  local text = file:read(262144)
+  file:close()
+  K.weights = K.parse(text)
+  return true
+end
+
+-- ------------------------------------------------------------ inside Hyprland
 
 local function workspace_key(ctx)
   local t = ctx.targets and ctx.targets[1]
@@ -173,6 +265,8 @@ local function message(kind, ctx, msg)
   if not key then return false end
   local next_state = K.resized(kind, state_for(key, kind), index, #ctx.targets, tonumber(dx), tonumber(dy), ctx.area)
   K.weights[key][kind] = next_state
+  local saved, problem = pcall(K.save)
+  if not saved then note(problem) end
   return true
 end
 
@@ -208,6 +302,10 @@ function K.status()
 end
 
 local ok, err = pcall(function()
+  -- Sizes from before a reload (D5), first: a layout placed at registration
+  -- already has them.
+  local loaded, problem = pcall(K.load)
+  if not loaded then note(problem) end
   K.registered = {}
   for _, kind in ipairs(KINDS) do
     hl.layout.register("kumiko-" .. kind, {

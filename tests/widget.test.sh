@@ -494,6 +494,9 @@ read -r _ _ w1b _ <<<"$(geo g1)"; read -r _ _ w2b _ <<<"$(geo g2)"
 check "Super+Ctrl+minus's step moves the boundary: g1 narrower, g2 wider" yes "$([[ $w1b -lt $w1 && $w2b -gt $w1 ]] && echo yes || echo no)"
 nrun hyprctl reload >/dev/null; settle 3
 check "after a config reload the grid is still there" lua:kumiko-grid "$(neval 'return hl.get_workspace("6").tiled_layout')"
+read -r _ _ w1c _ <<<"$(geo g1)"
+check "D5: and keeps its sizes (g1 still narrower)" "$w1b" "$w1c"
+check "D5: kept in the nested instance's own runtime folder" yes "$(f=$(neval 'return kumiko.weights_path()'); [[ $f == "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-weights" && -s $f ]] && echo yes || echo no)"
 check "and the menu still offers it" true "$(st | jq -r '.luaLayouts // false')"
 ipc press left >/dev/null; ipc pick 6 >/dev/null; settle 1.5
 check "Columns" lua:kumiko-columns "$(neval 'return hl.get_workspace("6").tiled_layout')"

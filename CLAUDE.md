@@ -16,14 +16,14 @@ phase A (foundation), U (Cody's options, the settings panel, and U7: his
 YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
 his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
 installed with `install.sh`, resizing confirmed with Cody's real keys).
-**Next: D5** (layout sizes survive a config reload, for the session), **then
+D5 (layout sizes survive a config reload). **Next: D3's leftovers, C3, then
 phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
-open: D3's leftovers, C3, F (strict review). The repo is private; the
+open: F (strict review). The repo is private; the
 marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (5 suites),
-`lua tests/layouts.test.lua` (80), `tests/install.sh` (20),
-`tests/widget.test.sh` (160, about 3 minutes).
+`lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
+`tests/widget.test.sh` (165, about 3 minutes).
 
 ## What Kumiko is
 
@@ -325,12 +325,14 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   resolve to it. Use `import qs.Commons as Commons` + `Commons.Color`.
 - Hyprland 0.57 (not yet in Arch) deprecates `on_created_empty` and splits
   workspace names into addressable and display names: re-check names then.
-- **A config reload starts Hyprland's Lua state fresh**, so Kumiko's layout
-  sizes (`kumiko.weights`) reset to even, while the layout itself survives
-  (Omarchy re-applies it from its mode file). Omarchy reloads on monitor
-  plug/unplug, theme changes, bar and window toggles, a workspace's first
-  float in a session, and a new default layout. Plan item D5 keeps sizes for
-  the session in `$XDG_RUNTIME_DIR`.
+- **A config reload starts Hyprland's Lua state fresh** (the layout itself
+  survives: Omarchy re-applies it from its mode file). Omarchy reloads on
+  monitor plug/unplug, theme changes, bar and window toggles, a workspace's
+  first float in a session, and a new default layout. So `hypr/kumiko.lua`
+  keeps its sizes (`kumiko.weights`) in
+  `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/kumiko-weights` (D5):
+  written on each resize, read when the module loads, gone with the session.
+  Hyprland's Lua has `io` and `os`, and sees its own instance signature.
 - Hyprland 0.56.2 can leave a window's content smaller than its tile after a
   resize (any layout; fixed upstream for 0.57). Watch for it in phase D.
 
