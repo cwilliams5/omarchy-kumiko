@@ -156,7 +156,47 @@ Omarchy facts behind each answer.
 
 ## How it works, in one screen
 
-(Phase A1 fills this in, from reading every file.)
+As forked (Konospaces 1.4.3, read in full 2026-11-24). Phase A2 replaces the
+Python parts; this section changes with it.
+
+- **One widget per bar** (`Workspaces.qml`, a `BarWidget`). It draws a layout
+  button, one chip per workspace, overlay chips (scratchpad, Quake console,
+  other special workspaces) and the minimized windows inline.
+- **What shows:** `WorkspaceModel.js` `partition()` takes Quickshell's
+  `Hyprland.workspaces`: this monitor's *occupied* workspaces plus the active
+  one (empty ones are hidden, unlike the stock widget's fixed 1-5), and the
+  special workspaces open here or occupied. `label()` prints the
+  monitor-local slot (1-9, 0) for a numbered workspace still called by its
+  number, and the name otherwise, so Hyprland names already display.
+- **Per-monitor blocks** come from a `FileView` on Omarchy's state file (4.5
+  path only). **Each monitor's active and special workspace** comes from
+  `hyprctl monitors -j`, re-run 30 ms after any workspace or monitor event.
+- **The layout button** shows the active workspace's mode, read with
+  `omarchy-hyprland-workspace-layout-current <id>` and cached per workspace.
+  The cache is invalidated by a resident Python inotify watcher on
+  `workspace-layouts/` (`workspace-actions.py watch-modes`) and by
+  `configreloaded`. Only dwindle, scrolling and floating are recognized.
+  Left-click runs Omarchy's toggle; right-click cycles the display mode.
+- **Icons:** `ApplicationResolver.qml` maps each window (Wayland app id,
+  class, initial class) to a desktop entry through `ApplicationIdentity.js`
+  (exact id, `org.omarchy.*` launchers, the default terminal, Omarchy web
+  app URLs, then a relaxed match), with a PID → executable fallback
+  (`process-apps.py`). Icons come from `Quickshell.iconPath`, tinted by
+  `shaders/monochrome.frag.qsb` (byte-identical to a rebuild of the `.frag`,
+  checked 2026-11-24).
+- **Clicks** run `workspace-actions.py <action> <monitor> <target>`, which
+  re-checks fresh `hyprctl` state, then dispatches Lua: focus a workspace
+  **by name** (breaks once workspaces have names: rule 2), toggle a special
+  workspace, restore a minimized window (moved by workspace name), or run
+  Omarchy's layout toggle. Every Python call goes through
+  `bounded_process.py` (a deadline, output caps, process-group cleanup).
+- **Display mode** (icons / names / full-colour / none) is saved in the
+  widget's bar entry (`bar.shell.updateEntryInline`), so it's lost on
+  disable (phase A5).
+- **IPC** target `kumiko`: `status` (a JSON diagnostics dump) and `refresh`.
+- **Cost:** about 20 ms of Python start-up per process; one or two
+  processes per workspace switch, more per click; one resident Python
+  watcher per bar.
 
 ## Platform facts this depends on (re-check after updates)
 
@@ -197,8 +237,22 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
 
 ## Working on it
 
-(Phase A fills this in: the unit tests, the offscreen widget harness, the
-nested Hyprland, how to deploy to the bar and back.)
+- **Unit tests** (all pass, 2026-11-24):
+
+  ```bash
+  for t in test_*.js; do node "$t"; done
+  python3 -m unittest -q test_bounded_process test_process_apps test_workspace_actions
+  ```
+
+  The Lua quoting test needs a `lua` binary (`/usr/bin/lua`). Phase A2
+  removes the Python files with their tests; the JS ones stay.
+- **The shader:** after editing `shaders/monochrome.frag`, rebuild with
+  `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/monochrome.frag.qsb shaders/monochrome.frag`.
+- **Hyprland behavior:** test in a hidden nested Hyprland (Latch's
+  `tests/nested.sh` approach, copied into `tests/` during phase A), never on
+  the real desktop.
+- Still to come in phase A: the offscreen widget harness (A7) and how to
+  deploy to the bar and back (A8).
 
 ## Credits
 

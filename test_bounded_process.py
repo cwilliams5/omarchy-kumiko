@@ -33,7 +33,7 @@ class FiniteJobTests(unittest.TestCase):
 
     def test_descendants_are_stopped_on_deadline_and_success(self):
         for wait in (True, False):
-            with self.subTest(wait=wait), tempfile.TemporaryDirectory(dir="/tmp/opencode") as directory:
+            with self.subTest(wait=wait), tempfile.TemporaryDirectory() as directory:
                 pidfile = Path(directory) / "pid"
                 code = ("import subprocess,sys,time\n"
                         "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'], "
@@ -56,7 +56,7 @@ class FiniteJobTests(unittest.TestCase):
                     self.fail("Native helper descendant survived job cleanup")
 
     def test_cancellation_cleans_descendants(self):
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as directory:
+        with tempfile.TemporaryDirectory() as directory:
             pidfile = Path(directory) / "pid"
             child = ("import os,time\n"
                      f"open({str(pidfile)!r},'w').write(str(os.getpid()))\n"
@@ -82,7 +82,7 @@ class FiniteJobTests(unittest.TestCase):
         helper = shutil.which("omarchy-hyprland-workspace-layout-current")
         if not helper:
             self.skipTest("Native Omarchy layout helper is not installed")
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as directory:
+        with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             modes = base / "omarchy/workspace-layouts"
             modes.mkdir(parents=True)

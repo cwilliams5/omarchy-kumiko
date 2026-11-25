@@ -40,11 +40,17 @@ for the marketplace (`go-public`).
 
 ### A. Make it Kumiko (foundation)
 
-- [ ] A1 Read every file; write CLAUDE.md "How it works" and "Working on it".
+- [x] A1 Read every file; write CLAUDE.md "How it works" and "Working on it".
   Run Konospaces' unit tests (`node test_*.js`, `python3 -m pytest` or
   `python3 test_*.py`); fix `test_workspace_actions.py`'s hard-coded
   `dir='/tmp/opencode'`. Check `shaders/monochrome.frag.qsb` is the compiled
   `.frag` (rebuild it with `qsb` and compare), since it's a binary blob.
+  *Done 2026-11-24:* all tests pass after removing `/tmp/opencode` from both
+  Python test files; the `.qsb` is byte-identical to a rebuild. Found:
+  workspace clicks focus **by name** (`workspace-actions.py:117`) and
+  restores move by name (`:127`): both break once workspaces are named, so
+  A2 must address workspaces by id (and should use Omarchy's own
+  `o.workspaces.focus(slot, monitor)`, as the stock widget does).
 - [ ] A2 **No Python.** Replace `bounded_process.py`/`FiniteProcess.qml`,
   `workspace-actions.py` and `process-apps.py` with Quickshell `Process`
   (argv), the Hyprland module's events, and a `FileView` watch on
@@ -153,3 +159,4 @@ for the marketplace (`go-public`).
   base; native spike verified names, Lua layouts and the Super keys
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
+- 2026-11-24: A1 done (see A1's note). Next: A2.
