@@ -8,15 +8,21 @@ name, logo and palette). The reasons below matter as much as the rules.
 This file becomes public with the repo: no personal details, nothing about
 Cody's work setup.
 
-## Status (2026-11-24)
+## Status (2026-11-25)
 
-In development, phase A of `docs/PLAN.md`: A1, A2, A3, A5, A6 and A7 done,
-A4 half done. No Python, nothing running in the background, settings in
-`~/.config/omarchy/kumiko.json`. Tests: five JS unit suites and
-`tests/widget.test.sh` (50 checks against a nested Hyprland). Next: A8, the
-first deploy to Cody's bar (with Cody: it replaces the stock workspace
-widget), which also finishes A4. Nothing is installed on Cody's machine yet;
-the repo is private.
+In development, **installed and in daily use on Cody's bar** (since
+2026-11-24, in place of Omarchy's workspace widget). Done (`docs/PLAN.md`):
+phase A (foundation), U1-U6 and U8 (Cody's first-use options, the settings
+panel), B (names: Main, Media, Com, RDP, Game on his machine), C1/C2/C4 (the
+layout menu), D1/D2/D4 (Grid, Columns, Rows; installed with `install.sh`,
+resizing confirmed with Cody's real keys). **Next: phase E, patterns**,
+designed with Cody in `docs/PATTERNS.md`; start at E1. Also open: D3's
+leftovers, U7 (Cody's tweak list, not sent yet), F (strict review). The repo is
+private; the marketplace comes after F, through `go-public`.
+
+Tests: `for t in test_*.js; do node "$t"; done` (5 suites),
+`lua tests/layouts.test.lua` (80), `tests/install.sh` (20),
+`tests/widget.test.sh` (126, about 3 minutes).
 
 ## What Kumiko is
 
@@ -58,10 +64,14 @@ or `shell.json`, and takes no keys away from Omarchy.
   - **Legend** (`cwilliams5/omarchy-legend`) owns Super+H. **Sash**
     (`cwilliams5/omarchy-sash`) maximizes windows on Omarchy's floating
     workspaces, so floating must stay Omarchy's own mode.
-- **On Cody's laptop:** working copy `~/Work/omarchy-kumiko`. Not installed
-  yet. At the first deploy, add it to Cody's dotfiles (`~/Work/dotfiles`,
-  chezmoi: `home/.chezmoidata/plugins.yaml`) and follow that repo's
-  CLAUDE.md.
+- **On Cody's laptop:** working copy `~/Work/omarchy-kumiko`; installed
+  with `omarchy plugin add` from the private repo, so the live folder
+  `~/.config/omarchy/plugins/io.github.cwilliams5.kumiko` is a plain git clone
+  (never commit in it). His dotfiles (`~/Work/dotfiles`) track it in
+  `plugins.yaml`, his settings in `kumiko.json`, the Lua block in
+  `hyprland.lua` and the `kumiko.lua` link (`symlink_kumiko.lua.tmpl`); after
+  he changes settings, `chezmoi re-add ~/.config/omarchy/kumiko.json` and
+  commit per that repo's CLAUDE.md.
 - **Origin:** a hard fork of **Konospaces** by Alec Xu
   (`xvvhang/omarchy-konospaces-plugin`, MIT, forked at `ef08005`,
   2026-11-19), itself derived from Omarchy's `omarchy.workspaces`. The full
@@ -318,7 +328,15 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   (from Latch, with a scratch HOME always: Omarchy's Lua writes state files).
   `eval` uses `hyprctl repl`, which returns values; `hyprctl eval` only says
   "ok". Never test on the real desktop.
-- Still to come in phase A: how to deploy to the bar and back (A8).
+- **Deploy to Cody's bar:** commit and push in the working copy, then
+  `omarchy plugin update io.github.cwilliams5.kumiko --yes` and `omarchy
+  restart shell` (Quickshell caches loaded QML; refuse while
+  `omarchy-shell lock isLocked` is true). A change to `hypr/kumiko.lua` also
+  needs `hyprctl reload` (a fresh Lua state). Check the shell log
+  (`ls -t /run/user/$UID/quickshell/by-pid/*/log.log | head -1`, grep
+  `Kumiko`) and `omarchy-shell kumiko status`. Turning Kumiko off:
+  `omarchy plugin disable io.github.cwilliams5.kumiko` brings the stock widget
+  back.
 - **Before Hyprland Lua work (phase D), read Latch's CLAUDE.md** rules 2
   and 3: load once and tear nothing down (removing a stale keybind object
   segfaults 0.56.2), and one guarded `loadfile` line in `hyprland.lua`,

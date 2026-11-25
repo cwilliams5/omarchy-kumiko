@@ -279,6 +279,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: Cody agreed the pattern defaults (first visit; keep-here follows, "quietly" optional). Handoff to a new session; next E1.
 - 2026-11-24: Patterns designed with Cody (`docs/PATTERNS.md`): capture, assign, open on first visit, keep-here per app (verified: a named runtime window rule opens new windows on their home workspace; same name replaces). Phase E rewritten as E1-E7.
 - 2026-11-24: D installed on Cody's machine (dotfiles 0949d30); D2 confirmed with real keys after fixing the one-row grid (b97267d). Cody: "it worked GREAT". Next: D3's leftovers, E (scenes, needs Cody), U7 (his tweak list), F.
 - 2026-11-24: D1, D4 done, D2 built (needs Cody's real keys), D3 partly (2x2 and 3-window grid in tests; 5/6 windows and window order after reload untested). Next: install the layouts on Cody's machine (his go), the key test.
