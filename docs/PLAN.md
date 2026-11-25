@@ -161,9 +161,11 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   workspace 1-N. Edit names from the widget (a small rename field or panel); writes
   `kumiko.json`.
   *Done 2026-11-24:* rows for this monitor's workspaces 1..max(5, slots); Enter or a click edits in place (Omarchy's TextField), Return or leaving keeps it, Escape doesn't; a refused or duplicate name says why and stays open; empty removes. 106 widget checks.
-- [ ] B4 Two monitors and renumbering: a rename travels with a workspace when
+- [x] B4 **Decided (Cody, 2026-11-24): own names per screen** (each monitor's block named from its own
+  bar; names stay unique, as Hyprland and Omarchy need). Two monitors and renumbering: a rename travels with a workspace when
   Omarchy renumbers it, so avoid duplicate names. Test in the nested
   Hyprland with two outputs.
+  *Done 2026-11-24:* Omarchy ties each block to a physical monitor (make, model, serial; kept across plugs), so names by number are per-screen names. Found in the nested test: on unplug Omarchy moved 11 onto the laptop as free number 3, and Kumiko renamed it to 3's name. Fixed: Omarchy's merged file (`monitor-workspaces-merged`, both paths) marks visitors, which keep their home name and are never renamed back. Names are also re-checked on `changeworkspaceid`, `moveworkspacev2`, monitor added/removed. 112 widget checks.
 - [ ] B5 Latch shows names (`views/WorkspacesBody.qml:90`): in Latch's repo,
   under Latch's rules. Confirm Transom shows them.
 
@@ -243,6 +245,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: B4 done (unplug/replug keeps names; visitors keep their home name). Next: B5 (Latch).
 - 2026-11-24: B3 done (rename in the settings panel). Next: B4 (two monitors), B5 (Latch), then C4-C5, D.
 - 2026-11-24: Cody's YASB names set (Main, Media, Com, RDP, Game; dotfiles 74849b6).
 - 2026-11-24: B1, B2 done (names; 96 widget checks). Next: B3 (rename from the widget), B4, B5.

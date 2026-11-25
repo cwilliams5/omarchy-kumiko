@@ -210,12 +210,23 @@ function focusWindow(windowAddress, activeSpecial) {
 // readNames); `applied` is what Kumiko set last time, so a name it gave and
 // that's no longer wanted goes back to the number, while a name someone else
 // set is left alone.
-function renames(workspaces, wanted, applied) {
+//
+// `guests` ({ currentId: homeId }, Omarchy's merged file): workspaces of an
+// unplugged monitor, moved onto another under a free number until it
+// returns (B4). A guest keeps its home workspace's name, never the name of
+// the number it borrowed, and is never renamed back to that number.
+function renames(workspaces, wanted, applied, guests) {
   var out = []
   for (var i = 0; i < workspaces.length; i++) {
     var ws = workspaces[i]
     if (!(ws.id > 0)) continue
     var key = String(ws.id), current = String(ws.name)
+    if (guests && Object.prototype.hasOwnProperty.call(guests, key)) {
+      var home = String(guests[key])
+      var homeName = Object.prototype.hasOwnProperty.call(wanted, home) ? wanted[home] : ""
+      if (homeName && current !== homeName) out.push({ id: ws.id, name: homeName })
+      continue
+    }
     var want = Object.prototype.hasOwnProperty.call(wanted, key) ? wanted[key] : ""
     if (want && current !== want) out.push({ id: ws.id, name: want })
     else if (!want && applied && Object.prototype.hasOwnProperty.call(applied, key) && current === applied[key] && current !== key)
@@ -234,4 +245,16 @@ function renameDispatch(list) {
     steps.push("hl.dsp.workspace.rename({ workspace = " + luaQuote(String(id)) + ", name = " + luaQuote(String(list[i].name)) + " })")
   }
   return steps.length ? chunk(steps) : ""
+}
+
+// Omarchy's merged file: "<current id>\t<home id>\t<monitor identity>" for
+// each workspace visiting from an unplugged monitor (monitor-workspaces.lua).
+function parseMerged(text) {
+  var guests = Object.create(null)
+  var rows = String(text || "").split("\n")
+  for (var i = 0; i < rows.length; i++) {
+    var match = /^([1-9][0-9]*)\t([1-9][0-9]*)\t/.exec(rows[i])
+    if (match) guests[match[1]] = Number(match[2])
+  }
+  return guests
 }

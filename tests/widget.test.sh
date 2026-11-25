@@ -450,6 +450,21 @@ check "clearing a name" true "$(ipc nameFinish 4 '')"; settle 1
 check "takes it out of kumiko.json" - "$(fileval names.4)"
 check "and the bar shows the number again" 4 "$(st | jq -r '.regular[] | select(.id == 4) | .label')"
 
+# --- 16. two monitors (B4): the second monitor's workspaces are 11-20 and
+# keep their own names through an unplug and a replug
+jq '.names["11"] = "Desk"' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1
+"$N" window deskwin 11 >/dev/null; settle 1.5
+check "workspace 11 (TEST-B's first) is named Desk" Desk "$(hname 11)"
+check "and sits on TEST-B" TEST-B "$(nrun hyprctl workspaces -j | jq -r '.[] | select(.id == 11) | .monitor')"
+nrun hyprctl output remove TEST-B >/dev/null; settle 3
+deskws() { nrun hyprctl clients -j | jq -r '.[] | select(.title == "deskwin") | "\(.workspace.id)|\(.workspace.name)|\(.monitor)"'; }
+check "unplugged: Desk's window is on the laptop's screen, its workspace still named Desk" "Desk" "$(deskws | cut -d'|' -f2)"
+guest=$(deskws | cut -d'|' -f1)
+check "the bar on TEST-A lists it by name" Desk "$(st | jq -r --argjson id "${guest:-0}" '.regular[] | select(.id == $id) | .label')"
+nrun hyprctl output create headless TEST-B >/dev/null; settle 3
+check "plugged back: Desk returns to workspace 11, still named" "11|Desk" "$(deskws | cut -d'|' -f1,2)"
+check "no two workspaces share a name" "" "$(nrun hyprctl workspaces -j | jq -r '[.[] | select(.id > 0) | .name] | group_by(.) | map(select(length > 1)) | .[][0]' | head -1)"
+
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
 check "Hyprland refused nothing" "" "$(grep '^REPLY-ERROR' "$dir/calls.txt" | head -2)"

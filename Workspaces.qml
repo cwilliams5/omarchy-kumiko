@@ -207,7 +207,10 @@ BarWidget {
   }
   // Also re-reads Omarchy's block files: a file that didn't exist when the
   // widget loaded isn't watched (a refresh comes on every config reload).
-  function refresh() { oldBlocksFile.reload(); newBlocksFile.reload(); refreshState(); refreshMode() }
+  function refresh() {
+    oldBlocksFile.reload(); newBlocksFile.reload(); oldMergedFile.reload(); newMergedFile.reload()
+    refreshState(); refreshMode()
+  }
   function diagnostics() {
     var result = applications.diagnostics()
     result.displayMode = displayMode
@@ -325,12 +328,37 @@ BarWidget {
   // gave that's no longer wanted goes back to the number, and one someone
   // else set is left alone.
   property var appliedNames: ({})
+  // Workspaces visiting from an unplugged monitor: { currentId: homeId }, from
+  // Omarchy's merged file (both paths, like the block file; the newer wins).
+  property var oldGuests: ({})
+  property var newGuests: ({})
+  property bool newGuestsLoaded: false
+  readonly property var guests: newGuestsLoaded ? newGuests : oldGuests
+  onGuestsChanged: namesTimer.restart()
+  FileView {
+    id: oldMergedFile
+    path: root.stateHome + "/omarchy/monitor-workspaces-merged"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.oldGuests = Policy.parseMerged(text())
+    onLoadFailed: root.oldGuests = ({})
+  }
+  FileView {
+    id: newMergedFile
+    path: root.stateHome + "/omarchy/monitors/workspaces-merged"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { root.newGuests = Policy.parseMerged(text()); root.newGuestsLoaded = true }
+    onLoadFailed: { root.newGuests = ({}); root.newGuestsLoaded = false }
+  }
   readonly property var wantedNames: settingsStore.settings.names
   onWantedNamesChanged: namesTimer.restart()
   function applyNames() {
     if (!settingsStore.notifier) return
     if (renameProcess.running) { renameProcess.again = true; return }
-    var list = Policy.renames(workspaceSnapshot, wantedNames, appliedNames)
+    var list = Policy.renames(workspaceSnapshot, wantedNames, appliedNames, guests)
     // A name no longer wanted is put back in this pass, or its workspace is
     // gone and the name with it: what Kumiko has set is now just the wanted.
     var next = {}
@@ -386,7 +414,10 @@ BarWidget {
         if (name === "moveworkspacev2" || name === "changeworkspaceid") Hyprland.refreshWorkspaces()
       }
       if (name === "configreloaded") { root.refresh(); namesTimer.restart() }
-      if (name === "createworkspacev2" || name === "renameworkspace") namesTimer.restart()
+      // A workspace's name dies with it, and Omarchy renumbers workspaces when
+      // a monitor leaves or comes back (B4): names are checked again after each.
+      if (name === "createworkspacev2" || name === "renameworkspace" || name === "changeworkspaceid"
+          || name === "moveworkspacev2" || name.indexOf("monitoradded") === 0 || name.indexOf("monitorremoved") === 0) namesTimer.restart()
       // A just-mapped window can reach the Wayland list before IPC metadata.
       // Moves also change minimized-origin tags; refresh identities on these
       // events rather than retaining the initial PID/class/tag snapshot.

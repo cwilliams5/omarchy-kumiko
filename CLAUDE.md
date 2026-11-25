@@ -235,8 +235,13 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   (`{ "1": "Main" }`; a second monitor's are 11-20). `Settings.readNames`
   checks them (the allow-list in `docs/review-notes.md`); the notifying bar
   renames Hyprland's workspaces to them (`Policy.renames`, one dispatch),
-  at start, on `createworkspacev2`/`renameworkspace`/`configreloaded`, and
-  when they change. Empty workspaces show their name from the settings.
+  at start, on `createworkspacev2`/`renameworkspace`/`changeworkspaceid`/
+  `moveworkspacev2`/monitor changes/`configreloaded`, and when they change.
+  Empty workspaces show their name from the settings. A workspace visiting
+  from an unplugged monitor (Omarchy's `monitor-workspaces-merged` file, both
+  paths) keeps its home name. Each monitor's block belongs to the physical
+  monitor (Omarchy keeps make/model/serial → block), so names by number are
+  per-screen names (Cody's choice, B4).
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`

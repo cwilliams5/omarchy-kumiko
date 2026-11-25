@@ -42,6 +42,14 @@ assert.deepEqual(clean(policy.renames(named, { 1: 'Main', 2: 'Media' }, {})), [{
 assert.deepEqual(clean(policy.renames(named, {}, { 2: 'Media', 3: 'Mine' })), [{ id: 2, name: '2' }],
   'a name Kumiko gave goes back to the number; one someone else changed is left alone');
 assert.deepEqual(clean(policy.renames(named, {}, {})), [], 'nothing configured: nothing renamed');
+// B4: a guest (an unplugged monitor's workspace on a borrowed number) keeps its home name
+const guests = policy.parseMerged('3\t11\tDell X\n7\t12\tDell X\nbad\n0\t1\tx\n');
+assert.deepEqual(clean(guests), { 3: 11, 7: 12 });
+assert.equal(Object.getPrototypeOf(guests), null);
+const visiting = [ws(3, 'Desk'), ws(7, '7'), ws(1, '1')];
+assert.deepEqual(clean(policy.renames(visiting, { 1: 'Main', 3: 'Chat', 11: 'Desk', 12: 'Docs' }, { 3: 'Chat', 7: 'Old' }, guests)),
+  [{ id: 7, name: 'Docs' }, { id: 1, name: 'Main' }], 'guest 3 keeps Desk (not Chat); guest 7 gets its home name Docs');
+assert.deepEqual(clean(policy.renames([ws(7, 'Seven')], {}, { 7: 'Seven' }, { 7: 12 })), [], 'a guest is never renamed back to its borrowed number');
 assert.equal(policy.label(ws(11, '11', 'B'), 1), '1');
 assert.equal(policy.label(ws(20, '20', 'B'), 1), '0');
 assert.equal(policy.label(ws(10, '10'), 0), '0');
