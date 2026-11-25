@@ -172,7 +172,8 @@ Item {
   }
   function begin(out) {
     var ws = job.ws, pattern = job.pattern
-    job.steps = Patterns.plan(pattern, windowsOf(out), ws)
+    job.steps = Patterns.plan(pattern, windowsOf(out), ws, settings.oneWindowApps || [])
+    job.viewing = host.activeWorkspaceId
     // Its layout, through Omarchy's own mode (rule 3); its sizes.
     if (pattern.layout) run([host.layoutScript, String(ws), pattern.layout])
     var kind = Patterns.kumikoKind(pattern.layout)
@@ -197,6 +198,7 @@ Item {
     }
     run(["true"], function() {
       for (var k = 0; k < launches.length; k++) Quickshell.execDetached(launches[k])
+      if (engine.job.steps.some(function(s) { return s.action === "launch" && s.probe })) probeTimer.restart()
       deadlineTimer.interval = Math.max(1000, engine.job.deadline - Date.now())
       deadlineTimer.restart()
       engine.check()
@@ -225,7 +227,7 @@ Item {
       var used = {}, filled = true
       for (var i = 0; i < engine.job.steps.length; i++) {
         var step = engine.job.steps[i]
-        if (step.action === "missing") continue
+        if (step.action === "missing" || step.action === "elsewhere") continue
         var found = null
         for (var j = 0; j < here.length; j++) if (here[j]["class"] === engine.job.pattern.places[i]["class"] && !used[here[j].address]) { found = here[j]; break }
         if (found) used[found.address] = true
@@ -235,6 +237,50 @@ Item {
     })
   }
   Timer { id: checkTimer; interval: 300; onTriggered: engine.check() }
+  // One-window apps: an app started while one of its windows was open
+  // elsewhere, with no new window after this long, can't have another (it
+  // showed the one it has, maybe taking the user there). The open one is moved
+  // here, the user brought back, and the app remembered (oneWindowApps), so
+  // next time it's moved without being started.
+  readonly property int probeSeconds: 6
+  Timer { id: probeTimer; interval: engine.probeSeconds * 1000; onTriggered: engine.probe() }
+  function probe() {
+    if (!job || job.finishing) return
+    run(["hyprctl", "clients", "-j"], function(out) {
+      var j = engine.job
+      if (!j || j.finishing) return
+      var wins = engine.windowsOf(out)
+      var here = wins.filter(function(w) { return w.workspace === j.ws })
+      var used = {}
+      for (var i = 0; i < j.steps.length; i++) if (j.steps[i].action === "here" || j.steps[i].action === "bring") used[j.steps[i].address] = true
+      var moves = [], learned = []
+      for (var k = 0; k < j.steps.length; k++) {
+        var step = j.steps[k]
+        if (step.action !== "launch" || !step.probe) continue
+        var arrived = null
+        for (var m = 0; m < here.length; m++) if (here[m]["class"] === step["class"] && !used[here[m].address] && here[m].address !== step.probe) { arrived = here[m]; break }
+        if (arrived) { used[arrived.address] = true; continue }
+        if (!wins.some(function(w) { return w.address === step.probe })) continue
+        step.action = "bring"
+        step.address = step.probe
+        step.learned = true
+        used[step.probe] = true
+        moves.push(Policy.moveWindow(step.probe, j.ws))
+        if (learned.indexOf(step["class"]) === -1) learned.push(step["class"])
+      }
+      if (!moves.length) return
+      engine.dispatch(moves)
+      // The app may have pulled the user to its workspace: back to where
+      // they were when the pattern started opening.
+      if (j.viewing >= 1 && host.activeWorkspaceId !== j.viewing) engine.dispatch([Policy.focusWorkspaceId(j.viewing)])
+      host.savePatterns(function(current) {
+        var list = (current.oneWindowApps || []).slice()
+        for (var n = 0; n < learned.length; n++) if (list.indexOf(learned[n]) === -1) list.push(learned[n])
+        return { oneWindowApps: list.slice(-64) }
+      })
+      engine.check()
+    })
+  }
   Timer { id: deadlineTimer; onTriggered: engine.check() }
   function finish() {
     job.finishing = true
@@ -256,10 +302,10 @@ Item {
       // else the first new one of its class.
       for (var i = 0; i < j.steps.length; i++) {
         var a = j.steps[i].address
-        if (a && here.some(function(w) { return w.address === a })) { owner[i] = a; used[a] = true }
+        if (a && j.steps[i].action !== "elsewhere" && here.some(function(w) { return w.address === a })) { owner[i] = a; used[a] = true }
       }
       for (var k = 0; k < j.steps.length; k++) {
-        if (owner[k] !== undefined) continue
+        if (owner[k] !== undefined || j.steps[k].action === "elsewhere") continue
         for (var m = 0; m < here.length; m++) {
           if (here[m]["class"] === j.pattern.places[k]["class"] && !used[here[m].address]) { owner[k] = here[m].address; used[here[m].address] = true; break }
         }
@@ -267,8 +313,10 @@ Item {
       var swaps = Patterns.arrange(j.pattern.places, owner, here)
       engine.dispatch(swaps.map(function(s) { return Policy.swapWindows(s[0], s[1]) }))
       var count = function(action) { return j.steps.filter(function(s) { return s.action === action }).length }
-      engine.lastResult = "opened " + j.name + " on " + j.ws + ": " + count("here") + " here, " + count("bring") + " brought, "
-        + count("launch") + " started, " + count("missing") + " missing, " + swaps.length + " swaps"
+      var learnedCount = j.steps.filter(function(s) { return s.learned }).length
+      engine.lastResult = "opened " + j.name + " on " + j.ws + ": " + count("here") + " here, " + count("bring") + " brought"
+        + (learnedCount ? " (" + learnedCount + " one-window)" : "") + ", "
+        + count("launch") + " started, " + count("elsewhere") + " left elsewhere, " + count("missing") + " missing, " + swaps.length + " swaps"
       engine.job = null
       engine.startNext()
     })

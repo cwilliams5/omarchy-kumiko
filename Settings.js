@@ -13,6 +13,9 @@
 var SPEC = {
   // The layout button's side of the workspaces (U2).
   layoutButtonSide: { type: "enum", values: ["left", "right"], fallback: "left" },
+  // What the layout button shows: the layout's icon, its name ("Floating",
+  // as YASB shows it), or both (U7).
+  layoutButtonShows: { type: "enum", values: ["icon", "text", "both"], fallback: "icon" },
   // What a left-click on the layout button does: open the layout menu, or
   // cycle like Super+L (U3; the menu is Cody's default).
   layoutClick: { type: "enum", values: ["menu", "cycle"], fallback: "menu" },
@@ -85,7 +88,11 @@ var SPEC = {
   // on the first visit to their workspace in a session).
   patterns: { type: "patterns", fallback: {} },
   assign: { type: "assign", fallback: {} },
-  patternsAtLogin: { type: "bool", fallback: false }
+  patternsAtLogin: { type: "bool", fallback: false },
+  // Window classes of apps that only ever have one window (Signal, say):
+  // starting one again just shows its window, so a pattern moves it instead.
+  // Kumiko adds an app here the first time it sees that happen.
+  oneWindowApps: { type: "classes", fallback: [] }
 }
 
 // Before U7, one key, displayMode, chose icons, app names, full-colour icons
@@ -156,7 +163,10 @@ function readNames(value) {
 //   patterns: { "<name>": {
 //     layout: one of LAYOUT_MODES (optional),
 //     weights: { cols|rows|last: [positive numbers] } (Kumiko's layouts),
-//     alreadyOpen: "bring" (move it here, the default) | "new" (start another),
+//     alreadyOpen: "new" (the default: start another; a one-window app,
+//                  which can't, is moved here instead: oneWindowApps) |
+//                  "bring" (move it here) | "leave" (leave it where it is;
+//                  only apps open nowhere are started),
 //     places: [ { app: desktop entry id ("" for none), class: the window
 //                 class, x, y: its centre (0..1 of the arrangement),
 //                 keep: "off" | "follow" | "quiet" } ] } }
@@ -199,7 +209,7 @@ function readWeights(value) {
 }
 function readPattern(value) {
   if (!isPlainObject(value)) return { problem: "isn't an object" }
-  var out = { layout: "", weights: {}, alreadyOpen: "bring", places: [] }
+  var out = { layout: "", weights: {}, alreadyOpen: "new", places: [] }
   // "" (or none): the workspace keeps its own layout.
   if (has(value, "layout") && value.layout !== "") {
     if (LAYOUT_MODES.indexOf(value.layout) === -1) return { problem: "has a layout Kumiko doesn't set" }
@@ -209,7 +219,7 @@ function readPattern(value) {
   if (weights === null) return { problem: "has sizes (weights) Kumiko can't use" }
   out.weights = weights
   if (has(value, "alreadyOpen")) {
-    if (value.alreadyOpen !== "bring" && value.alreadyOpen !== "new") return { problem: "alreadyOpen isn't \"bring\" or \"new\"" }
+    if (["leave", "bring", "new"].indexOf(value.alreadyOpen) === -1) return { problem: "alreadyOpen isn't \"leave\", \"bring\" or \"new\"" }
     out.alreadyOpen = value.alreadyOpen
   }
   var places = has(value, "places") ? value.places : []
@@ -231,6 +241,18 @@ function readPattern(value) {
   return { pattern: out }
 }
 // { patterns: {name: pattern}, warnings }
+// A list of window classes ([] and a warning for anything else).
+function readClasses(value) {
+  if (value === undefined) return { classes: [], warnings: [] }
+  if (!Array.isArray(value) || value.length > 64) return { classes: [], warnings: ["oneWindowApps isn't a list of up to 64 window classes"] }
+  var out = [], warnings = []
+  for (var i = 0; i < value.length; i++) {
+    var problem = classProblem(value[i])
+    if (problem) { warnings.push("oneWindowApps: entry " + (i + 1) + " " + problem); continue }
+    if (out.indexOf(value[i]) === -1) out.push(value[i])
+  }
+  return { classes: out, warnings: warnings }
+}
 function readPatterns(value) {
   var patterns = {}, warnings = []
   if (value === undefined) return { patterns: patterns, warnings: warnings }
@@ -273,7 +295,7 @@ function has(object, key) { return Object.prototype.hasOwnProperty.call(object, 
 
 function defaults() {
   var out = {}
-  for (var key in SPEC) out[key] = ["names", "patterns", "assign"].indexOf(SPEC[key].type) !== -1 ? {} : SPEC[key].fallback
+  for (var key in SPEC) out[key] = ["names", "patterns", "assign"].indexOf(SPEC[key].type) !== -1 ? {} : SPEC[key].type === "classes" ? [] : SPEC[key].fallback
   return out
 }
 
@@ -285,6 +307,7 @@ function valid(key, value) {
   if (spec.type === "bool") return typeof value === "boolean" ? value : undefined
   if (spec.type === "names") return isPlainObject(value) && readNames(value).warnings.length === 0 ? value : undefined
   if (spec.type === "patterns") return isPlainObject(value) && readPatterns(value).warnings.length === 0 ? value : undefined
+  if (spec.type === "classes") return Array.isArray(value) && readClasses(value).warnings.length === 0 ? value : undefined
   // A pattern name for each workspace number; whether the pattern exists is
   // checked when the file is read (the two keys are saved together).
   if (spec.type === "assign") {
@@ -328,6 +351,12 @@ function read(text) {
       continue
     }
     if (SPEC[key].type === "assign") continue
+    if (SPEC[key].type === "classes") {
+      var readC = readClasses(parsed[key])
+      settings[key] = readC.classes
+      warnings = warnings.concat(readC.warnings)
+      continue
+    }
     var value = valid(key, parsed[key])
     if (value === undefined) warnings.push(key + " has a value Kumiko can't use: " + JSON.stringify(parsed[key]) + "; using " + JSON.stringify(SPEC[key].fallback))
     else settings[key] = value

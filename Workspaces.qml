@@ -123,6 +123,9 @@ BarWidget {
   property string lastMode: "dwindle"
   readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
   readonly property string layoutGlyph: Policy.layoutGlyph(activeMode)
+  readonly property string layoutName: strings.t((Policy.layoutInfo(activeMode) || { key: "tiling" }).key)
+  readonly property string layoutButtonShows: settingsStore.settings.layoutButtonShows
+  readonly property string layoutButtonText: (root.layoutButtonRight ? layoutButtonRight.text : layoutButton.text)
   // With tooltips off, the layout button still says when the settings file
   // has a problem.
   readonly property string layoutTooltip: Policy.safeTooltip(
@@ -347,6 +350,14 @@ BarWidget {
   function refresh() {
     oldBlocksFile.reload(); newBlocksFile.reload(); oldMergedFile.reload(); newMergedFile.reload()
     refreshState(); refreshMode()
+  }
+  // The chip of a workspace (by its name), for the widget test.
+  function chipItem(name) {
+    for (var i = 0; i < workspaceRepeater.count; i++) {
+      var item = workspaceRepeater.itemAt(i)
+      if (item && String(item.group.name) === String(name)) return item
+    }
+    return null
   }
   function diagnostics() {
     var result = applications.diagnostics()

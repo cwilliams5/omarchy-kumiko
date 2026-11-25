@@ -38,12 +38,28 @@ WidgetButton {
   fixedWidth: hostWidget.vertical ? hostWidget.barSize
     : Math.max(Style.space(14), content.implicitWidth + scaledHorizontalMargin * 2)
   fixedHeight: hostWidget.vertical ? Math.max(hostWidget.barSize, content.implicitHeight + scaledVerticalPadding * 2) : hostWidget.barSize
-  onPressed: function(button) {
-    if (button === Qt.RightButton) hostWidget.openSettings(chip)
-    else if (button === Qt.LeftButton) {
-      if (group.minimized && windows.length) hostWidget.restoreWindow(windows[0])
-      else hostWidget.selectWorkspace(group)
+  // Omarchy's bar lays its own press handler over every widget (to drag
+  // widgets around) and only tells this button that it was pressed, never
+  // where: a handler inside an icon never sees the click. So each icon notes
+  // when the pointer is over it (hover still reaches it), and a press acts on
+  // that icon: U6 (iconClickFocusesWindow) focuses its window; a minimized
+  // window's icon on its home workspace (iconsShown "all") brings it back.
+  property string pointerIcon: ""
+  function iconUnderPointer() {
+    for (var i = 0; i < windowRepeater.count; i++) {
+      var item = windowRepeater.itemAt(i)
+      if (item && item.window && pointerIcon !== "" && String(item.window.address) === pointerIcon) return item
     }
+    return null
+  }
+  onPressed: function(button) {
+    if (button === Qt.RightButton) { hostWidget.openSettings(chip); return }
+    if (button !== Qt.LeftButton) return
+    if (group.minimized && windows.length) { hostWidget.restoreWindow(windows[0]); return }
+    var icon = iconUnderPointer()
+    if (icon && icon.minimized) hostWidget.restoreWindowTo(icon.window, group.id)
+    else if (icon && hostWidget.iconClickFocusesWindow) hostWidget.focusWindow(icon.window)
+    else hostWidget.selectWorkspace(group)
   }
   readonly property var windows: group.windows || []
 
@@ -199,14 +215,15 @@ WidgetButton {
           // (and so its workspace) instead of acting like the workspace. A
           // minimized window's icon on its home workspace (iconsShown "all")
           // always brings it back there.
-          MouseArea {
-            anchors.fill: parent
-            z: 1
-            enabled: !chip.group.minimized && (windowItem.minimized || chip.hostWidget.iconClickFocusesWindow)
-            acceptedButtons: Qt.LeftButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: windowItem.minimized ? chip.hostWidget.restoreWindowTo(windowItem.window, chip.group.id)
-              : chip.hostWidget.focusWindow(windowItem.window)
+          // Which icon the pointer is over (the press itself comes to the
+          // chip: see pointerIcon).
+          HoverHandler {
+            enabled: !chip.group.minimized
+            onHoveredChanged: {
+              var address = windowItem.window ? String(windowItem.window.address) : ""
+              if (hovered) chip.pointerIcon = address
+              else if (chip.pointerIcon === address) chip.pointerIcon = ""
+            }
           }
         }
       }

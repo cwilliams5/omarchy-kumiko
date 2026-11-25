@@ -25,7 +25,7 @@ marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (214, about 4 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (223, about 4 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -296,7 +296,9 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   bar (the notifying bar does the automatic part), runs one command at a
   time. Save: the workspace in view's layout, sizes and windows (app and
   class, centre as a fraction) into `patterns` in kumiko.json. Open: plan
-  (`PatternModel.plan`: here, bring, start, missing), the layout through
+  (`PatternModel.plan`: here, bring, start, leave, missing; an app open
+  elsewhere is started again by default, except a one-window app, which is
+  moved: learned when no new window comes and kept in `oneWindowApps`), the layout through
   `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
   app to start, the launches (Omarchy's way, argv), then once every place is
   filled (or 30 s) the claims off and a few swaps by geometry

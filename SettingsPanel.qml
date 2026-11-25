@@ -49,7 +49,7 @@ Item {
       var name = patternNames[i], pattern = (settings.patterns || {})[name]
       if (!pattern) continue
       out.push({ key: "already:" + name, type: "patternChoice", name: name, section: name, label: t("patternAlreadyOpen"),
-        options: [{ value: "bring", label: t("optBring") }, { value: "new", label: t("optNew") }] })
+        options: [{ value: "new", label: t("optNew") }, { value: "bring", label: t("optBring") }, { value: "leave", label: t("optLeave") }] })
       for (var j = 0; j < pattern.places.length; j++) {
         var place = pattern.places[j]
         var entry = place.app ? DesktopEntries.byId(place.app) : null
@@ -95,6 +95,7 @@ Item {
   }
   readonly property var baseRows: [
     Object.assign(choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]]), { section: t("sectionBar") }),
+    choice("layoutButtonShows", "setLayoutButtonShows", [["icon", "optIcon"], ["text", "optText"], ["both", "optBoth"]]),
     choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
     { key: "slots", type: "number", label: t("setSlots"), from: 0, to: 10 },
     choice("specialWorkspaces", "setShowSpecial", [["both", "optBoth"], ["icons", "optIcons"], ["none", "optOff"]]),

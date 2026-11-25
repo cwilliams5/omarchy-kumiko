@@ -101,6 +101,12 @@ E1-E7 has the details):
   needs no class strings in Lua, and leaves the user's own swaps alone
   afterwards. (Planned: sorting windows inside Kumiko's Lua layouts.)
 - **One choice per app for "keep here":** off, yes (follow), quietly.
+- **An app open elsewhere: start another, by default** (Cody, after his first
+  test: being moved surprised him), or move it here, or leave it. **The
+  exception: a one-window app** (Signal) can't start another, so it's moved
+  here instead. Kumiko learns which apps those are the first time (no new
+  window comes; it moves the open one and brings you back) and remembers them
+  (`oneWindowApps`).
 - **Claims for every app a pattern starts**, not only single-process ones.
   Omarchy starts apps in a uwsm scope, so a rule tied to the launch's process
   can't follow them; a short-lived rule by class does.

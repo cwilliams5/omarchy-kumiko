@@ -28,7 +28,7 @@ function weightsFromLines(text, workspaceId, kind) {
 // a fraction of the arrangement's bounding box, so it fits any screen.
 function capture(windows, layout, weights) {
   var list = (windows || []).filter(function(w) { return w && w["class"] && w.w > 0 && w.h > 0 })
-  var pattern = { alreadyOpen: "bring", places: [] }
+  var pattern = { alreadyOpen: "new", places: [] }
   if (layout) pattern.layout = layout
   if (kumikoKind(layout) && weights && Object.keys(weights).length) pattern.weights = weights
   if (!list.length) return pattern
@@ -58,11 +58,15 @@ function round(n) { return Math.round(n * 1000) / 1000 }
 
 // What opening a pattern on workspace `workspaceId` takes. windows: every
 // window [{ address, class, workspace (id), special (bool) }]. For each place,
-// in order: a window already there of its class ("here"), else one from
-// elsewhere when the pattern brings ("bring"), else its app started
-// ("launch"), else nothing it can do ("missing": no app to start). Each
-// window serves one place. Never closes or touches anything else.
-function plan(pattern, windows, workspaceId) {
+// in order: a window already there of its class ("here"); else, with one open
+// elsewhere, by the pattern's alreadyOpen: another started ("launch", the
+// default; `probe` is the open one, moved here if no new window comes, since
+// then it's a one-window app), brought ("bring"), or left there
+// ("elsewhere"). An app known to have one window (`oneWindow`, classes) or
+// with no app to start is always brought under "new". With none open: its
+// app started ("launch"), or nothing it can do ("missing"). Each window
+// serves one place. Never closes or touches anything else.
+function plan(pattern, windows, workspaceId, oneWindow) {
   var used = {}, steps = []
   var places = (pattern && pattern.places) || []
   var all = windows || []
@@ -73,9 +77,12 @@ function plan(pattern, windows, workspaceId) {
   for (var j = 0; j < steps.length; j++) {
     if (steps[j].action) continue
     var place = places[j]
-    var other = pattern.alreadyOpen !== "new"
-      ? pick(all, place["class"], used, function(w) { return (w.workspace !== workspaceId && w.workspace >= 1) || w.minimized === true }) : null
-    if (other) steps[j] = { place: j, action: "bring", address: other.address }
+    var mode = pattern.alreadyOpen || "new"
+    var single = (oneWindow || []).indexOf(place["class"]) !== -1
+    var other = pick(all, place["class"], used, function(w) { return (w.workspace !== workspaceId && w.workspace >= 1) || w.minimized === true })
+    if (other && (mode === "bring" || (mode === "new" && (single || !place.app)))) steps[j] = { place: j, action: "bring", address: other.address }
+    else if (other && mode === "leave") steps[j] = { place: j, action: "elsewhere", address: other.address }
+    else if (other) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"], probe: other.address }
     else if (place.app) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"] }
     else steps[j] = { place: j, action: "missing" }
   }

@@ -92,6 +92,8 @@ cat > "$dir/bin/uwsm-app" <<STANDIN
 echo "uwsm-app \$*" >> "$dir/calls.txt"
 id=\${3%.desktop}
 case \$id in
+  # A one-window app: started again, it only shows the window it has.
+  test-solo) if "$dir/bin/hyprctl" clients -j | grep -q '"class": "test-solo"'; then "$dir/bin/hyprctl" dispatch 'hl.dsp.focus({ window = "class:test-solo" })' >/dev/null; exit 0; fi ;&
   test-[a-z]*) "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id \$id --title launched-\${id#test-} -e sh -c 'sleep 36000'\")" >/dev/null ;;
 esac
 STANDIN
@@ -99,7 +101,7 @@ chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 # Test apps, installed in the scratch HOME (the widget's DesktopEntries).
 mkdir -p "$nested_home/.local/share/applications"
-for app in alpha beta gamma; do
+for app in alpha beta gamma solo; do
   printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
 done
 
@@ -231,14 +233,21 @@ ShellRoot {
     function nameEdit(): string { return JSON.stringify({ editing: w.settingsPanel.editingId, error: w.settingsPanel.nameError }) }
     function nameFinish(id: int, text: string): bool { return w.settingsPanel.finishEdit(id, text) }
     function view(): string {
-      return JSON.stringify({ iconSize: w.iconSize, iconSpacing: w.iconSpacing, right: w.layoutButtonRight,
+      return JSON.stringify({ iconSize: w.iconSize, iconSpacing: w.iconSpacing, right: w.layoutButtonRight, layoutText: w.layoutButtonText,
         overlays: w.shownOverlays.length, iconClick: w.iconClickFocusesWindow })
     }
-    function clickIcon(title: string): string {
-      if (!w.iconClickFocusesWindow) return "off"
-      var tops = Hyprland.toplevels.values
-      for (var i = 0; i < tops.length; i++) if (String(tops[i].title) === title) { w.focusWindow(tops[i]); return "clicked " + title }
-      return "no window " + title
+    // A click on an icon the way Omarchy's bar delivers it: the pointer over
+    // the icon (what its HoverHandler records), then a press on the chip.
+    function clickIcon(workspace: string, title: string): string {
+      var chip = w.chipItem(workspace)
+      if (!chip) return "no chip " + workspace
+      var tops = Hyprland.toplevels.values, address = ""
+      for (var i = 0; i < tops.length; i++) if (String(tops[i].title) === title) address = String(tops[i].address)
+      if (!address) return "no window " + title
+      chip.pointerIcon = address
+      chip.triggerPress(Qt.LeftButton)
+      chip.pointerIcon = ""
+      return "clicked " + title
     }
     // Remove the widget and add it back, with an empty bar entry (Omarchy
     // deletes the entry when a widget is removed).
@@ -426,7 +435,7 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "it has a row for each option, the names and the file" "layoutButtonSide layoutClick slots specialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 patternsAtLogin patternsHint file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "it has a row for each option, the names and the file" "layoutButtonSide layoutButtonShows layoutClick slots specialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 patternsAtLogin patternsHint file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
 ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
@@ -443,10 +452,14 @@ ipc panelCursor iconSpacing >/dev/null; ipc panelAdjust -8 >/dev/null; settle
 check "U5: icon spacing saved" 0 "$(fileval iconSpacing)"
 ipc panelCursor iconSize >/dev/null; ipc panelAdjust 99 >/dev/null; settle
 check "a number can't go past its range" 32 "$(fileval iconSize)"
-check "U6: icon click off by default" off "$(ipc clickIcon w2)"
-ipc panelCursor iconClickFocusesWindow >/dev/null; ipc panelActivate >/dev/null; settle
 ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
-check "U6: on, a click on w2's icon" "clicked w2" "$(ipc clickIcon w2)"; settle 1
+ipc clickIcon Media w2 >/dev/null; settle 1
+lastdispatch() { grep '^hyprctl dispatch' "$dir/calls.txt" | tail -1; }
+check "U6: off (the default), a click on w2's icon is a click on its workspace" yes "$([[ $(lastdispatch) == *o.workspaces.focus* ]] && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+ipc panelCursor iconClickFocusesWindow >/dev/null; ipc panelActivate >/dev/null; settle
+check "U6: on, a click on w2's icon (as Omarchy's bar delivers it)" "clicked w2" "$(ipc clickIcon Media w2)"; settle 1
+check "U6: focuses that window itself (focus + raise)" yes "$([[ $(lastdispatch) == *alter_zorder* ]] && echo yes || echo no)"
 check "U6: focuses w2 itself, on its workspace" "w2|2" "$(nrun hyprctl activewindow -j | jq -r '"\(.title)|\(.workspace.id)"')"
 ipc panelCursor file >/dev/null; ipc panelActivate >/dev/null; settle
 check "the file row opens kumiko.json in Omarchy's editor launcher" yes "$(grep -q "^omarchy launch config editor $cfgfile" "$dir/calls.txt" && echo yes || echo no)"
@@ -617,6 +630,11 @@ check "U7: icons only: no glyph" "false|1" "$(chip special:scratchpad | jq -r '"
 setcfg '.specialWorkspaces = "none"'
 check "U7: none: no chip" null "$(chip special:scratchpad)"
 setcfg '.specialWorkspaces = "both"'
+setcfg '.layoutButtonShows = "text"'
+check "U7: the layout button can show the layout's name" yes "$([[ $(ipc view | jq -r .layoutText) =~ ^(Tiling|Master|Monocle|Scrolling|Floating|Grid|Columns|Rows)$ ]] && echo yes || echo no)"
+setcfg '.layoutButtonShows = "both"'
+check "U7: or its icon and name" yes "$([[ $(ipc view | jq -r .layoutText) == *" "* ]] && echo yes || echo no)"
+setcfg 'del(.layoutButtonShows)'
 check "U7: tooltips on (the default)" true "$(chip Seven | jq -r .tooltip)"
 setcfg '.tooltips = false'
 check "U7: tooltips off" false "$(chip Seven | jq -r .tooltip)"
@@ -634,7 +652,7 @@ check "U7: all: uc is back among 7's icons" "ub ua uc" "$(order7)"
 check "U7: faded, marked minimized" "true true" "$(iconof uc dimmed) $(iconof uc minimized)"
 check "U7: and not in the strip" no "$(ipc chips | jq -r --arg a "$uc" 'if any(.strip[]; .address == $a) then "yes" else "no" end')"
 ndispatch 'hl.dsp.focus({ workspace = "1" })'
-ipc restoreTo uc 7 >/dev/null; settle 1.5
+ipc clickIcon Seven uc >/dev/null; settle 1.5
 check "U7: its icon brings it back to workspace 7, focused" "7|uc" "$(nrun hyprctl activewindow -j | jq -r '"\(.workspace.id)|\(.title)"')"
 [[ $(ipc settingsPanel | jq -r .open) == true ]] && qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
 qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
@@ -665,6 +683,8 @@ check "E2: Save as a pattern from the menu" saved "$(ipc menuSaveAs Duo)"; waiti
 check "E2: the pattern holds the layout" lua:kumiko-columns "$(pat patterns.Duo.layout)"
 check "E2: its sizes (alpha's column wider)" yes "$(jq -r '.patterns.Duo.weights.cols | if .[0] > .[1] then "yes" else "no" end' "$cfgfile")"
 check "E2: its apps, left to right, with their classes" '["test-alpha","test-beta"]|["test-alpha","test-beta"]' "$(jq -c '[.patterns.Duo.places[].app]' "$cfgfile")|$(jq -c '[.patterns.Duo.places[].class]' "$cfgfile")"
+check "E2: a new pattern starts another when an app is open elsewhere (Cody)" new "$(pat patterns.Duo.alreadyOpen)"
+editcfg '.patterns.Duo.alreadyOpen = "bring"'
 check "E2: a name Hyprland could misread is refused" yes "$([[ $(ipc savePattern 'e+1') == *selector* ]] && echo yes || echo no)"
 check "E6: the menu lists it" '["open:Duo","save"]' "$(ipc menuItems | jq -c '[.[] | select(startswith("layout") | not)]')"
 # Open on workspace 9, where beta already is: alpha is brought from 8, and
@@ -730,6 +750,21 @@ check "E6: the pattern has its new name, and its workspace's assignment followed
 check "E6: delete asks first" "false|Solo" "$(ipc panelDelete Solo)"
 check "E6: and deletes on the second press" "true|" "$(ipc panelDelete Solo)"; settle
 check "E6: Solo is gone" "-" "$(pat patterns.Solo)"
+# A one-window app (E4): "start another" can't, so it's moved here, you're
+# brought back from where it pulled you, and it's remembered.
+"$N" window solo 3 >/dev/null
+editcfg '.patterns.Uno = {"places": [{"app": "test-solo", "class": "test-solo"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "2" })'; settle
+ipc openPattern Uno >/dev/null; sleep 1.5
+check "E4: started again, the one-window app pulled you to its window (as Signal does)" 3 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+waitidle; settle
+check "E4: no second window came, so the open one was moved here" 2 "$(wsof solo)"
+check "E4: and you're back on 2" 2 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+check "E4: the app is remembered as one-window" '["test-solo"]' "$(jq -c .oneWindowApps "$cfgfile")"
+nrun hyprctl dispatch 'hl.dsp.window.move({ workspace = "3", follow = false, window = "title:solo" })' >/dev/null; settle
+n=$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")
+ipc openPattern Uno >/dev/null; waitidle; settle
+check "E4: next time it's moved straight away, not started" "2|$n" "$(wsof solo)|$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")"
 check "E7: patterns reported no error" "" "$(engine .lastError)"
 ipc readd >/dev/null; settle 1.5
 check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"

@@ -356,6 +356,12 @@ function moveWindow(windowAddress, workspaceId) {
   if (!isAddress(windowAddress) || !(id >= 1) || Math.floor(id) !== id) return ""
   return "hl.dsp.window.move({ workspace = " + luaQuote(String(id)) + ", follow = false, window = " + luaQuote("address:" + address(windowAddress)) + " })"
 }
+// Back to a workspace by id (after an app pulled the user away).
+function focusWorkspaceId(workspaceId) {
+  var id = Number(workspaceId)
+  if (!(id >= 1) || Math.floor(id) !== id) return ""
+  return "hl.dsp.focus({ workspace = " + luaQuote(String(id)) + " })"
+}
 // Two windows trade places (a dispatcher; works in every tiled layout).
 function swapWindows(a, b) {
   if (!isAddress(a) || !isAddress(b)) return ""

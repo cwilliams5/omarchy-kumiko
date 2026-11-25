@@ -9,12 +9,12 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, 'Settings.js'), 'utf8'), S)
 const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
-assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutClick: 'menu', chipShows: 'both', windowsAs: 'icons',
+assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutButtonShows: 'icon', layoutClick: 'menu', chipShows: 'both', windowsAs: 'icons',
   showNumber: false, slots: 5, specialWorkspaces: 'none', activeStyle: 'pill', hoverHighlight: true, tooltips: true,
   iconsShown: 'unminimized', iconsOn: 'all', iconSort: 'launch', iconColour: 'activeWindow', colourType: 'true',
   focusedTrueColour: false, dimIcons: 'allButActive', iconSize: 16, iconClickFocusesWindow: false, iconSpacing: 4,
   workspaceSpacing: 2, chipPadding: 5, labelGap: 4, windowNameMaxWidth: 100, names: {}, patterns: {}, assign: {},
-  patternsAtLogin: false });
+  patternsAtLogin: false, oneWindowApps: [] });
 
 // names (B1): the allow-list, by workspace number, unique ignoring case
 for (const ok of ['Main', 'Media', 'RDP', 'Game', '研发', '🦉 owl', 'emptiness', 'x'.repeat(32)]) assert.equal(S.nameProblem(ok), '', ok);
@@ -60,7 +60,7 @@ assert.equal(S.read('{"chipShows": "constructor"}').settings.chipShows, 'both');
 assert.equal(S.read('{"__proto__": {"chipShows": "name"}}').settings.chipShows, 'both', 'a __proto__ key changes nothing');
 
 // U7's choices: each takes only its own values
-const choices = { chipShows: ['both', 'name', 'windows'], specialWorkspaces: ['both', 'icons', 'none'], windowsAs: ['icons', 'names'], activeStyle: ['pill', 'fill', 'outline', 'bold'],
+const choices = { layoutButtonShows: ['icon', 'text', 'both'], chipShows: ['both', 'name', 'windows'], specialWorkspaces: ['both', 'icons', 'none'], windowsAs: ['icons', 'names'], activeStyle: ['pill', 'fill', 'outline', 'bold'],
   iconsShown: ['all', 'unminimized', 'active'], iconsOn: ['all', 'active', 'inactive'], iconSort: ['launch', 'alpha', 'recent'],
   iconColour: ['activeWindow', 'activeWorkspace', 'all'], colourType: ['true', 'grayscale', 'theme'],
   dimIcons: ['allButActive', 'inactiveWorkspaces', 'none'] };
@@ -120,7 +120,13 @@ assert.deepEqual(clean(rp.settings.patterns.Music), { layout: 'lua:kumiko-column
   'defaults filled in: no app (bring only), the middle, keep off');
 assert.deepEqual(clean(rp.settings.assign), { 2: 'Music' });
 assert.equal(rp.settings.patternsAtLogin, true);
-assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'bring', places: [] }, 'an empty pattern: bring, no layout');
+assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'new', places: [] }, 'an empty pattern: start another (Cody), no layout');
+assert.deepEqual(clean(S.read('{"oneWindowApps": ["signal", "signal", "Spotify"]}').settings.oneWindowApps), ['signal', 'Spotify'], 'one-window apps: classes, once each');
+assert.equal(S.read('{"oneWindowApps": ["a\\nb", "ok"]}').warnings.length, 1, 'a bad class is dropped with a warning');
+assert.deepEqual(clean(S.read('{"oneWindowApps": "signal"}').settings.oneWindowApps), [], 'not a list: none');
+assert.notEqual(S.merge({}, { oneWindowApps: ['signal'] }), null);
+assert.equal(S.merge({}, { oneWindowApps: [''] }), null);
+assert.equal(S.readPattern({ alreadyOpen: 'bring' }).pattern.alreadyOpen, 'bring');
 const bad = p => S.read(JSON.stringify({ patterns: { P: Object.assign({ places: [{ class: 'c' }] }, p) } }));
 for (const [what, p] of [
   ['an unknown layout', { layout: 'spiral' }], ['a plain layout name for a Lua one', { layout: 'kumiko-grid' }],

@@ -20,9 +20,9 @@ assert.deepEqual(pat.places.map(p => p.app), ['spotify', 'chromium', '']);
 assert.deepEqual(pat.places.map(p => p.keep), ['off', 'off', 'off']);
 assert.equal(pat.layout, 'lua:kumiko-columns');
 assert.deepEqual(pat.weights, { cols: [1.2, 0.8] }, "a Kumiko layout's sizes are kept");
-assert.equal(pat.alreadyOpen, 'bring');
+assert.equal(pat.alreadyOpen, 'new', 'a new pattern starts another (Cody)');
 assert.equal(clean(P.capture([win('a', 'x', 0, 0, 10, 10)], 'dwindle', { cols: [1, 2] })).weights, undefined, 'no sizes for a Hyprland layout');
-assert.deepEqual(clean(P.capture([], 'master', {})), { alreadyOpen: 'bring', places: [], layout: 'master' }, 'nothing there: an empty pattern');
+assert.deepEqual(clean(P.capture([], 'master', {})), { alreadyOpen: 'new', places: [], layout: 'master' }, 'nothing there: an empty pattern');
 assert.equal(clean(P.capture([win('a', '', 0, 0, 10, 10)], '', {})).places.length, 0, 'a window without a class is skipped');
 // a captured pattern reads back as a valid one
 const S = vm.createContext({});
@@ -44,8 +44,16 @@ const windows = [{ address: 'f1', class: 'foot', workspace: 2 }, { address: 's1'
 let steps = clean(P.plan(music, windows, 2));
 assert.deepEqual(steps.map(s => s.action + ':' + (s.address || s.app || '')), ['bring:s1', 'here:f1', 'bring:f2', 'bring:m', 'launch:chromium'],
   'already here first; then brought from elsewhere (a minimized one too, not one on another special workspace); then started');
+steps = clean(P.plan(Object.assign({}, music, { alreadyOpen: 'leave' }), windows, 2));
+assert.deepEqual(steps.map(s => s.action), ['elsewhere', 'here', 'elsewhere', 'elsewhere', 'launch'],
+  'leave (the default): open elsewhere, left alone; only an app open nowhere is started');
 steps = clean(P.plan(Object.assign({}, music, { alreadyOpen: 'new' }), windows, 2));
-assert.deepEqual(steps.map(s => s.action), ['launch', 'here', 'launch', 'missing', 'launch'], 'new: start another; no app: nothing to do');
+assert.deepEqual(steps.map(s => s.action + ':' + (s.probe || s.address || '')), ['launch:s1', 'here:f1', 'launch:f2', 'bring:m', 'launch:'],
+  'new (the default): start another, keeping the open one in mind (moved if no new window comes); no app to start: brought');
+assert.equal(clean(P.plan({ places: music.places }, windows, 2))[0].action, 'launch', 'no alreadyOpen: start another');
+const known = clean(P.plan(Object.assign({}, music, { alreadyOpen: 'new' }), windows, 2, ['Spotify']));
+assert.equal(known[0].action + ':' + known[0].address, 'bring:s1', 'a known one-window app is moved, not started');
+assert.equal(clean(P.plan(Object.assign({}, music, { alreadyOpen: 'leave' }), windows, 2, ['Spotify']))[0].action, 'elsewhere', 'leave means leave, one-window or not');
 assert.equal(steps[0].class, 'Spotify', 'a launch carries its class (for its claim)');
 assert.deepEqual(clean(P.plan({ places: [] }, windows, 2)), []);
 

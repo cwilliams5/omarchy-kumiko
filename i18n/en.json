@@ -91,8 +91,8 @@
   "setPatternsAtLogin": "Open assigned patterns at login (otherwise on the first visit)",
   "patternsHint": "Arrange a workspace, then choose Save as a pattern in the layout menu (the layout button).",
   "assignRow": "Pattern for workspace %1",
-  "patternAlreadyOpen": "If an app is already open",
-  "optBring": "Bring it",
+  "patternAlreadyOpen": "If an app is open elsewhere",
+  "optBring": "Move it here",
   "optNew": "Start another",
   "placeKeep": "Keep %1 here",
   "optFollow": "Yes",
@@ -108,5 +108,9 @@
   "patternNotSaved": "Couldn't save the pattern (see the settings file)",
   "patternRename": "Rename %1",
   "patternNeedsName": "A pattern needs a name",
-  "patternTaken": "There's already a pattern with that name"
+  "patternTaken": "There's already a pattern with that name",
+  "optLeave": "Leave it",
+  "setLayoutButtonShows": "Layout button shows",
+  "optIcon": "Icon",
+  "optText": "Name"
 }

@@ -416,6 +416,63 @@ app per pattern (new windows of that app open on that workspace).
   three mutants killed). review-notes.md updated. **Left: show Cody**, and
   live use (no pattern exists on his machine yet).
 
+### P. From Cody's first pattern test (2026-11-25)
+
+His words, as items. He also asked why E3 changed overnight (answered:
+Hyprland's window swaps work in every layout, keep classes out of Lua, and
+leave his own swaps alone; the cost, a visible reshuffle, wasn't put to him,
+and should have been). Setting names are his drafts, "not golden tablets".
+
+- [x] P1 **Icon clicks never worked on the real bar** (U6, and a minimized
+  icon's restore). Omarchy's bar lays its own press handler over every widget
+  and only calls `triggerPress(button)` on it, so handlers inside icons never
+  fired; the widget test called the function directly. Now each icon has a
+  HoverHandler noting the icon under the pointer (`pointerIcon`) and the
+  chip's press acts on it; the test presses the chip the way the bar does.
+- [x] P2 **"If an app is open elsewhere" defaults to start another** (being
+  moved surprised him). Options: Start another, Move it here, Leave it. The
+  exception, his call: a **one-window app** (Signal) can't start another (it
+  shows its window, and Omarchy's focus_on_activate takes the user there), so
+  it's moved here instead. Kumiko can't tell such apps in advance (almost no
+  desktop entry sets `SingleMainWindow`; Signal doesn't), so it learns: no
+  new window 6 s after starting an app that has one open elsewhere means
+  one-window; the open one is moved here, the user brought back to where
+  they were, and its class added to `oneWindowApps` in kumiko.json, so next
+  time it's moved without being started. The first time costs a jump there
+  and back. (A per-window way to stop the jump doesn't exist in 0.56:
+  focus_on_activate is global, suppress_event rules apply at a window's
+  opening only.) The same app in two auto-opening patterns will move between
+  them: what the user asked for (Cody).
+- [x] P3 The layout button shows its icon, the layout's name, or both
+  (`layoutButtonShows`).
+- [ ] P4 **Tiles move around while a pattern opens** (and Signal was slow
+  enough that he thought it broke). Options for Cody: (A, recommended)
+  reserved places in Kumiko's layouts: while a pattern opens, Grid/Columns/
+  Rows lay out the whole pattern with empty spots, so each app lands in its
+  final tile and nothing else moves (Hyprland's own layouts keep the swaps);
+  (B) the original sort-in-the-layout design (still moves: the shape changes
+  with each arrival); (C) as now. Waiting on his pick.
+- [ ] P5 **Show that Kumiko is working:** something on screen while a
+  pattern opens (which apps are starting, which arrived, how long left).
+- [ ] P6 **When a pattern opens, per pattern** (his WS1 pattern is about
+  capture, WS2/WS3 about preloading): first visit of a session (today's),
+  every visit, only by hand ("never": capture without preloading), at login.
+  And what it does on a workspace that isn't empty: fill in missing apps
+  (today's), only when empty, or skip when other apps' windows are there.
+- [ ] P7 **Settings UI:** a short explanation for every option (he built it
+  and didn't know what "quietly" meant); one row per workspace for name and
+  pattern (5 workspaces made 10 rows); patterns on their own page (a list
+  with edit and delete), each pattern on its own page (its apps, keep here,
+  when it opens), and a way from a workspace's row to its pattern's page.
+- [ ] P8 An option to show empty workspaces' names on the bar (default yes):
+  to clarify with Cody (today: `slots` shows 1..N empty or not; a hidden
+  name, or hidden empty workspaces?).
+- [ ] P9 **A moved Ghostty didn't fill its tile** (a strip of wallpaper at its
+  right); started fresh, it did. Looks like Hyprland 0.56.2's
+  content-smaller-than-tile bug (D6, fixed for 0.57). With "start another"
+  as the default, moves are rarer; look for a nudge that makes the client
+  take its new size.
+
 ### F. Hardening
 
 - [ ] F1 strict-review rounds until clean (land all planned work first).
@@ -447,6 +504,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: Cody's first pattern test: phase P. P1-P3 done (icon clicks fixed, start another + one-window exception, layout button text). Next: P6, P7 (UI), P5; P4 waits on his pick.
 - 2026-11-25: Overnight run done (Cody's /goal): U7, D5, D3, C3, E1-E6, E7 tests; all deployed. Next: show Cody patterns (none saved on his machine yet), confirm U7 interpretations, then F.
 - 2026-11-25: Phase E built (E1-E6, E7's tests and notes): patterns save, open, arrange, keep, first visit. E3 done by geometry swaps instead of sorting in the Lua layouts. Left for Cody: try it, rename (not built), gaps (left out).
 - 2026-11-25: C3 done (direct layout reader). Next: E1.

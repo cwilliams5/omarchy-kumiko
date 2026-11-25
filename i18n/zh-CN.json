@@ -90,8 +90,8 @@
   "setPatternsAtLogin": "登录时打开已分配的方案（否则在首次访问时）",
   "patternsHint": "先排好一个工作区，再在布局菜单（布局按钮）中选择“另存为方案”。",
   "assignRow": "工作区 %1 的方案",
-  "patternAlreadyOpen": "应用已打开时",
-  "optBring": "移过来",
+  "patternAlreadyOpen": "应用已在别处打开时",
+  "optBring": "移到这里",
   "optNew": "再开一个",
   "placeKeep": "让 %1 留在这里",
   "optFollow": "是",
@@ -107,5 +107,9 @@
   "patternNotSaved": "无法保存方案（请查看设置文件）",
   "patternRename": "重命名 %1",
   "patternNeedsName": "方案需要名称",
-  "patternTaken": "已有同名方案"
+  "patternTaken": "已有同名方案",
+  "optLeave": "不动",
+  "setLayoutButtonShows": "布局按钮显示",
+  "optIcon": "图标",
+  "optText": "名称"
 }
