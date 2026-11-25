@@ -317,12 +317,19 @@ Item {
   onPatternsChanged: keepTimer.restart()
   onAssignChanged: keepTimer.restart()
   onNotifierChanged: { keepTimer.restart(); sessionCheck.restart() }
+  // Watched: with two monitors, each bar's engine writes it (claims), and
+  // each needs the others' names. Only the first read applies the rules.
   FileView {
     id: rulesFile
     path: engine.instanceDir ? engine.instanceDir + "/kumiko-rules" : ""
     printErrors: false
-    onLoaded: { engine.ruleNames = Patterns.parseRuleNames(text()); engine.rulesRead = true; keepTimer.restart() }
-    onLoadFailed: { engine.rulesRead = true; keepTimer.restart() }
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      engine.ruleNames = Patterns.parseRuleNames(text())
+      if (!engine.rulesRead) { engine.rulesRead = true; keepTimer.restart() }
+    }
+    onLoadFailed: { if (!engine.rulesRead) { engine.rulesRead = true; keepTimer.restart() } }
   }
 
   // --- First visit and login (E4). The session's opened workspaces sit in
@@ -337,12 +344,18 @@ Item {
     opened = opened.concat([workspaceId])
     writeOpened()
   }
+  // Watched too: a pattern opened from another monitor's bar counts.
   FileView {
     id: openedFile
     path: engine.instanceDir ? engine.instanceDir + "/kumiko-opened" : ""
     printErrors: false
-    onLoaded: { engine.opened = Patterns.parseOpened(text()); engine.openedRead = true; sessionCheck.restart() }
-    onLoadFailed: { engine.sessionStart = true; engine.openedRead = true; sessionCheck.restart() }
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      engine.opened = Patterns.parseOpened(text())
+      if (!engine.openedRead) { engine.openedRead = true; sessionCheck.restart() }
+    }
+    onLoadFailed: { if (!engine.openedRead) { engine.sessionStart = true; engine.openedRead = true; sessionCheck.restart() } }
   }
   Timer { id: sessionCheck; interval: 300; onTriggered: engine.startOfSession() }
   function startOfSession() {
@@ -351,7 +364,10 @@ Item {
     if (!sessionStart) return
     writeOpened()
     var keys = Object.keys(assign).sort(function(a, b) { return Number(a) - Number(b) })
+    // The workspaces in view (Hyprland may not have described the monitors
+    // yet: this bar's own then).
     var viewed = host.monitors.map(function(m) { return m.activeWorkspace ? Number(m.activeWorkspace.id) : 0 })
+    if (viewed.indexOf(host.activeWorkspaceId) === -1) viewed.push(host.activeWorkspaceId)
     for (var i = 0; i < keys.length; i++) {
       var ws = Number(keys[i])
       if (settings.patternsAtLogin || viewed.indexOf(ws) !== -1) open(assign[keys[i]], ws)

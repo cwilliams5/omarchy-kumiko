@@ -722,6 +722,15 @@ check "E7: patterns reported no error" "" "$(engine .lastError)"
 ipc readd >/dev/null; settle 1.5
 check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"
 check "E4: and still knows workspace 4 opened" yes "$(engine '.opened | index(4) != null | if . then "yes" else "no" end')"
+# At login (a setting): the first shell of a session opens every assigned
+# pattern, in view or not. (A missing opened file is a new session.)
+editcfg '.patterns.Trio = {"places": [{"app": "test-gamma", "class": "test-gamma"}]} | .assign = {"7": "Trio"} | .patternsAtLogin = true'
+rm -f "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+ipc readd >/dev/null; settle 1.5; waitidle; settle
+check "E4: at login (a setting), an assigned pattern opens though its workspace isn't in view" 7 "$(wsof launched-gamma)"
+check "E4: and you stay where you are" 1 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+editcfg '.patternsAtLogin = false | del(.assign)'
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
