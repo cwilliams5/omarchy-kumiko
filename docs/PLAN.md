@@ -200,13 +200,15 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   last row; donor idea: qempexe/omarchy-tableau's Mosaic, MIT), `kumiko-columns`,
   `kumiko-rows`.
   *Done 2026-11-24:* grid (fills the last row: 3 → 2+1), columns, rows, with per-workspace weights; `tests/layouts.test.lua` (77 checks, real Lua, stand-in hl); the widget offers them only while the module is loaded (`hyprctl repl` probe at start and on reload) and reads them back through Lua `tiled_layout`. Glyphs: grid F0570, columns F056D, rows F056F.
-- [ ] D2 Resize: weights per workspace changed through `layout_msg`; extra
+- [x] D2 Resize: weights per workspace changed through `layout_msg`; extra
   binds on Omarchy's Super+-/= combos that act only on Kumiko layouts. Verify
   with real keys that both binds fire (simulated keys never trigger binds:
   test the action with `hyprctl`, Cody presses the keys).
   *Built 2026-11-24:* boundary moves like dwindle's (a negative step moves it left/up, either side focused; measured in nested); 12 binds mirror Omarchy's resize keys and act only on a tiled window on a `lua:kumiko-*` workspace. Widget test: grid placement, a resize, a reload keeping the grid, columns, rows (124 checks). **Left: Cody presses the real keys** (both binds on one combo must fire).
-- [ ] D3 Focus and swap on 3, 5 and 6 windows (the spike only tested 2x2);
+  *Confirmed live 2026-11-24 with Cody's real keys:* Hyprland runs both binds on one combo (Omarchy's resized tiling as before; Kumiko's counters showed its key and message). His first try found a bug: a grid of one full row (2 windows) ignored left/right; fixed in b97267d. Vertical: Super+Shift+minus/equals (Omarchy's own combos).
+- [~] D3 Focus and swap on 3, 5 and 6 windows (the spike only tested 2x2);
   window order after a config reload.
+  *Partly:* Cody shuffled windows (Super+Shift+arrows) in Grid (4 windows) and Columns live, all fine. Not yet checked: 5/6-window grids by test, window order after a config reload.
 - [x] D4 README optional setup: the one `require` line.
   *Done:* `install.sh` / `uninstall.sh` (Latch's, adapted: link + marked block with Omarchy's require_optional), `tests/install.sh` (20 checks: byte-for-byte round trip, refuses others' files, loads in nested, binds not doubled on reload, plugin removed = absent).
 - [ ] D5 Watch for Hyprland 0.56.2's content-smaller-than-tile bug.
@@ -256,6 +258,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: D installed on Cody's machine (dotfiles 0949d30); D2 confirmed with real keys after fixing the one-row grid (b97267d). Cody: "it worked GREAT". Next: D3's leftovers, E (scenes, needs Cody), U7 (his tweak list), F.
 - 2026-11-24: D1, D4 done, D2 built (needs Cody's real keys), D3 partly (2x2 and 3-window grid in tests; 5/6 windows and window order after reload untested). Next: install the layouts on Cody's machine (his go), the key test.
 - 2026-11-24: B5 done (Latch shows names). Phase B complete. Next: C4-C5, then D (Lua layouts).
 - 2026-11-24: B4 done (unplug/replug keeps names; visitors keep their home name). Next: B5 (Latch).
