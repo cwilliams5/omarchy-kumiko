@@ -176,18 +176,21 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 
 ### C. Layout button and picker (goals 3 and 4)
 
-- [ ] C1 Left-click cycles like Super+L (Omarchy's toggle); right-click (or a
+- [x] C1 Left-click cycles like Super+L (Omarchy's toggle); right-click (or a
   small arrow) opens a picker: dwindle, master, monocle, scrolling, floating,
   plus Kumiko's layouts when the Lua module is loaded (`hyprctl eval 'return
   kumiko ~= nil'`).
-- [ ] C2 The picker writes Omarchy's mode file and applies it through
+  *Done with U3 (the menu is the default click; cycle is the setting).*
+- [x] C2 The picker writes Omarchy's mode file and applies it through
   `o.workspace_mode`, exactly as the toggle does, then refreshes the bar and
   dock (`omarchy-shell -q omarchy.workspaces refresh`, `... omarchy.dock
   refresh`). Floating stays Omarchy's mode. Verify reboot restores master and
   `lua:kumiko-grid`.
+  *Done with U3 (`bin/kumiko-layout`); restart persistence of master and `lua:` modes still to verify live (D).*
 - [ ] C3 Read the real layout from Lua `tiled_layout` and the mode file, not
   `hyprctl .tiledLayout` or `-current` (both wrong for Lua layouts).
-- [ ] C4 Glyphs for master, monocle, grid, columns, rows.
+- [x] C4 Glyphs for master, monocle, grid, columns, rows.
+  *Master and monocle done (U+F0BCC, U+F0293); grid/columns/rows come with D.*
 - [ ] C5 (Maybe) master's per-workspace orientation for komorebi's stack
   variants (`layout_opts`).
 
