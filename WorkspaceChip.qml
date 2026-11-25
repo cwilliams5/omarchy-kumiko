@@ -14,18 +14,26 @@ WidgetButton {
   readonly property real indicatorOpacity: shown ? 1 : 0.5
   readonly property real naturalContentWidth: content.implicitWidth
   readonly property real naturalContentHeight: content.implicitHeight
-  readonly property var windows: group.windows || []
+  // The windows to show, in order, as { window, minimized } (U7: which ones
+  // and their order come from the settings, WorkspaceModel.js shownWindows).
+  readonly property var entries: hostWidget.noIconsMode ? []
+    : group.minimized ? (group.windows || []).map(function(w) { return { window: w, minimized: true } })
+    : hostWidget.chipEntries(group, shown)
+  readonly property bool marksShown: entries.length > 0
   readonly property string workspaceGlyph: group.minimized ? "" : hostWidget.workspaceIcon(group)
+  // chipShows "windows" hides the name, unless there are none to show.
+  readonly property bool nameShown: !group.minimized && (hostWidget.chipShows !== "windows" || !marksShown)
+  readonly property bool hovered: tooltipHovered
   bar: hostWidget.bar
-  text: group.minimized ? "" : hostWidget.workspaceLabel(group)
+  text: nameShown ? hostWidget.workspaceLabel(group) : ""
   hasVisualContent: true
   labelVisible: false
-  tooltipText: hostWidget.workspaceTooltip(group)
+  tooltipText: hostWidget.tooltips ? hostWidget.workspaceTooltip(group) : ""
   foreground: bar ? bar.barForeground : Commons.Color.foreground
-  horizontalMargin: 6
+  horizontalMargin: hostWidget.chipPadding
   verticalPadding: 6
-  fixedWidth: hostWidget.vertical ? hostWidget.barSize : hostWidget.noIconsMode ? Style.space(20)
-    : Math.max(Style.space(20), content.implicitWidth + scaledHorizontalMargin * 2)
+  fixedWidth: hostWidget.vertical ? hostWidget.barSize
+    : Math.max(Style.space(14), content.implicitWidth + scaledHorizontalMargin * 2)
   fixedHeight: hostWidget.vertical ? Math.max(hostWidget.barSize, content.implicitHeight + scaledVerticalPadding * 2) : hostWidget.barSize
   onPressed: function(button) {
     if (button === Qt.RightButton) hostWidget.openSettings(chip)
@@ -34,27 +42,55 @@ WidgetButton {
       else hostWidget.selectWorkspace(group)
     }
   }
+  readonly property var windows: group.windows || []
+
+  // U7: the workspace in view, highlighted (a pill, fill or outline in the
+  // theme's accent), and a faint fill under the pointer on the others.
+  readonly property string activeStyle: hostWidget.activeStyle
+  readonly property color accent: Commons.Color.accent
+  Rectangle {
+    id: highlight
+    z: -1
+    readonly property real inset: Style.space(4)
+    anchors.fill: parent
+    anchors.topMargin: chip.vertical ? 0 : inset
+    anchors.bottomMargin: chip.vertical ? 0 : inset
+    anchors.leftMargin: chip.vertical ? inset : 0
+    anchors.rightMargin: chip.vertical ? inset : 0
+    readonly property bool active: chip.shown && !chip.group.minimized && chip.activeStyle !== "bold"
+    readonly property bool hover: !chip.shown && chip.hovered && chip.hostWidget.hoverHighlight
+    visible: active || hover
+    radius: chip.activeStyle === "pill" ? Math.min(width, height) * 0.35 : Math.max(Style.cornerRadius, Style.space(3))
+    color: hover ? Qt.rgba(chip.foreground.r, chip.foreground.g, chip.foreground.b, 0.1)
+      : chip.activeStyle === "outline" ? "transparent"
+      : Qt.rgba(chip.accent.r, chip.accent.g, chip.accent.b, 0.22)
+    border.width: active && (chip.activeStyle === "pill" || chip.activeStyle === "outline") ? Math.max(1, Style.space(1.5)) : 0
+    border.color: chip.accent
+  }
 
   function windowLabels() {
     var labels = []
     for (var i = 0; i < windowRepeater.count; i++) {
       var item = windowRepeater.itemAt(i)
-      if (item) labels.push({address: item.modelData.address, text: item.application.name, source: item.application.source})
+      if (item && item.window) labels.push({address: item.window.address, text: item.application.name, source: item.application.source, look: item.look, dimmed: item.dimmed, minimized: item.minimized})
     }
     return labels
   }
 
   function geometry() {
-    return {workspace: group.name, shown: shown, width: width,
-      indicatorWidth: indicator.width, windowsX: windowContent.x,
-      contentWidth: content.implicitWidth, layoutGlyph: workspaceGlyph}
+    return {workspace: group.name, shown: shown, width: width, height: height,
+      indicatorWidth: indicator.width, windowsX: windowContent.x, nameShown: nameShown,
+      contentWidth: content.implicitWidth, layoutGlyph: workspaceGlyph, label: text,
+      highlight: highlight.visible ? (highlight.active ? activeStyle : "hover") : "none",
+      tooltip: tooltipText !== "",
+      icons: entries.map(function(e) { return e.window ? String(e.window.address) : "" })}
   }
 
   GridLayout {
     id: content
     anchors.centerIn: parent
     columns: chip.hostWidget.vertical || chip.text === "" ? 1 : 2
-    columnSpacing: Style.space(7)
+    columnSpacing: Style.space(chip.hostWidget.labelGap)
     rowSpacing: Style.space(4)
 
     Item {
@@ -104,19 +140,24 @@ WidgetButton {
 
     GridLayout {
       id: windowContent
-      visible: !chip.hostWidget.noIconsMode && chip.windows.length > 0
-      columns: chip.hostWidget.vertical ? 1 : Math.max(1, chip.windows.length)
+      visible: chip.marksShown
+      columns: chip.hostWidget.vertical ? 1 : Math.max(1, chip.entries.length)
       columnSpacing: chip.hostWidget.iconSpacing
       rowSpacing: Style.space(chip.hostWidget.textMode ? 3 : 5)
       Layout.alignment: Qt.AlignCenter
       Repeater {
         id: windowRepeater
-        model: chip.hostWidget.noIconsMode ? [] : chip.windows
+        model: chip.entries
         Item {
           id: windowItem
           required property var modelData
-          readonly property bool focused: Policy.windowActive(chip.shown, modelData.activated)
-          readonly property var application: chip.hostWidget.resolveWindow(modelData)
+          // Null for a moment when the window closes, before the list updates.
+          readonly property var window: modelData.window || null
+          readonly property bool minimized: modelData.minimized === true
+          readonly property bool focused: !minimized && !!window && Policy.windowActive(chip.shown, window.activated)
+          readonly property var application: chip.hostWidget.resolveWindow(window)
+          readonly property string look: Policy.iconLook(chip.hostWidget.settingsValues, focused, chip.shown)
+          readonly property bool dimmed: Policy.iconDimmed(chip.hostWidget.settingsValues, focused, chip.shown, minimized || chip.group.minimized)
           readonly property real maxTextWidth: chip.hostWidget.vertical
             ? Math.max(1, chip.hostWidget.barSize - chip.scaledHorizontalMargin * 2)
             : chip.hostWidget.windowNameMaxWidth
@@ -125,7 +166,6 @@ WidgetButton {
           Layout.preferredWidth: implicitWidth
           Layout.preferredHeight: implicitHeight
           Layout.alignment: Qt.AlignCenter
-          opacity: !focused ? (chip.hostWidget.originalIconMode ? 0.4 : chip.hostWidget.textMode ? 0.5 : 1) : 1
           Text {
             id: windowLabel
             anchors.fill: parent
@@ -136,42 +176,34 @@ WidgetButton {
             maximumLineCount: 1
             verticalAlignment: Text.AlignVCenter
             color: chip.foreground
+            opacity: windowItem.dimmed ? 0.5 : 1
             font.family: chip.fontFamily
             font.pixelSize: chip.fontSize
             font.bold: true
             renderType: Text.NativeRendering
           }
-          Image {
-            id: applicationIconImage
-            anchors.centerIn: parent
-            // Compensate for Zed's padded artwork without resizing other apps.
-            readonly property real paddingCompensation: windowItem.application.entryId.replace(/\.desktop$/, "") === "dev.zed.Zed" ? 1.3 : 1
-            width: parent.width * paddingCompensation
-            height: parent.height * paddingCompensation
-            visible: chip.hostWidget.originalIconMode || (!chip.hostWidget.textMode && windowItem.focused)
+          AppIcon {
+            anchors.fill: parent
+            visible: !chip.hostWidget.textMode
             source: chip.hostWidget.textMode ? "" : chip.hostWidget.applicationIcon(windowItem.application)
-            sourceSize.width: chip.hostWidget.iconSize * paddingCompensation
-            sourceSize.height: chip.hostWidget.iconSize * paddingCompensation
-            fillMode: Image.PreserveAspectFit
+            look: windowItem.look
+            dimmed: windowItem.dimmed
+            foreground: chip.foreground
+            accent: chip.accent
+            paddingCompensation: windowItem.application.entryId.replace(/\.desktop$/, "") === "dev.zed.Zed" ? 1.3 : 1
           }
           // U6: with iconClickFocusesWindow on, an icon focuses its own window
-          // (and so its workspace) instead of acting like the workspace.
+          // (and so its workspace) instead of acting like the workspace. A
+          // minimized window's icon on its home workspace (iconsShown "all")
+          // always brings it back there.
           MouseArea {
             anchors.fill: parent
             z: 1
-            enabled: chip.hostWidget.iconClickFocusesWindow && !chip.group.minimized
+            enabled: !chip.group.minimized && (windowItem.minimized || chip.hostWidget.iconClickFocusesWindow)
             acceptedButtons: Qt.LeftButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: chip.hostWidget.focusWindow(windowItem.modelData)
-          }
-          ShaderEffect {
-            anchors.fill: applicationIconImage
-            visible: !chip.hostWidget.textMode && !chip.hostWidget.originalIconMode && !windowItem.focused
-            property var source: applicationIconImage
-            property color foreground: chip.foreground
-            property real minimumOpacity: windowItem.focused ? 0.55 : 0.2
-            property real maximumOpacity: windowItem.focused ? 1.0 : 0.65
-            fragmentShader: Qt.resolvedUrl("shaders/monochrome.frag.qsb")
+            onClicked: windowItem.minimized ? chip.hostWidget.restoreWindowTo(windowItem.window, chip.group.id)
+              : chip.hostWidget.focusWindow(windowItem.window)
           }
         }
       }

@@ -28,13 +28,79 @@ function icon(name) {
   return ""
 }
 
-function label(workspace, localBlock) {
+// `showNumber` (U7): a named workspace of this monitor's block shows its
+// number first ("1 Main").
+function label(workspace, localBlock, showNumber) {
   if (workspace.name === "special:scratchpad") return "S"
   if (workspace.name === "special:qconsole") return ">_"
   if (kind(workspace.name) === "overlay") return String(workspace.name).slice(8)
-  if (workspace.id > 0 && /^\d+$/.test(String(workspace.name)) && block(workspace.id) === localBlock)
-    return slot(workspace.id) === 10 ? "0" : String(slot(workspace.id))
+  var own = workspace.id > 0 && block(workspace.id) === localBlock
+  var number = slot(workspace.id) === 10 ? "0" : String(slot(workspace.id))
+  if (own && /^\d+$/.test(String(workspace.name))) return number
+  if (own && showNumber && workspace.name) return number + " " + workspace.name
   return String(workspace.name || workspace.id)
+}
+
+// --- App icons (U7). Pure choices; Workspaces.qml gathers the facts.
+//
+// A workspace's windows as entries: { address, name (the app's), launch
+// (opening order, lower first), recent (focus order, lower more recent),
+// minimized }. Which of them show, in what order:
+//   settings.iconsOn     all | active | inactive (the workspace in view or not)
+//   settings.iconsShown  all | unminimized | active (only the workspace's
+//                        most recently focused window that isn't minimized)
+//   settings.iconSort    launch | alpha | recent
+function shownWindows(entries, settings, viewed) {
+  var on = settings.iconsOn
+  if ((on === "active" && !viewed) || (on === "inactive" && viewed)) return []
+  var list = (entries || []).filter(function(e) { return settings.iconsShown === "all" || !e.minimized })
+  if (settings.iconsShown === "active") {
+    var best = null
+    for (var i = 0; i < list.length; i++) {
+      if (!best || list[i].recent < best.recent || (list[i].recent === best.recent && list[i].launch < best.launch)) best = list[i]
+    }
+    list = best ? [best] : []
+  }
+  var sort = settings.iconSort
+  return list.slice().sort(function(a, b) {
+    if (sort === "alpha") {
+      var x = String(a.name || "").toLowerCase(), y = String(b.name || "").toLowerCase()
+      if (x !== y) return x < y ? -1 : 1
+    } else if (sort === "recent" && a.recent !== b.recent) return a.recent < b.recent ? -1 : 1
+    return a.launch - b.launch
+  })
+}
+
+// How an icon is drawn: "true" (as it is), "grayscale", "theme" (shades of
+// the theme's accent) or "plain" (the bar's text colour, like Omarchy's own
+// glyphs).
+//   settings.iconColour         activeWindow | activeWorkspace | all
+//   settings.colourType         true | grayscale | theme
+//   settings.focusedTrueColour  the focused window in true colour regardless
+function iconLook(settings, focused, viewed) {
+  if (focused && settings.focusedTrueColour) return "true"
+  var colour = settings.iconColour
+  var inColour = colour === "all" || (colour === "activeWorkspace" && viewed) || (colour === "activeWindow" && focused)
+  return inColour ? (settings.colourType || "true") : "plain"
+}
+
+// Whether an icon is faded: settings.dimIcons allButActive | inactiveWorkspaces
+// | none; a minimized window's icon always is.
+function iconDimmed(settings, focused, viewed, minimized) {
+  if (minimized) return true
+  if (settings.dimIcons === "allButActive") return !focused
+  if (settings.dimIcons === "inactiveWorkspaces") return !viewed
+  return false
+}
+
+// Most recently focused first: the address just focused goes to the front.
+// Addresses are kept without "0x", at most `cap` of them.
+function focusOrder(order, focusedAddress, cap) {
+  var a = String(focusedAddress || "").replace(/^0x/, "")
+  if (!isAddress(a)) return order
+  var out = [a]
+  for (var i = 0; i < order.length && out.length < (cap || 256); i++) if (order[i] !== a) out.push(order[i])
+  return out
 }
 
 // `slots`: like Omarchy's widget, workspaces 1..slots of this monitor's block

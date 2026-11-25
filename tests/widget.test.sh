@@ -156,7 +156,7 @@ ShellRoot {
       if (!w) return JSON.stringify({ loaded: false })
       var d = w.diagnostics()
       return JSON.stringify({ loaded: true, monitor: d.monitor, block: d.block, active: d.activeWorkspace, layout: d.layout,
-        displayMode: w.displayMode, settingsProblem: d.settingsProblem, luaLayouts: d.luaLayouts,
+        chipShows: w.chipShows, windowsAs: w.textMode ? "names" : "icons", settingsProblem: d.settingsProblem, luaLayouts: d.luaLayouts,
         glyph: w.layoutGlyph, regular: d.regular, overlays: d.overlays, actionError: d.actionError })
     }
     function click(name: string): string {
@@ -179,8 +179,16 @@ ShellRoot {
       return "no minimized " + title
     }
     function minimizedCount(): int { return w.minimizedWindows.length }
+    function restoreTo(title: string, id: int): string {
+      var windows = w.minimizedWindows
+      for (var i = 0; i < windows.length; i++) if (String(windows[i].title) === title) { w.restoreWindowTo(windows[i], id); return "restore " + title }
+      return "no minimized " + title
+    }
     function refresh(): string { w.refresh(); return "refresh" }
-    function cycleDisplay(): bool { return w.toggleDisplayMode() }
+    function cycleDisplay(): bool { return w.cycleSetting("chipShows") }
+    function cycle(key: string): bool { return w.cycleSetting(key) }
+    // U7: what each chip draws (diagnostics' geometry and labels).
+    function chips(): string { var d = w.diagnostics(); return JSON.stringify({ geometry: d.geometry, labels: d.labels, strip: d.minimizedLabels }) }
     function rightClickChip(name: string): string { var g = chip(name); w.openSettings(null); return g ? "opened" : "no chip" }
     function settingsPanel(): string {
       var p = w.settingsPanel
@@ -331,54 +339,55 @@ check "and without it, 4.5's file again" 0 "$(st | jq -r .block)"
 cfgfile="$nested_home/.config/omarchy/kumiko.json"
 fileval() { jq -r --arg p "$1" 'getpath($p | split(".")) | if . == null then "-" else . end' "$cfgfile" 2>/dev/null; }
 notes() { grep -c '^notify-send' "$dir/calls.txt"; }
-check "the bar entry's display mode was copied into kumiko.json" text "$(fileval displayMode)"
-check "and the widget uses it" text "$(st | jq -r .displayMode)"
-check "cycling the display mode saves the next one" true "$(ipc cycleDisplay)"
-check "kumiko.json says original" original "$(fileval displayMode)"
+check "the bar entry's (Konospaces') display mode was copied into kumiko.json" text "$(fileval displayMode)"
+check "and the widget reads it as what it meant (app names)" names "$(st | jq -r .windowsAs)"
+check "cycling a choice saves the next one" true "$(ipc cycleDisplay)"
+check "kumiko.json says name" name "$(fileval chipShows)"
 ipc readd >/dev/null; settle 1
-check "removed and added back, it remembers (no amnesia)" original "$(st | jq -r .displayMode)"
-check "and the empty bar entry changed nothing" original "$(fileval displayMode)"
+check "removed and added back, it remembers (no amnesia)" name "$(st | jq -r .chipShows)"
+check "and the empty bar entry changed nothing" name "$(fileval chipShows)"
 
-printf '{\n  "displayMode": "original",\n  "future": {"keep": true}\n}\n' > "$cfgfile"; settle
+printf '{\n  "chipShows": "name",\n  "future": {"keep": true}\n}\n' > "$cfgfile"; settle
 ipc cycleDisplay >/dev/null; settle
 check "keys Kumiko doesn't know survive a save" true "$(fileval future.keep)"
-check "and the change landed" none "$(fileval displayMode)"
+check "and the change landed" windows "$(fileval chipShows)"
 
 n0=$(notes)
-printf '{ "displayMode": ' > "$cfgfile"; settle 1
+printf '{ "chipShows": ' > "$cfgfile"; settle 1
 check "a broken file is reported" yes "$([[ -n $(st | jq -r .settingsProblem) ]] && echo yes || echo no)"
 check "a click saves nothing over it" false "$(ipc cycleDisplay)"
-check "the broken file is untouched" '{ "displayMode": ' "$(cat "$cfgfile")"
+check "the broken file is untouched" '{ "chipShows": ' "$(cat "$cfgfile")"
 check "one notification" $((n0 + 1)) "$(notes)"
-printf '{\n  "displayMode": "icons"\n}\n' > "$cfgfile"; settle 1
+printf '{\n  "chipShows": "both"\n}\n' > "$cfgfile"; settle 1
 check "fixed, the problem clears" "" "$(st | jq -r .settingsProblem)"
 check "and saving works again" true "$(ipc cycleDisplay)"
 n1=$(notes)
-: > "$cfgfile"; sleep 0.15; printf '{\n  "displayMode": "original"\n}\n' > "$cfgfile"; settle 1
+: > "$cfgfile"; sleep 0.15; printf '{\n  "chipShows": "windows"\n}\n' > "$cfgfile"; settle 1
 check "an editor's in-place save sends no notification" "$n1" "$(notes)"
-check "and is read" original "$(st | jq -r .displayMode)"
+check "and is read" windows "$(st | jq -r .chipShows)"
 
 # a symlinked file, re-pointed behind the watcher's back
 mkdir -p "$dir/dotfiles"
-printf '{\n  "displayMode": "icons"\n}\n' > "$dir/dotfiles/a.json"
-printf '{\n  "displayMode": "none",\n  "fromB": 1\n}\n' > "$dir/dotfiles/b.json"
+printf '{\n  "chipShows": "both"\n}\n' > "$dir/dotfiles/a.json"
+printf '{\n  "chipShows": "windows",\n  "fromB": 1\n}\n' > "$dir/dotfiles/b.json"
 ln -sfn "$dir/dotfiles/a.json" "$cfgfile"; ipc readd >/dev/null; settle 1
-check "a symlinked file is read" icons "$(st | jq -r .displayMode)"
+check "a symlinked file is read" both "$(st | jq -r .chipShows)"
 ln -sfn "$dir/dotfiles/b.json" "$cfgfile"
 ipc cycleDisplay >/dev/null; settle
-check "after the link is re-pointed, a save builds on the new target" icons "$(jq -r .displayMode "$dir/dotfiles/b.json")"
+check "after the link is re-pointed, a save builds on the new target" both "$(jq -r .chipShows "$dir/dotfiles/b.json")"
 check "and keeps what the new target had" 1 "$(jq -r .fromB "$dir/dotfiles/b.json")"
-check "the old target is left alone" icons "$(jq -r .displayMode "$dir/dotfiles/a.json")"
+check "the old target is left alone" both "$(jq -r .chipShows "$dir/dotfiles/a.json")"
 
 # a save that can't be written
-rm -f "$cfgfile"; printf '{\n  "displayMode": "text"\n}\n' > "$cfgfile"; ipc readd >/dev/null; settle 1
+rm -f "$cfgfile"; printf '{\n  "chipShows": "name"\n}\n' > "$cfgfile"; ipc readd >/dev/null; settle 1
 chmod 444 "$cfgfile"; chmod 555 "$(dirname "$cfgfile")"
 ipc cycleDisplay >/dev/null; settle 1
 check "a failed save is reported" yes "$([[ $(st | jq -r .settingsProblem) == *"couldn't be saved"* ]] && echo yes || echo no)"
-check "and the widget goes back to what's on disk" text "$(st | jq -r .displayMode)"
+check "and the widget goes back to what's on disk" name "$(st | jq -r .chipShows)"
 chmod 755 "$(dirname "$cfgfile")"; chmod 644 "$cfgfile"
 ipc cycleDisplay >/dev/null; settle 1
-check "once writable, saving works and the problem clears" "original|" "$(fileval displayMode)|$(st | jq -r .settingsProblem)"
+check "once writable, saving works and the problem clears" "windows|" "$(fileval chipShows)|$(st | jq -r .settingsProblem)"
+jq '.chipShows = "both"' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1
 
 # --- 12. layoutClick: cycle makes a left-click cycle, like Super+L (U3)
 ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
@@ -391,10 +400,10 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "it has a row for each option, the names and the file" "displayMode layoutButtonSide layoutClick slots showSpecialWorkspaces iconSize iconSpacing iconClickFocusesWindow name:1 name:2 name:3 name:4 name:5 file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "it has a row for each option, the names and the file" "layoutButtonSide layoutClick slots showSpecialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
-ipc panelAdjust 1 >/dev/null; settle
+ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
 check "U2: right puts the layout button after the workspaces" "right|true" "$(fileval layoutButtonSide)|$(ipc view | jq -r .right)"
 ipc panelCursor showSpecialWorkspaces >/dev/null
 check "U4: special workspace chips show by default" yes "$([[ $(ipc view | jq -r .overlays) -gt 0 ]] && echo yes || echo no)"
@@ -418,7 +427,7 @@ check "the file row opens kumiko.json in Omarchy's editor launcher" yes "$(grep 
 check "and closes the panel" false "$(ipc settingsPanel | jq -r .open)"
 ipc rightClickChip 1 >/dev/null
 check "right-click on a workspace opens the settings too" true "$(ipc settingsPanel | jq -r .open)"
-check "the display mode is in the panel (no longer a right-click cycle)" original "$(fileval displayMode)"
+check "what a workspace shows is in the panel (no longer a right-click cycle)" yes "$(ipc settingsPanel | jq -r '.rows | index("chipShows") != null | if . then "yes" else "no" end')"
 
 # --- 14. names (B1, B2): Hyprland's own names, from kumiko.json
 hname() { nrun hyprctl workspaces -j | jq -r --argjson id "$1" '.[] | select(.id == $id) | .name'; }
@@ -505,6 +514,79 @@ check "the module counted the key and the message" yes "$([[ $(neval 'return kum
 
 # (an empty string back from hyprctl repl reads "unknown request": use a word)
 check "the module noted no errors" none "$(neval 'return #kumiko.errors > 0 and kumiko.errors[#kumiko.errors] or "none"')"
+
+# --- 18. U7: how workspaces and their windows show (Cody's list)
+setcfg() { jq "$1" "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 0.8; }
+chip() { ipc chips | jq -c --arg ws "$1" '[.geometry[] | select(.workspace == $ws or .label == $ws)][0]'; }
+addr() { nrun hyprctl clients -j | jq -r --arg t "$1" '.[] | select(.title == $t) | .address | sub("^0x"; "")'; }
+order7() { # the icons on workspace 7, as titles
+  local list a out=""
+  list=$(ipc chips | jq -r '[.geometry[] | select(.workspace == "7" or .workspace == "Seven")][0].icons[]')
+  for a in $list; do out+="$(nrun hyprctl clients -j | jq -r --arg a "0x${a#0x}" '.[] | select(.address == $a) | .title') "; done
+  echo "${out% }"
+}
+iconof() { ipc chips | jq -r --arg a "$(addr "$1")" --arg k "$2" '[.labels[] | select(.address == $a)][0][$k]'; }
+for u in ub ua uc; do "$N" window "$u" 7 >/dev/null; done
+ndispatch 'hl.dsp.focus({ workspace = "7" })'
+ndispatch 'hl.dsp.focus({ window = "title:ub" })'; ndispatch 'hl.dsp.focus({ window = "title:uc" })'; ndispatch 'hl.dsp.focus({ window = "title:ua" })'; settle
+check "U7: the workspace in view has the pill (the default)" pill "$(chip 7 | jq -r .highlight)"
+check "U7: the others have no highlight" none "$(chip 1 | jq -r .highlight)"
+check "U7: icons in launch order (the default)" "ub ua uc" "$(order7)"
+setcfg '.iconSort = "recent"'
+check "U7: most recently used first" "ua uc ub" "$(order7)"
+setcfg '.iconsShown = "active"'
+check "U7: only the active window" "ua" "$(order7)"
+setcfg '.iconsShown = "unminimized" | .iconsOn = "active"'
+check "U7: icons only on the workspace in view: 7 has them" 3 "$(chip 7 | jq '.icons | length')"
+check "U7: and 1 has none" 0 "$(chip 1 | jq '.icons | length')"
+setcfg '.iconsOn = "inactive"'
+check "U7: inactive only: 7 has none" 0 "$(chip 7 | jq '.icons | length')"
+check "U7: and 1 has its own" yes "$([[ $(chip 1 | jq '.icons | length') -gt 0 ]] && echo yes || echo no)"
+setcfg '.iconsOn = "all" | .iconSort = "launch"'
+check "U7: the focused window's icon in true colour, the rest plain (the default)" "true plain" "$(iconof ua look) $(iconof ub look)"
+check "U7: and the rest faded" "false true" "$(iconof ua dimmed) $(iconof ub dimmed)"
+setcfg '.iconColour = "all" | .colourType = "theme"'
+check "U7: all in the theme's colour" "theme theme" "$(iconof ua look) $(iconof ub look)"
+setcfg '.focusedTrueColour = true'
+check "U7: the focused one in true colour regardless" "true theme" "$(iconof ua look) $(iconof ub look)"
+setcfg '.iconColour = "activeWorkspace" | .colourType = "grayscale" | .focusedTrueColour = false | .dimIcons = "inactiveWorkspaces"'
+check "U7: grayscale on the workspace in view, plain elsewhere" "grayscale plain" "$(iconof ub look) $(iconof w1 look)"
+check "U7: faded only on the others" "false true" "$(iconof ub dimmed) $(iconof w1 dimmed)"
+setcfg '.dimIcons = "none"'
+check "U7: none faded" "false false" "$(iconof ub dimmed) $(iconof w1 dimmed)"
+setcfg '.names["7"] = "Seven"'
+check "U7: a name" Seven "$(chip Seven | jq -r .label)"
+setcfg '.showNumber = true'
+check "U7: with its number" "7 Seven" "$(chip Seven | jq -r .label)"
+setcfg '.showNumber = false | .chipShows = "windows"'
+check "U7: windows only: no name on a workspace with windows" false "$(chip Seven | jq -r .nameShown)"
+check "U7: an empty one still shows its name" true "$(chip 5 | jq -r .nameShown)"
+setcfg '.chipShows = "name"'
+check "U7: name only: no icons" 0 "$(chip Seven | jq '.icons | length')"
+setcfg '.chipShows = "both" | .activeStyle = "outline"'
+check "U7: an outline" outline "$(chip Seven | jq -r .highlight)"
+setcfg '.activeStyle = "bold"'
+check "U7: bold only: no box" none "$(chip Seven | jq -r .highlight)"
+check "U7: tooltips on (the default)" true "$(chip Seven | jq -r .tooltip)"
+setcfg '.tooltips = false'
+check "U7: tooltips off" false "$(chip Seven | jq -r .tooltip)"
+wide=$(chip Seven | jq -r .width)
+setcfg '.chipPadding = 0 | .iconSpacing = 0 | .labelGap = 0'
+check "U7: smooshed: the workspace gets narrower" yes "$(awk -v a="$(chip Seven | jq -r .width)" -v b="$wide" 'BEGIN { print (a < b) ? "yes" : "no" }')"
+# a minimized window: on its home workspace with iconsShown "all", in the strip otherwise
+uc=$(addr uc)
+ndispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-7\", window = \"address:0x$uc\" })"
+ndispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:0x$uc\" })"; settle
+check "U7: minimized, uc leaves workspace 7's icons" "ub ua" "$(order7)"
+check "U7: and is in the strip" yes "$(ipc chips | jq -r --arg a "$uc" 'if any(.strip[]; .address == $a) then "yes" else "no" end')"
+setcfg '.iconsShown = "all"'
+check "U7: all: uc is back among 7's icons" "ub ua uc" "$(order7)"
+check "U7: faded, marked minimized" "true true" "$(iconof uc dimmed) $(iconof uc minimized)"
+check "U7: and not in the strip" no "$(ipc chips | jq -r --arg a "$uc" 'if any(.strip[]; .address == $a) then "yes" else "no" end')"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+ipc restoreTo uc 7 >/dev/null; settle 1.5
+check "U7: its icon brings it back to workspace 7, focused" "7|uc" "$(nrun hyprctl activewindow -j | jq -r '"\(.workspace.id)|\(.title)"')"
+setcfg '.iconsShown = "unminimized" | .tooltips = true | .activeStyle = "pill" | del(.chipPadding, .iconSpacing, .labelGap, .iconColour, .colourType, .dimIcons, .iconSort)'
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

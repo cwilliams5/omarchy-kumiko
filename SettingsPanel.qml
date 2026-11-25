@@ -37,24 +37,38 @@ Item {
     var out = [], count = Math.max(5, Number(settings.slots) || 0)
     for (var n = 1; n <= count; n++) {
       var id = hostWidget.block * 10 + n
-      out.push({ key: "name:" + id, type: "name", id: id, slot: n, first: n === 1,
+      out.push({ key: "name:" + id, type: "name", id: id, slot: n, section: n === 1 ? t("namesHeader") : "",
         label: t("nameRow").arg(n === 10 ? 0 : n) })
     }
     return out
   }
+  function choice(key, label, options) {
+    return { key: key, type: "choice", label: t(label), options: options.map(function(o) { return { value: o[0], label: t(o[1]) } }) }
+  }
   readonly property var baseRows: [
-    { key: "displayMode", type: "choice", label: t("setDisplayMode"),
-      options: [{ value: "icons", label: t("optIcons") }, { value: "text", label: t("optNames") },
-                { value: "original", label: t("optColour") }, { value: "none", label: t("optNothing") }] },
-    { key: "layoutButtonSide", type: "choice", label: t("setLayoutButtonSide"),
-      options: [{ value: "left", label: t("optLeft") }, { value: "right", label: t("optRight") }] },
-    { key: "layoutClick", type: "choice", label: t("setLayoutClick"),
-      options: [{ value: "menu", label: t("optMenu") }, { value: "cycle", label: t("optCycle") }] },
+    Object.assign(choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]]), { section: t("sectionBar") }),
+    choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
     { key: "slots", type: "number", label: t("setSlots"), from: 0, to: 10 },
     { key: "showSpecialWorkspaces", type: "toggle", label: t("setShowSpecial") },
-    { key: "iconSize", type: "number", label: t("setIconSize"), from: 10, to: 32 },
+    Object.assign(choice("chipShows", "setChipShows", [["both", "optBoth"], ["name", "optName"], ["windows", "optWindows"]]), { section: t("sectionWorkspaces") }),
+    { key: "showNumber", type: "toggle", label: t("setShowNumber") },
+    choice("activeStyle", "setActiveStyle", [["pill", "optPill"], ["fill", "optFill"], ["outline", "optOutline"], ["bold", "optBold"]]),
+    { key: "hoverHighlight", type: "toggle", label: t("setHover") },
+    { key: "tooltips", type: "toggle", label: t("setTooltips") },
+    Object.assign(choice("windowsAs", "setWindowsAs", [["icons", "optIcons"], ["names", "optNames"]]), { section: t("sectionWindows") }),
+    choice("iconsShown", "setIconsShown", [["all", "optAll"], ["unminimized", "optUnminimized"], ["active", "optActive"]]),
+    choice("iconsOn", "setIconsOn", [["all", "optAll"], ["active", "optActive"], ["inactive", "optInactive"]]),
+    choice("iconSort", "setIconSort", [["launch", "optLaunch"], ["alpha", "optAlpha"], ["recent", "optRecent"]]),
+    { key: "iconClickFocusesWindow", type: "toggle", label: t("setIconClick") },
+    Object.assign(choice("iconColour", "setIconColour", [["activeWindow", "optFocusedWindow"], ["activeWorkspace", "optActiveWorkspace"], ["all", "optAll"]]), { section: t("sectionColour") }),
+    choice("colourType", "setColourType", [["true", "optTrue"], ["grayscale", "optGrayscale"], ["theme", "optTheme"]]),
+    { key: "focusedTrueColour", type: "toggle", label: t("setFocusedTrue") },
+    choice("dimIcons", "setDimIcons", [["allButActive", "optUnfocused"], ["inactiveWorkspaces", "optInactive"], ["none", "optNone"]]),
+    { key: "iconSize", type: "number", label: t("setIconSize"), from: 10, to: 32, section: t("sectionSpacing") },
     { key: "iconSpacing", type: "number", label: t("setIconSpacing"), from: 0, to: 24 },
-    { key: "iconClickFocusesWindow", type: "toggle", label: t("setIconClick") }
+    { key: "workspaceSpacing", type: "number", label: t("setWorkspaceSpacing"), from: 0, to: 24 },
+    { key: "chipPadding", type: "number", label: t("setChipPadding"), from: 0, to: 16 },
+    { key: "labelGap", type: "number", label: t("setLabelGap"), from: 0, to: 16 }
   ]
 
   // --- Renaming (B3): Enter (or a click) on a name row edits it in place;
@@ -107,6 +121,20 @@ Item {
   function moveCursor(step) {
     cursor = cursor < 0 ? 0 : (cursor + step + rows.length) % rows.length
   }
+  // The panel scrolls (its rows outgrow a screen): the cursor's row stays in
+  // view, its section header too.
+  property Flickable scroller: null
+  property Item rowRepeater: null
+  onCursorChanged: Qt.callLater(ensureVisible)
+  function ensureVisible() {
+    if (!scroller || !rowRepeater || cursor < 0) return
+    var item = rowRepeater.itemAt(cursor)
+    if (!item) return
+    var top = item.y, bottom = item.y + item.height
+    if (top < scroller.contentY) scroller.contentY = Math.max(0, top)
+    else if (bottom > scroller.contentY + scroller.height)
+      scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height), bottom - scroller.height)
+  }
   // Left/right on the row under the cursor.
   function adjust(step) {
     var row = rows[cursor]
@@ -135,7 +163,7 @@ Item {
     bar: panelOwner.bar
     open: panelOwner.open
     focusTarget: panel.loadedContent
-    contentWidth: Style.space(380)
+    contentWidth: Style.space(440)
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(640))
 
     content: PanelKeyCatcher {
@@ -148,9 +176,17 @@ Item {
       onActivateRequested: panelOwner.activate()
       onCloseRequested: panelOwner.close()
 
+      Flickable {
+        id: flick
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Component.onCompleted: { panelOwner.scroller = flick; panelOwner.rowRepeater = rowRepeater }
       Column {
         id: column
-        width: parent.width
+        width: flick.width
         spacing: Style.space(6)
 
         PanelSectionHeader {
@@ -174,6 +210,7 @@ Item {
         }
 
         Repeater {
+          id: rowRepeater
           model: panelOwner.rows
           Column {
             id: rowBox
@@ -182,9 +219,9 @@ Item {
             width: column.width
             spacing: Style.space(4)
             PanelSectionHeader {
-              visible: rowBox.modelData.type === "name" && rowBox.modelData.first === true
+              visible: !!rowBox.modelData.section
               width: parent.width
-              text: panelOwner.t("namesHeader")
+              text: rowBox.modelData.section || ""
               foreground: panelOwner.foreground
               fontFamily: panelOwner.fontFamily
             }
@@ -335,6 +372,7 @@ Item {
             }
           }
         }
+      }
       }
     }
   }

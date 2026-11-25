@@ -8,34 +8,85 @@
 //   exactly as written: a save only replaces the keys it changes. A bad value
 //   reads as that key's default and is reported as a warning.
 
-// The order here is the settings panel's order.
+// What each key takes. The settings panel lists them in its own order
+// (SettingsPanel.qml rows).
 var SPEC = {
-  // What each workspace shows for its windows: icons, app names, full-colour
-  // icons, or nothing.
-  displayMode: { type: "enum", values: ["icons", "text", "original", "none"], fallback: "icons" },
   // The layout button's side of the workspaces (U2).
   layoutButtonSide: { type: "enum", values: ["left", "right"], fallback: "left" },
   // What a left-click on the layout button does: open the layout menu, or
   // cycle like Super+L (U3; the menu is Cody's default).
   layoutClick: { type: "enum", values: ["menu", "cycle"], fallback: "menu" },
+  // What a workspace shows: its name and its windows, the name only, or the
+  // windows only (a workspace with none to show still shows its name) (U7).
+  chipShows: { type: "enum", values: ["both", "name", "windows"], fallback: "both" },
+  // Windows as app icons, or as app names.
+  windowsAs: { type: "enum", values: ["icons", "names"], fallback: "icons" },
+  // A named workspace's number before its name: "1 Main" (U7).
+  showNumber: { type: "bool", fallback: false },
   // Workspaces 1..slots of each monitor always show, empty or not, like
   // Omarchy's widget (0: only those with windows, and the active one).
   slots: { type: "int", min: 0, max: 10, fallback: 5 },
   // Chips for special workspaces: the scratchpad, Quake console and others (U4).
   showSpecialWorkspaces: { type: "bool", fallback: true },
-  // App icons: their size and the space between them, in Omarchy's spacing
-  // units (U5).
+  // The workspace in view: a pill (accent border and fill, as YASB draws
+  // it), a fill, an outline, or bold text only (U7).
+  activeStyle: { type: "enum", values: ["pill", "fill", "outline", "bold"], fallback: "pill" },
+  // A faint fill under the workspace the pointer is on.
+  hoverHighlight: { type: "bool", fallback: true },
+  // Kumiko's tooltips (a workspace's windows, the layout).
+  tooltips: { type: "bool", fallback: true },
+  // Which windows get an icon: all (a minimized one too, faded, on the
+  // workspace it came from), all but minimized ones (those sit together at
+  // the end), or only each workspace's active window.
+  iconsShown: { type: "enum", values: ["all", "unminimized", "active"], fallback: "unminimized" },
+  // Which workspaces show their windows: all, only the one in view, or all
+  // but the one in view.
+  iconsOn: { type: "enum", values: ["all", "active", "inactive"], fallback: "all" },
+  // Icon order: as the windows opened, by app name, or most recently used
+  // first.
+  iconSort: { type: "enum", values: ["launch", "alpha", "recent"], fallback: "launch" },
+  // Which icons are in colour: the focused window's, the workspace in
+  // view's, or all. The rest are plain: the bar's text colour, like
+  // Omarchy's own glyphs.
+  iconColour: { type: "enum", values: ["activeWindow", "activeWorkspace", "all"], fallback: "activeWindow" },
+  // What "in colour" means: true colour, grayscale, or shades of the theme's
+  // accent (Transom's "themed").
+  colourType: { type: "enum", values: ["true", "grayscale", "theme"], fallback: "true" },
+  // The focused window's icon in true colour, whatever the two above say.
+  focusedTrueColour: { type: "bool", fallback: false },
+  // Faded icons: all but the focused window's, those on workspaces not in
+  // view, or none. A minimized window's icon is always faded.
+  dimIcons: { type: "enum", values: ["allButActive", "inactiveWorkspaces", "none"], fallback: "allButActive" },
+  // App icons: their size, in Omarchy's spacing units (U5).
   iconSize: { type: "int", min: 10, max: 32, fallback: 16 },
-  iconSpacing: { type: "int", min: 0, max: 24, fallback: 8 },
   // A click on an app icon goes to its workspace and focuses that window,
   // instead of acting like a click on the workspace (U6).
   iconClickFocusesWindow: { type: "bool", fallback: false },
-  // How wide a window's name may get in "names" mode, in Omarchy's spacing units.
+  // Spacing, in Omarchy's spacing units (U5, U7): between icons, between
+  // workspaces, inside each workspace's edges, and between a workspace's
+  // name and its icons.
+  iconSpacing: { type: "int", min: 0, max: 24, fallback: 4 },
+  workspaceSpacing: { type: "int", min: 0, max: 24, fallback: 2 },
+  chipPadding: { type: "int", min: 0, max: 16, fallback: 5 },
+  labelGap: { type: "int", min: 0, max: 16, fallback: 4 },
+  // How wide a window's name may get with windowsAs "names", in Omarchy's
+  // spacing units.
   windowNameMaxWidth: { type: "int", min: 40, max: 400, fallback: 100 },
   // Workspace names (B1), by Hyprland's workspace number: { "1": "Main" }.
   // A second monitor's workspaces are 11-20 (Omarchy's blocks). Applied as
   // Hyprland's own names, so every program sees them.
   names: { type: "names", fallback: {} }
+}
+
+// Before U7, one key, displayMode, chose icons, app names, full-colour icons
+// or nothing. A file (or a Konospaces bar entry) that still has it reads as
+// what it meant, for each key the file doesn't set itself. It stays in the
+// file, untouched, like any key Kumiko doesn't use.
+var LEGACY_DISPLAY_MODES = {
+  icons: {},
+  text: { windowsAs: "names" },
+  original: { iconColour: "all", colourType: "true" },
+  none: { chipShows: "name" }
 }
 
 // --- Workspace names (B1). An allow-list, checked before anything else: a
@@ -117,6 +168,8 @@ function read(text) {
     return { settings: defaults(), raw: null, problems: ["it isn't a JSON object ({ ... })"], warnings: [] }
   }
   var settings = defaults(), warnings = []
+  var legacy = has(parsed, "displayMode") && has(LEGACY_DISPLAY_MODES, parsed.displayMode) ? LEGACY_DISPLAY_MODES[parsed.displayMode] : {}
+  for (var old in legacy) if (!has(parsed, old)) settings[old] = legacy[old]
   for (var key in SPEC) {
     if (!has(parsed, key)) continue
     if (SPEC[key].type === "names") {
@@ -141,6 +194,8 @@ function merge(raw, changes) {
   for (var name in changes) {
     if (!has(changes, name)) continue
     if (changes[name] === undefined) { delete out[name]; continue }
+    // Only a Konospaces bar entry's migration brings the old key in.
+    if (name === "displayMode" && has(LEGACY_DISPLAY_MODES, changes[name])) { out[name] = changes[name]; continue }
     if (valid(name, changes[name]) === undefined) return null
     out[name] = changes[name]
   }
@@ -157,10 +212,15 @@ function fromBarEntry(entry) {
   for (var key in SPEC) {
     if (has(entry, key) && valid(key, entry[key]) !== undefined) out[key] = entry[key]
   }
+  if (has(entry, "displayMode") && has(LEGACY_DISPLAY_MODES, entry.displayMode)) out.displayMode = entry.displayMode
   return out
 }
 
-function nextDisplayMode(current) {
-  var values = SPEC.displayMode.values
-  return values[(values.indexOf(current) + 1) % values.length]
+// The next value of a choice, wrapping (a toggle flips).
+function nextValue(key, current) {
+  var spec = SPEC[key]
+  if (!spec) return undefined
+  if (spec.type === "bool") return !current
+  if (spec.type !== "enum") return undefined
+  return spec.values[(spec.values.indexOf(current) + 1) % spec.values.length]
 }

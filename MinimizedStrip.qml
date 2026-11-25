@@ -10,8 +10,8 @@ Item {
   required property var hostWidget
   required property var windows
   visible: windows.length > 0
-  implicitWidth: hostWidget.vertical ? hostWidget.barSize : content.implicitWidth + Style.spaceReal(6) * 2
-  implicitHeight: hostWidget.vertical ? content.implicitHeight + Style.spaceReal(6) * 2 : hostWidget.barSize
+  implicitWidth: hostWidget.vertical ? hostWidget.barSize : content.implicitWidth + Style.spaceReal(hostWidget.chipPadding) * 2
+  implicitHeight: hostWidget.vertical ? content.implicitHeight + Style.spaceReal(hostWidget.chipPadding) * 2 : hostWidget.barSize
 
   function windowLabels() {
     var labels = []
@@ -22,13 +22,13 @@ Item {
     return labels
   }
 
-  // Match WorkspaceChip: one outer padding, a 7-unit marker/content gap,
-  // and 8 units between windows. Individual targets add no horizontal padding.
+  // Match WorkspaceChip: its padding, its name-to-icons gap and the icon
+  // spacing (settings). Individual targets add no horizontal padding.
   GridLayout {
     id: content
     anchors.centerIn: parent
     columns: strip.hostWidget.vertical ? 1 : 2
-    columnSpacing: Style.space(7)
+    columnSpacing: Style.space(strip.hostWidget.labelGap)
     rowSpacing: Style.space(4)
     Item {
       implicitWidth: Style.bar.iconCanvas

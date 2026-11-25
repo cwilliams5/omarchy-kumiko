@@ -24,10 +24,17 @@ BarWidget {
   readonly property string settingsPath: settingsStore.path
   // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
   // in the bar entry, which Omarchy deletes when the widget is removed.
-  readonly property string displayMode: settingsStore.settings.displayMode
-  readonly property bool textMode: displayMode === "text"
-  readonly property bool originalIconMode: displayMode === "original"
-  readonly property bool noIconsMode: displayMode === "none"
+  // U7: what each workspace shows, and how.
+  readonly property string chipShows: settingsStore.settings.chipShows
+  readonly property bool textMode: settingsStore.settings.windowsAs === "names"
+  readonly property bool noIconsMode: chipShows === "name"
+  readonly property bool showNumber: settingsStore.settings.showNumber
+  readonly property string activeStyle: settingsStore.settings.activeStyle
+  readonly property bool hoverHighlight: settingsStore.settings.hoverHighlight
+  readonly property bool tooltips: settingsStore.settings.tooltips
+  readonly property real chipPadding: settingsStore.settings.chipPadding
+  readonly property real labelGap: settingsStore.settings.labelGap
+  readonly property real workspaceSpacing: Style.space(settingsStore.settings.workspaceSpacing)
   readonly property real windowNameMaxWidth: Style.space(settingsStore.settings.windowNameMaxWidth)
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"
   readonly property var monitor: {
@@ -62,13 +69,59 @@ BarWidget {
   readonly property var minimizedWindows: Hyprland.toplevels.values.filter(function(window) {
     return window.workspace && Policy.kind(window.workspace.name) === "minimized"
   })
+  // The minimized windows at the end of the bar: all of them, or with
+  // iconsShown "all", those whose home workspace isn't on this bar (the rest
+  // show, faded, on their home workspace).
+  readonly property var stripWindows: {
+    if (settingsStore.settings.iconsShown !== "all") return minimizedWindows
+    var here = groups.regular.map(function(ws) { return ws.id })
+    return minimizedWindows.filter(function(w) { return here.indexOf(root.originOf(w)) === -1 })
+  }
+  function originOf(window) { return Policy.origin((window.lastIpcObject || {}).tags || []) }
+
+  // --- Icon order (U7). Launch order: Hyprland lists windows as they open.
+  // Focus order: most recent first, from Hyprland's activewindowv2 events;
+  // a window not focused since Kumiko started ranks after those that were,
+  // by Hyprland's own focus history.
+  readonly property var launchIndex: {
+    var map = {}, tops = Hyprland.toplevels.values
+    for (var i = 0; i < tops.length; i++) map[String(tops[i].address).replace(/^0x/, "")] = i
+    return map
+  }
+  property var focusOrder: []
+  function recentRank(window) {
+    var address = String(window.address).replace(/^0x/, "")
+    var i = focusOrder.indexOf(address)
+    if (i !== -1) return i
+    var history = (window.lastIpcObject || {}).focusHistoryID
+    return typeof history === "number" && history >= 0 ? 1000 + history : 100000
+  }
+  // A workspace's windows to show, in order, as { window, minimized }.
+  function chipEntries(group, viewed) {
+    var list = (group.windows || []).map(function(w) { return { window: w, minimized: false } })
+    if (settingsStore.settings.iconsShown === "all" && group.id > 0) {
+      for (var i = 0; i < minimizedWindows.length; i++) {
+        if (originOf(minimizedWindows[i]) === group.id) list.push({ window: minimizedWindows[i], minimized: true })
+      }
+    }
+    var entries = list.map(function(item) {
+      var address = String(item.window.address).replace(/^0x/, "")
+      return { window: item.window, minimized: item.minimized, address: address,
+        name: root.resolveWindow(item.window).name, recent: root.recentRank(item.window),
+        launch: root.launchIndex[address] !== undefined ? root.launchIndex[address] : 100000 }
+    })
+    return Policy.shownWindows(entries, settingsStore.settings, viewed)
+  }
   property var modeCache: ({})
   property string lastMode: "dwindle"
   readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
   readonly property string layoutGlyph: Policy.layoutGlyph(activeMode)
-  readonly property string layoutTooltip: Policy.safeTooltip((activeSpecial ? strings.t("overlayLayout") : strings.t("layout"))
-      .arg(strings.t((Policy.layoutInfo(activeMode) || { key: "tiling" }).key))
-    + (settingsStore.problem ? "\n" + strings.t("settingsProblem").arg(settingsStore.path).arg(settingsStore.problem) : ""))
+  // With tooltips off, the layout button still says when the settings file
+  // has a problem.
+  readonly property string layoutTooltip: Policy.safeTooltip(
+    (tooltips ? (activeSpecial ? strings.t("overlayLayout") : strings.t("layout"))
+      .arg(strings.t((Policy.layoutInfo(activeMode) || { key: "tiling" }).key)) : "")
+    + (settingsStore.problem ? (tooltips ? "\n" : "") + strings.t("settingsProblem").arg(settingsStore.path).arg(settingsStore.problem) : ""))
   readonly property string layoutScript: decodeURIComponent(Qt.resolvedUrl("bin/kumiko-layout").toString().replace(/^file:\/\//, ""))
   readonly property string activeWorkspaceLabel: {
     var current = workspaceSnapshot.find(function(w) { return w.id === root.activeWorkspaceId })
@@ -88,9 +141,11 @@ BarWidget {
   }
   ApplicationResolver { id: applications }
   function translate(key) { return strings.t(key) }
-  function resolveWindow(window) { return applications.resolveWindow(window) }
+  // A window that has just closed reads null until the lists catch up.
+  readonly property var noApplication: ({ name: "", icon: "", entryId: "", source: "none" })
+  function resolveWindow(window) { return window ? applications.resolveWindow(window) : noApplication }
 
-  function workspaceLabel(workspace) { return Policy.label(workspace, block) }
+  function workspaceLabel(workspace) { return Policy.label(workspace, block, showNumber) }
   function workspaceIcon(workspace) { return Policy.icon(workspace.name) }
   function workspaceTooltip(workspace) {
     if (workspace.minimized && workspace.windows.length) {
@@ -147,8 +202,14 @@ BarWidget {
   function focusWindow(window) {
     if (window) dispatch(Policy.focusWindow(window.address, activeSpecial))
   }
-  function toggleDisplayMode() {
-    return settingsStore.save(function(current) { return { displayMode: SettingsModel.nextDisplayMode(current.displayMode) } })
+  // The next value of a choice (or a flipped switch), worked out from the
+  // file as it is when saving.
+  function cycleSetting(key) {
+    return settingsStore.save(function(current) {
+      var change = {}
+      change[key] = SettingsModel.nextValue(key, current[key])
+      return change
+    })
   }
   // Runs one command (argv, never a shell string) under a deadline; a click
   // while the last one is still running is dropped.
@@ -167,6 +228,10 @@ BarWidget {
   }
   function restoreWindow(window) {
     dispatch(Policy.restoreWindow(window.address, activeWorkspaceId, activeSpecial))
+  }
+  // U7: a minimized window's icon on its home workspace brings it back there.
+  function restoreWindowTo(window, workspaceId) {
+    dispatch(Policy.restoreWindow(window.address, workspaceId, activeSpecial))
   }
   // Omarchy's own layout toggle (what Super+L runs), on the focused workspace:
   // a click on another monitor's bar focuses that monitor first.
@@ -223,7 +288,8 @@ BarWidget {
   }
   function diagnostics() {
     var result = applications.diagnostics()
-    result.displayMode = displayMode
+    result.chipShows = chipShows
+    result.focusOrder = focusOrder.slice(0, 10)
     result.monitor = monitorName
     result.activeWorkspace = activeWorkspaceId
     result.activeSpecial = activeSpecial
@@ -438,6 +504,13 @@ BarWidget {
       // Moves also change minimized-origin tags; refresh identities on these
       // events rather than retaining the initial PID/class/tag snapshot.
       if (name === "openwindow" || name === "movewindowv2" || name === "closewindow") Hyprland.refreshToplevels()
+      // U7: focus order, for "most recently used" and each workspace's
+      // active window. The event's data is the window's address.
+      if (name === "activewindowv2") root.focusOrder = Policy.focusOrder(root.focusOrder, String(event.data || ""), 256)
+      if (name === "closewindow") {
+        var gone = String(event.data || "").replace(/^0x/, "")
+        if (root.focusOrder.indexOf(gone) !== -1) root.focusOrder = root.focusOrder.filter(function(a) { return a !== gone })
+      }
     }
   }
   Component.onCompleted: { refresh(); namesTimer.restart(); probeLua() }
@@ -453,9 +526,9 @@ BarWidget {
     id: grid
     anchors.fill: parent
     columns: root.vertical ? 1 : Math.max(1, 1 + root.groups.regular.length + root.shownOverlays.length
-      + (!root.noIconsMode && root.minimizedWindows.length ? 1 : 0))
-    columnSpacing: root.vertical ? 0 : Style.space(1)
-    rowSpacing: root.vertical ? Style.space(2) : 0
+      + (!root.noIconsMode && root.stripWindows.length ? 1 : 0))
+    columnSpacing: root.vertical ? 0 : root.workspaceSpacing
+    rowSpacing: root.vertical ? root.workspaceSpacing : 0
     LayoutButton { id: layoutButton; hostWidget: root; visible: !root.layoutButtonRight }
     Repeater {
       id: workspaceRepeater
@@ -488,7 +561,7 @@ BarWidget {
     MinimizedStrip {
       id: minimizedStrip
       hostWidget: root
-      windows: root.noIconsMode ? [] : root.minimizedWindows
+      windows: root.noIconsMode ? [] : root.stripWindows
     }
     LayoutButton { id: layoutButtonRight; hostWidget: root; visible: root.layoutButtonRight }
   }
