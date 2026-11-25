@@ -15,8 +15,9 @@ In development, **installed and in daily use on Cody's bar** (since
 phase A (foundation), U1-U6 and U8 (Cody's first-use options, the settings
 panel), B (names: Main, Media, Com, RDP, Game on his machine), C1/C2/C4 (the
 layout menu), D1/D2/D4 (Grid, Columns, Rows; installed with `install.sh`,
-resizing confirmed with Cody's real keys). **Next: phase E, patterns**,
-designed with Cody in `docs/PATTERNS.md`; start at E1. Also open: D3's
+resizing confirmed with Cody's real keys). **Next: D5** (layout sizes survive
+a config reload, for the session; small), **then phase E, patterns**, designed
+with Cody in `docs/PATTERNS.md`, from E1. Also open: D3's
 leftovers, U7 (Cody's tweak list, not sent yet), F (strict review). The repo is
 private; the marketplace comes after F, through `go-public`.
 
@@ -303,6 +304,12 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   resolve to it. Use `import qs.Commons as Commons` + `Commons.Color`.
 - Hyprland 0.57 (not yet in Arch) deprecates `on_created_empty` and splits
   workspace names into addressable and display names: re-check names then.
+- **A config reload starts Hyprland's Lua state fresh**, so Kumiko's layout
+  sizes (`kumiko.weights`) reset to even, while the layout itself survives
+  (Omarchy re-applies it from its mode file). Omarchy reloads on monitor
+  plug/unplug, theme changes, bar and window toggles, a workspace's first
+  float in a session, and a new default layout. Plan item D5 keeps sizes for
+  the session in `$XDG_RUNTIME_DIR`.
 - Hyprland 0.56.2 can leave a window's content smaller than its tile after a
   resize (any layout; fixed upstream for 0.57). Watch for it in phase D.
 

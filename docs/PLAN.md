@@ -213,6 +213,24 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   *Done:* `install.sh` / `uninstall.sh` (Latch's, adapted: link + marked block with Omarchy's require_optional), `tests/install.sh` (20 checks: byte-for-byte round trip, refuses others' files, loads in nested, binds not doubled on reload, plugin removed = absent).
 - [ ] D5 Watch for Hyprland 0.56.2's content-smaller-than-tile bug.
 
+- [ ] D5 **Sizes survive a config reload, for the session** (decided with
+  Cody 2026-11-25). Kumiko's Grid/Columns/Rows weights live in Hyprland's Lua
+  state, which every reload starts fresh, and Omarchy reloads often: monitor
+  plug/unplug and clamshell (`omarchy-hyprland-monitor-watch`, `-clamshell`),
+  a theme change (`omarchy-theme-set`), bar and window toggles, a
+  workspace's first switch to floating in a session, a new default layout,
+  and every Kumiko module update. Fix: `hypr/kumiko.lua` writes the weights
+  to `$XDG_RUNTIME_DIR/kumiko-weights` on each resize (plain lines:
+  `<workspace>\t<kind>\t<axis>\t<w1,w2,...>`, parsed with patterns, never
+  loaded as code) and reads them back when it loads. Session only, on
+  purpose: the runtime folder is wiped at logout, as komorebi forgets sizes
+  (Cody: sizes shouldn't outlive the session, but a monitor plug mustn't wipe
+  them). Not handled, on purpose: sizes coming back after floating and back
+  (fine either way); a workspace Omarchy renumbers on unplug losing its sizes
+  (rare). Patterns keep their own sizes (E2). Tests: `tests/layouts.test.lua`
+  (write, read back, malformed lines ignored) and a widget-test check
+  (resize, `hyprctl reload`, same sizes).
+
 ### E. Patterns (goal 5)
 
 Design decided with Cody 2026-11-24: `docs/PATTERNS.md` (read it first). Name
@@ -279,6 +297,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: D5 added (sizes survive reloads for the session; from a side agent's note, scoped with Cody). Do it before E1.
 - 2026-11-25: Cody agreed the pattern defaults (first visit; keep-here follows, "quietly" optional). Handoff to a new session; next E1.
 - 2026-11-24: Patterns designed with Cody (`docs/PATTERNS.md`): capture, assign, open on first visit, keep-here per app (verified: a named runtime window rule opens new windows on their home workspace; same name replaces). Phase E rewritten as E1-E7.
 - 2026-11-24: D installed on Cody's machine (dotfiles 0949d30); D2 confirmed with real keys after fixing the one-row grid (b97267d). Cody: "it worked GREAT". Next: D3's leftovers, E (scenes, needs Cody), U7 (his tweak list), F.
