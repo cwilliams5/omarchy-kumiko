@@ -194,6 +194,10 @@ ShellRoot {
     function openPattern(name: string): bool { return w.openPattern(name) }
     function patterns(): string { return JSON.stringify(w.diagnostics().patterns) }
     function panelDelete(name: string): string { return String(w.settingsPanel.pressDelete(name)) + "|" + w.settingsPanel.confirmDelete }
+    function panelRename(old: string, name: string): string { w.settingsPanel.startRename(old); return String(w.settingsPanel.finishRename(old, name)) + "|" + w.settingsPanel.nameError }
+    // Whether keys go to a text field being edited (not to the panel's cursor).
+    // (Offscreen nothing has focus: this sets what a field's focus sets.)
+    function panelFieldFocus(on: bool): bool { w.settingsPanel.fieldFocused = on; return w.settingsPanel.keysToField }
     function setLayout(mode: string): string { w.setLayout(mode); return mode }
     function restore(title: string): string {
       var windows = w.minimizedWindows
@@ -475,6 +479,8 @@ check "Enter on a name row edits that workspace's name" 3 "$(ipc nameEdit | jq -
 check "a name Hyprland could misread is refused" false "$(ipc nameFinish 3 'e+1')"
 check "and says why" yes "$([[ $(ipc nameEdit | jq -r .error) == *selector* ]] && echo yes || echo no)"
 check "a name another workspace has is refused" false "$(ipc nameFinish 3 'com')"
+check "B3: while a name field has focus, keys go to it, not the cursor (j/k/h/l/x/space)" true "$(ipc panelFieldFocus true)"
+check "B3: and otherwise the panel takes them" false "$(ipc panelFieldFocus false)"
 check "a good name is saved" true "$(ipc nameFinish 3 'Chat')"; settle 1
 check "kumiko.json has it" Chat "$(fileval names.3)"
 check "and the bar shows it" Chat "$(st | jq -r '.regular[] | select(.id == 3) | .label')"
@@ -718,6 +724,9 @@ ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || 
 check "E6: the panel lists assignments and each pattern's choices" yes "$(ipc settingsPanel | jq -r '.rows | if (index("assign:4") != null and index("already:Duo") != null and index("keep:Duo:1") != null and index("delete:Solo") != null) then "yes" else "no" end')"
 ipc panelCursor assign:4 >/dev/null; ipc panelAdjust 1 >/dev/null; settle
 check "E6: stepping workspace 4's pattern past the last one: none" "-" "$(pat assign.4)"
+check "E6: rename refuses a taken name" "false|There's already a pattern with that name" "$(ipc panelRename Solo duo)"
+check "E6: rename" "true|" "$(ipc panelRename Duo Pair)"; settle
+check "E6: the pattern has its new name, and its workspace's assignment followed" "-|Pair" "$(pat patterns.Duo)|$(pat assign.10)"
 check "E6: delete asks first" "false|Solo" "$(ipc panelDelete Solo)"
 check "E6: and deletes on the second press" "true|" "$(ipc panelDelete Solo)"; settle
 check "E6: Solo is gone" "-" "$(pat patterns.Solo)"

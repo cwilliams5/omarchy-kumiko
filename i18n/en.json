@@ -105,5 +105,8 @@
   "patternNamePlaceholder": "Pattern name",
   "patternNameProblem": "The name %1",
   "patternNoWorkspace": "Patterns are for regular workspaces",
-  "patternNotSaved": "Couldn't save the pattern (see the settings file)"
+  "patternNotSaved": "Couldn't save the pattern (see the settings file)",
+  "patternRename": "Rename %1",
+  "patternNeedsName": "A pattern needs a name",
+  "patternTaken": "There's already a pattern with that name"
 }

@@ -391,8 +391,17 @@ app per pattern (new windows of that app open on that workspace).
   panel: Patterns section (open at login; a pattern per workspace, stepped
   with left/right; per pattern: already open bring or start another, keep
   each app here off/yes/quietly, delete with a second press). README: the
-  two commands for keys. **Not done: rename** (save under the new name and
-  delete the old, or edit kumiko.json); small to add if Cody wants it.
+  two commands for keys. Rename added the same night (a row per pattern,
+  edited in place; assignments follow). Found while adding it: (1) the panel
+  saves patterns as read, and one without a layout read back as `layout:
+  ""`, which the check refused, so "already open", "keep here", rename and
+  delete all failed on such a pattern; an empty layout now means "none", and
+  a unit test checks that what's read saves back. (2) **A B3 bug:** the
+  settings panel never blocked Omarchy's key catcher while a name field had
+  focus, so j/k/h/l/x/space typed into a workspace name moved the cursor (or
+  armed delete) instead; Cody's names happen to avoid them. Fixed as
+  Omarchy's PanelKeyCatcher documents (`blocked` while a field has focus);
+  the widget test checks the wiring (offscreen nothing can hold focus).
 - [~] E7 Widget tests in the nested Hyprland for each of E2-E5 (stand-in
   apps: foot with app ids), `docs/review-notes.md` updated (classes and
   entries reaching Lua), then show Cody.

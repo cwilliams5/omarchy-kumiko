@@ -57,6 +57,7 @@ Item {
           label: t("placeKeep").arg(entry && entry.name ? entry.name : place["class"]),
           options: [{ value: "off", label: t("optOff") }, { value: "follow", label: t("optFollow") }, { value: "quiet", label: t("optQuiet") }] })
       }
+      out.push({ key: "rename:" + name, type: "rename", name: name, label: t("patternRename").arg(name) })
       out.push({ key: "delete:" + name, type: "delete", name: name, label: t("patternDelete").arg(name) })
     }
     return out
@@ -124,12 +125,37 @@ Item {
   // number. A refused name says why and stays open.
   property int editingId: 0
   property string nameError: ""
+  // A pattern being renamed (E6), by its name.
+  property string renaming: ""
+  // While a text field has focus, keys go to it: Omarchy's key catcher
+  // would otherwise take j/k/h/l/x/space as moves (Omarchy's own rule for
+  // panels with an inline editor: PanelKeyCatcher's `blocked`).
+  property bool fieldFocused: false
+  readonly property bool keysToField: panel.loadedContent ? panel.loadedContent.blocked === true : false
   function nameOf(id) {
     var names = settings.names || {}
     return Object.prototype.hasOwnProperty.call(names, String(id)) ? names[String(id)] : ""
   }
-  function startEdit(id) { nameError = ""; editingId = id }
-  function cancelEdit() { editingId = 0; nameError = ""; refocus() }
+  function startEdit(id) { nameError = ""; renaming = ""; editingId = id }
+  function cancelEdit() { editingId = 0; renaming = ""; nameError = ""; refocus() }
+  function startRename(name) { nameError = ""; editingId = 0; renaming = name }
+  // A pattern's new name: the workspace-name allow-list, unique ignoring
+  // case. Its assignments move with it.
+  function finishRename(old, text) {
+    if (renaming !== old) return false
+    var name = String(text).trim()
+    if (name === old) { cancelEdit(); return true }
+    var problem = name === "" ? t("patternNeedsName") : SettingsModel.nameProblem(name)
+    if (!problem) {
+      for (var key in (settings.patterns || {})) if (key !== old && key.toLowerCase() === name.toLowerCase()) problem = t("patternTaken")
+    }
+    if (problem) { nameError = problem; return false }
+    if (!hostWidget.renamePattern(old, name)) { nameError = t("patternNotSaved"); return false }
+    renaming = ""
+    nameError = ""
+    refocus()
+    return true
+  }
   function finishEdit(id, text) {
     if (editingId !== id) return false
     var name = String(text).trim()
@@ -151,6 +177,7 @@ Item {
     if (anchor) anchorItem = anchor
     cursor = -1
     editingId = 0
+    renaming = ""
     nameError = ""
     open = true
   }
@@ -201,6 +228,7 @@ Item {
     if (!row) return
     if (row.type === "file") hostWidget.openSettingsFile()
     else if (row.type === "name") startEdit(row.id)
+    else if (row.type === "rename") startRename(row.name)
     else if (row.type === "delete") pressDelete(row.name)
     else if (row.type !== "hint") adjust(1)
   }
@@ -224,6 +252,7 @@ Item {
     content: PanelKeyCatcher {
       implicitHeight: column.implicitHeight
       anchors.fill: parent
+      blocked: panelOwner.fieldFocused
       onMoveRequested: function(dx, dy) {
         if (dy !== 0) panelOwner.moveCursor(dy)
         else if (dx !== 0) panelOwner.adjust(dx)
@@ -302,7 +331,8 @@ Item {
               onEntered: panelOwner.cursor = rowItem.index
             }
 
-            readonly property bool editing: rowItem.modelData.type === "name" && panelOwner.editingId === rowItem.modelData.id
+            readonly property bool editing: (rowItem.modelData.type === "name" && panelOwner.editingId === rowItem.modelData.id)
+              || (rowItem.modelData.type === "rename" && panelOwner.renaming === rowItem.modelData.name)
 
             Text {
               id: label
@@ -398,9 +428,9 @@ Item {
               font.pixelSize: Style.font.bodySmall
             }
             MouseArea {
-              visible: rowItem.modelData.type === "name" && !rowItem.editing
+              visible: (rowItem.modelData.type === "name" || rowItem.modelData.type === "rename") && !rowItem.editing
               anchors.fill: parent
-              onClicked: panelOwner.startEdit(rowItem.modelData.id)
+              onClicked: rowItem.modelData.type === "rename" ? panelOwner.startRename(rowItem.modelData.name) : panelOwner.startEdit(rowItem.modelData.id)
             }
             TextField {
               id: nameField
@@ -413,14 +443,19 @@ Item {
               font.family: panelOwner.fontFamily
               foreground: panelOwner.foreground
               maximumLength: 32
-              placeholderText: String(rowItem.modelData.slot === 10 ? 0 : rowItem.modelData.slot)
+              readonly property bool forPattern: rowItem.modelData.type === "rename"
+              placeholderText: forPattern ? rowItem.modelData.name : String(rowItem.modelData.slot === 10 ? 0 : rowItem.modelData.slot)
               onVisibleChanged: if (visible) {
-                text = panelOwner.nameOf(rowItem.modelData.id)
+                text = forPattern ? rowItem.modelData.name : panelOwner.nameOf(rowItem.modelData.id)
                 cursorPosition = text.length
                 Qt.callLater(function() { if (nameField.visible) nameField.forceActiveFocus() })
               }
-              onAccepted: panelOwner.finishEdit(rowItem.modelData.id, text)
-              onEditingFinished: if (rowItem.editing && !activeFocus) panelOwner.finishEdit(rowItem.modelData.id, text)
+              onActiveFocusChanged: panelOwner.fieldFocused = activeFocus
+              onAccepted: forPattern ? panelOwner.finishRename(rowItem.modelData.name, text) : panelOwner.finishEdit(rowItem.modelData.id, text)
+              onEditingFinished: if (rowItem.editing && !activeFocus) {
+                if (forPattern) panelOwner.finishRename(rowItem.modelData.name, text)
+                else panelOwner.finishEdit(rowItem.modelData.id, text)
+              }
               Keys.onEscapePressed: panelOwner.cancelEdit()
             }
 

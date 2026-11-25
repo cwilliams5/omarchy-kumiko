@@ -106,7 +106,8 @@ E1-E7 has the details):
   can't follow them; a short-lived rule by class does.
 - **Gaps left out.** Omarchy sets gaps for every workspace, so a capture has
   none of its own to record.
-- **No rename yet.** Save under the new name and delete the old one.
+- **Rename** is a row per pattern in the settings panel; its workspace
+  assignments follow it.
 - **"Save as a pattern…" is in the layout menu**, since right-click opens
   the settings panel.
 

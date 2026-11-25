@@ -148,6 +148,10 @@ const as = S.read(JSON.stringify({ patterns: { Music: {} }, assign: { 2: 'Music'
 assert.deepEqual(clean(as.settings.assign), { 2: 'Music' }, 'only workspace numbers, only existing patterns');
 assert.equal(as.warnings.length, 4);
 assert.equal(S.read(JSON.stringify({ assign: { 2: 'Music' } })).settings.assign[2], undefined, 'no patterns: no assignment');
+// what's read saves back as it is (the panel edits patterns as read)
+const asRead = S.read(JSON.stringify({ patterns: { Solo: { places: [{ class: 'c' }] }, Music: music } })).settings.patterns;
+assert.notEqual(S.merge({}, { patterns: asRead }), null, 'a pattern as read (layout "", no sizes) saves back');
+assert.deepEqual(clean(S.readPatterns(JSON.parse(JSON.stringify(asRead))).patterns), clean(asRead), 'and reads back the same');
 // saving: a pattern that wouldn't read back is refused whole
 assert.deepEqual(clean(S.merge({}, { patterns: { Music: music } })), { patterns: { Music: music } });
 assert.equal(S.merge({}, { patterns: { Music: { layout: 'spiral' } } }), null);

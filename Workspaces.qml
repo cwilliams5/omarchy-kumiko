@@ -184,6 +184,16 @@ BarWidget {
       return { patterns: patterns }
     })
   }
+  // The pattern renamed, its assignments with it.
+  function renamePattern(old, name) {
+    return settingsStore.save(function(current) {
+      if (!current.patterns[old]) return {}
+      var patterns = {}, assign = {}
+      for (var key in current.patterns) patterns[key === old ? name : key] = current.patterns[key]
+      for (var ws in current.assign) assign[ws] = current.assign[ws] === old ? name : current.assign[ws]
+      return { patterns: patterns, assign: assign }
+    })
+  }
   function deletePattern(name) {
     return settingsStore.save(function(current) {
       var patterns = {}, assign = {}

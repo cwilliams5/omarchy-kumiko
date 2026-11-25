@@ -200,7 +200,8 @@ function readWeights(value) {
 function readPattern(value) {
   if (!isPlainObject(value)) return { problem: "isn't an object" }
   var out = { layout: "", weights: {}, alreadyOpen: "bring", places: [] }
-  if (has(value, "layout")) {
+  // "" (or none): the workspace keeps its own layout.
+  if (has(value, "layout") && value.layout !== "") {
     if (LAYOUT_MODES.indexOf(value.layout) === -1) return { problem: "has a layout Kumiko doesn't set" }
     out.layout = value.layout
   }
