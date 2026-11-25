@@ -11,6 +11,9 @@
 var SPEC = {
   // Right-click on the bar cycles these.
   displayMode: { type: "enum", values: ["icons", "text", "original", "none"], fallback: "icons" },
+  // What a left-click on the layout button does: open the layout menu, or
+  // cycle like Super+L (U3; the menu is Cody's default).
+  layoutClick: { type: "enum", values: ["menu", "cycle"], fallback: "menu" },
   // Workspaces 1..slots of each monitor always show, empty or not, like
   // Omarchy's widget (0: only those with windows, and the active one).
   slots: { type: "int", min: 0, max: 10, fallback: 5 },

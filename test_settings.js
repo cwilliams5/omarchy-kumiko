@@ -9,7 +9,9 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, 'Settings.js'), 'utf8'), S)
 const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
-assert.deepEqual(clean(S.defaults()), { displayMode: 'icons', slots: 5, windowNameMaxWidth: 100 });
+assert.deepEqual(clean(S.defaults()), { displayMode: 'icons', layoutClick: 'menu', slots: 5, windowNameMaxWidth: 100 });
+assert.equal(S.read('{"layoutClick": "cycle"}').settings.layoutClick, 'cycle');
+assert.equal(S.read('{"layoutClick": "double"}').settings.layoutClick, 'menu', 'only menu or cycle');
 
 // problems pause saving: not JSON, not an object
 for (const text of ['', '{', '[]', '"x"', 'null', '3']) {

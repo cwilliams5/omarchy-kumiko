@@ -115,10 +115,16 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (unit tests: own block only, not shown twice, capped at 10); widget test
   checks empty 3-5 show and a click on empty 4 goes there (53 checks).
 - [ ] U2 **Layout button left or right** of the workspaces (setting).
-- [ ] U3 **Layout button click:** a dropdown menu (the picker, C1) or cycle
+- [x] U3 **Layout button click:** a dropdown menu (the picker, C1) or cycle
   (Omarchy's toggle), a setting; both must exist. **Decided (Cody,
   2026-11-24): the menu is the default**; cycle is the setting
   (`layoutClick: "menu" | "cycle"`). Super+L still cycles.
+  *Done 2026-11-24 with C1/C2:* `LayoutMenu.qml` (Omarchy's KeyboardPanel +
+  Button rows, keyboard j/k/Enter/Esc) lists dwindle, master, monocle,
+  scrolling, floating; a pick runs `bin/kumiko-layout <id> <mode>`, which
+  follows Omarchy's toggle (o.workspace_mode, the mode file, or no file for
+  the default; bar + dock refresh; title bars for floating) to a chosen mode.
+  Glyphs: master U+F0BCC, monocle U+F0293. 17 widget checks.
 - [ ] U4 **Special workspace chips** (scratchpad, Quake console, others)
   on by default, with a setting to hide them. Cody likes them.
 - [ ] U5 **Icon spacing**, and icon size (settings).

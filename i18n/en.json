@@ -2,7 +2,7 @@
   "workspace": "Workspace %1",
   "scratchpad": "Scratchpad",
   "console": "Quake console",
-  "layout": "Layout: %1 · Click to cycle",
+  "layout": "Layout: %1 · Click to change",
   "overlayLayout": "Layout: %1 · Close the overlay to change",
   "tiling": "Tiling",
   "scrolling": "Scrolling",
@@ -19,5 +19,8 @@
   "restore": "Restore",
   "restoreTo": "Click to restore to workspace %1",
   "busy": "Restoring…",
-  "settingsProblem": "Settings file %1: %2. Changes aren't saved until it's fixed."
+  "settingsProblem": "Settings file %1: %2. Changes aren't saved until it's fixed.",
+  "master": "Master",
+  "monocle": "Monocle",
+  "layoutMenuTitle": "Layout of workspace %1"
 }

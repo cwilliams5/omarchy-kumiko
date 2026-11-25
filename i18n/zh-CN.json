@@ -18,5 +18,8 @@
   "restore": "恢复",
   "restoreTo": "点击恢复到工作区 %1",
   "busy": "正在恢复…",
-  "settingsProblem": "设置文件 %1：%2。修复前不会保存更改。"
+  "settingsProblem": "设置文件 %1：%2。修复前不会保存更改。",
+  "master": "主从",
+  "monocle": "单窗口",
+  "layoutMenuTitle": "工作区 %1 的布局"
 }

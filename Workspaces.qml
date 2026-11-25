@@ -55,7 +55,12 @@ BarWidget {
   property var modeCache: ({})
   property string lastMode: "dwindle"
   readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
-  readonly property string layoutGlyph: activeMode === "floating" ? "󰔶" : activeMode === "scrolling" ? "󰝥" : activeMode === "dwindle" ? "󱓻" : ""
+  readonly property string layoutGlyph: Policy.layoutGlyph(activeMode)
+  readonly property string layoutScript: decodeURIComponent(Qt.resolvedUrl("bin/kumiko-layout").toString().replace(/^file:\/\//, ""))
+  readonly property string activeWorkspaceLabel: {
+    var current = workspaceSnapshot.find(function(w) { return w.id === root.activeWorkspaceId })
+    return current ? workspaceLabel(current) : String(activeWorkspaceId)
+  }
   property int modeGeneration: 0
   property string layoutError: ""
   property string actionError: ""
@@ -130,6 +135,28 @@ BarWidget {
         "sh", "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })"])
     } else {
       runCommand(["omarchy-hyprland-workspace-layout-toggle"])
+    }
+  }
+  // Sets the layout of the workspace in view (the layout menu), through
+  // bin/kumiko-layout: Omarchy's own mode, like Super+L but to a chosen one.
+  function setLayout(mode) {
+    if (!monitorName || activeSpecial || activeWorkspaceId <= 0 || !Policy.isLayoutMode(mode)) return
+    if (currentMonitor.focused === false) {
+      runCommand(["sh", "-c", 'hyprctl dispatch "$1" >/dev/null && exec "$2" "$3" "$4"', "sh",
+        "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })", layoutScript, String(activeWorkspaceId), mode])
+    } else {
+      runCommand([layoutScript, String(activeWorkspaceId), mode])
+    }
+  }
+  // The layout button: left-click opens the layout menu, or cycles like
+  // Super+L (setting layoutClick); right-click cycles the display mode (until
+  // the settings panel, U8).
+  readonly property alias layoutMenu: layoutMenu
+  function layoutButtonPressed(button) {
+    if (button === Qt.RightButton) toggleDisplayMode()
+    else if (button === Qt.LeftButton) {
+      if (settingsStore.settings.layoutClick === "cycle") cycleLayout()
+      else layoutMenu.toggle()
     }
   }
   function refreshState() { monitorRefresh.restart() }
@@ -229,7 +256,7 @@ BarWidget {
       onStreamFinished: {
         var mode = text.trim()
         if (modeProcess.workspace === root.activeWorkspaceId && modeProcess.generation === root.modeGeneration
-            && ["dwindle", "scrolling", "floating"].indexOf(mode) !== -1) {
+            && Policy.isLayoutMode(mode)) {
           var next = Object.assign({}, root.modeCache)
           next[modeProcess.workspace] = mode
           root.modeCache = next
@@ -314,12 +341,9 @@ BarWidget {
       fixedHeight: root.barSize
       opacity: root.activeSpecial || root.activeWorkspaceId <= 0 ? 0.4 : 1
       tooltipText: Policy.safeTooltip((root.activeSpecial ? strings.t("overlayLayout") : strings.t("layout"))
-        .arg(root.activeMode === "floating" ? strings.t("floating") : root.activeMode === "scrolling" ? strings.t("scrolling") : strings.t("tiling"))
+        .arg(strings.t((Policy.layoutInfo(root.activeMode) || { key: "tiling" }).key))
         + (settingsStore.problem ? "\n" + strings.t("settingsProblem").arg(settingsStore.path).arg(settingsStore.problem) : ""))
-      onPressed: function(button) {
-        if (button === Qt.RightButton) root.toggleDisplayMode()
-        else if (button === Qt.LeftButton) root.cycleLayout()
-      }
+      onPressed: function(button) { root.layoutButtonPressed(button) }
     }
     Repeater {
       id: workspaceRepeater
@@ -339,6 +363,11 @@ BarWidget {
         group: modelData
         shown: Policy.isViewed(group, root.activeWorkspaceId, root.activeSpecial)
       }
+    }
+    LayoutMenu {
+      id: layoutMenu
+      hostWidget: root
+      anchorItem: layoutButton
     }
     MinimizedStrip {
       id: minimizedStrip

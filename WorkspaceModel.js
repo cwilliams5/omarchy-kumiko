@@ -165,3 +165,28 @@ function parseBlocks(text) {
   }
   return blocks
 }
+
+// --- Layouts (U3, C1). Hyprland's built-in tiled layouts plus Omarchy's
+// floating mode; Kumiko's Lua layouts join when the optional module is
+// loaded (phase D). Glyphs follow Omarchy's shapes (square, circle, triangle).
+var LAYOUTS = [
+  { mode: "dwindle", key: "tiling", glyph: "\u{f14fb}" },
+  { mode: "master", key: "master", glyph: "\u{f0bcc}" },
+  { mode: "monocle", key: "monocle", glyph: "\u{f0293}" },
+  { mode: "scrolling", key: "scrolling", glyph: "\u{f0765}" },
+  { mode: "floating", key: "floating", glyph: "\u{f0536}" }
+]
+
+function layoutChoices() { return LAYOUTS.slice() }
+
+function layoutInfo(mode) {
+  for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].mode === mode) return LAYOUTS[i]
+  return null
+}
+
+function isLayoutMode(mode) { return layoutInfo(mode) !== null }
+
+function layoutGlyph(mode) {
+  var info = layoutInfo(mode)
+  return info ? info.glyph : ""
+}

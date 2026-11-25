@@ -89,7 +89,32 @@ chmod +x "$dir/bin/"*
 mkdir -p "$dir/repo" "$dir/cfg/Ui"
 (cd "$repo" && tar --exclude=.git --exclude=branding --exclude=docs --exclude=tests --exclude=preview.png -cf - .) | (cd "$dir/repo" && tar -xf -)
 ln -s /usr/share/omarchy/shell/Commons "$dir/cfg/Commons"
-for f in /usr/share/omarchy/shell/Ui/*; do ln -s "$f" "$dir/cfg/Ui/"; done
+for f in /usr/share/omarchy/shell/Ui/*; do
+  [ "$(basename "$f")" = KeyboardPanel.qml ] || ln -s "$f" "$dir/cfg/Ui/"
+done
+# Omarchy's KeyboardPanel is a layer-shell window, which can't exist
+# offscreen: this stand-in (Transom's) builds the content in place.
+cat > "$dir/cfg/Ui/KeyboardPanel.qml" <<'QML'
+import QtQuick
+Item {
+  id: root
+  required property Item anchorItem
+  property var owner: null
+  property QtObject bar: null
+  property bool open: false
+  property Item focusTarget: null
+  property int contentWidth: 640
+  property int contentHeight: 700
+  property Component content: null
+  readonly property Item loadedContent: loader.item
+  readonly property real loadedContentHeight: loader.item ? loader.item.implicitHeight : 0
+  function fittedContentWidth(w) { return w }
+  function fittedContentHeight(h, max) { return Math.min(h, max) }
+  width: contentWidth
+  height: 2000
+  Loader { id: loader; sourceComponent: root.content; width: root.contentWidth; height: 2000 }
+}
+QML
 cat > "$dir/cfg/shell.qml" <<EOF
 import QtQuick
 import Quickshell
@@ -138,6 +163,13 @@ ShellRoot {
       return "clicked " + name
     }
     function layout(): string { w.cycleLayout(); return "layout" }
+    function press(button: string): string { w.layoutButtonPressed(button === "right" ? Qt.RightButton : Qt.LeftButton); return button }
+    function menu(): string {
+      var m = w.layoutMenu
+      return JSON.stringify({ open: m.open, cursor: m.cursor, modes: m.layouts.map(function(l) { return l.mode }) })
+    }
+    function pick(index: int): string { w.layoutMenu.pick(index); return "picked " + index }
+    function setLayout(mode: string): string { w.setLayout(mode); return mode }
     function restore(title: string): string {
       var windows = w.minimizedWindows
       for (var i = 0; i < windows.length; i++) if (String(windows[i].title) === title) { w.restoreWindow(windows[i]); return "restore " + title }
@@ -205,6 +237,34 @@ nrun env PATH="$dir/bin:$PATH" HOME="$nested_home" XDG_STATE_HOME="$nested_home/
   omarchy-hyprland-workspace-layout-toggle >/dev/null 2>&1; settle 1.5
 check "after an outside toggle, workspace 1 floats (Hyprland's mode file)" floating "$(sed -n 's/.*mode = "\([a-z:-]*\)".*/\1/p' "$nested_home/.local/state/omarchy/workspace-layouts/1.lua" 2>/dev/null)"
 check "and the widget shows floating, through Omarchy's refresh" floating "$(st | jq -r .layout)"
+
+# --- 6b. the layout menu (U3, C1): left-click opens it; a pick sets the
+# layout through Omarchy's own mode and file (bin/kumiko-layout)
+modefile="$nested_home/.local/state/omarchy/workspace-layouts/1.lua"
+filemode() { sed -n 's/.*mode = "\([a-z:-]*\)".*/\1/p' "$modefile" 2>/dev/null; }
+ipc press left >/dev/null
+check "left-click opens the layout menu" true "$(ipc menu | jq -r .open)"
+check "it lists every layout" "dwindle master monocle scrolling floating" "$(ipc menu | jq -r '.modes | join(" ")')"
+check "the cursor starts on the current one (floating)" 4 "$(ipc menu | jq -r .cursor)"
+ipc pick 1 >/dev/null; settle 1.5
+check "a pick closes the menu" false "$(ipc menu | jq -r .open)"
+check "master is set in Hyprland" master "$(neval 'return hl.get_workspace("1").tiled_layout')"
+check "and saved in Omarchy's mode file" master "$(filemode)"
+check "and the button shows it" master "$(st | jq -r .layout)"
+ipc press left >/dev/null; ipc pick 0 >/dev/null; settle 1.5
+check "tiling (the default) is set" dwindle "$(neval 'return hl.get_workspace("1").tiled_layout')"
+check "and the mode file is gone (it follows the default, as Omarchy's toggle does)" gone "$([ -e "$modefile" ] && echo there || echo gone)"
+check "the button shows tiling" dwindle "$(st | jq -r .layout)"
+ipc press left >/dev/null; ipc pick 2 >/dev/null; settle 1.5
+check "monocle is set" monocle "$(neval 'return hl.get_workspace("1").tiled_layout')"
+ipc press left >/dev/null; ipc pick 4 >/dev/null; settle 1.5
+check "floating is saved" floating "$(filemode)"
+check "and asked Omarchy to load the title bars" yes "$(grep -q '^omarchy-restart-hyprctl' "$dir/calls.txt" && echo yes || echo no)"
+n=$(wc -l < "$dir/calls.txt")
+ipc setLayout 'master"); os.execute("touch /tmp/kumiko-pwned' >/dev/null; settle
+check "a layout name Kumiko doesn't know does nothing" "$n" "$(wc -l < "$dir/calls.txt")"
+ipc press left >/dev/null; ipc press left >/dev/null
+check "clicking again closes the menu" false "$(ipc menu | jq -r .open)"
 
 # --- 7. a special workspace: its chip opens and closes it
 "$N" window sp special:scratchpad >/dev/null; settle
@@ -291,6 +351,14 @@ check "and the widget goes back to what's on disk" text "$(st | jq -r .displayMo
 chmod 755 "$(dirname "$cfgfile")"; chmod 644 "$cfgfile"
 ipc rightClick >/dev/null; settle 1
 check "once writable, saving works and the problem clears" "original|" "$(fileval displayMode)|$(st | jq -r .settingsProblem)"
+
+# --- 12. layoutClick: cycle makes a left-click cycle, like Super+L (U3)
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+before=$(st | jq -r .layout)
+jq '.layoutClick = "cycle"' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1
+ipc press left >/dev/null; settle 1.5
+check "with layoutClick cycle, a click doesn't open the menu" false "$(ipc menu | jq -r .open)"
+check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before" ]] && echo yes || echo no)"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

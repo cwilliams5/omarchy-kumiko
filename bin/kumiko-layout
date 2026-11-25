@@ -1,0 +1,63 @@
+#!/bin/bash
+# kumiko-layout <workspace-id> <mode>
+#
+# Sets a workspace's layout the way Omarchy's own Super+L toggle does
+# (/usr/share/omarchy/bin/omarchy-hyprland-workspace-layout-toggle), but to a
+# chosen mode instead of the next one: Omarchy 4.5 has no "set" command
+# (upstream PR #19671 would add one). The mode goes through Omarchy's own
+# o.workspace_mode and into Omarchy's own mode file, so Super+L, the bar, the
+# dock and the next login all agree on it (CLAUDE.md, rule 3).
+#
+# Only a whitelisted mode and a numeric workspace id are accepted: nothing
+# else reaches Hyprland's Lua (rule 6).
+set -uo pipefail
+
+workspace=${1:-}
+mode=${2:-}
+
+if [[ ! $workspace =~ ^[1-9][0-9]{0,8}$ ]]; then
+  echo "kumiko-layout: not a workspace id: $workspace" >&2
+  exit 2
+fi
+case $mode in
+  dwindle | master | monocle | scrolling | floating | lua:kumiko-grid | lua:kumiko-columns | lua:kumiko-rows) ;;
+  *)
+    echo "kumiko-layout: not a layout Kumiko sets: $mode" >&2
+    exit 2
+    ;;
+esac
+
+modes_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+mode_file="$modes_dir/$workspace.lua"
+apply="o.workspace_mode({ workspace = \"$workspace\", mode = \"$mode\" })"
+
+# Saving a mode that didn't apply would leave the file naming one layout while
+# the screen shows another (the toggle's own reasoning).
+reply=$(timeout 3 hyprctl eval "$apply" 2>&1)
+if [[ $? -ne 0 || $reply == *rror* ]]; then
+  echo "kumiko-layout: Hyprland refused it: $reply" >&2
+  exit 1
+fi
+
+# A workspace on the default layout follows the default (no file), so a later
+# change of the default reaches it, as with the toggle.
+default=$(timeout 3 omarchy-hyprland-workspace-layout-default 2>/dev/null)
+if [[ $mode == "$default" ]]; then
+  rm -f -- "$mode_file"
+else
+  mkdir -p -- "$modes_dir" && printf '%s\n' "$apply" > "$mode_file" || {
+    echo "kumiko-layout: applied, but couldn't save it: $mode_file" >&2
+    exit 1
+  }
+fi
+
+# The bar shows the layout and the dock shows on floating workspaces.
+omarchy-shell -q omarchy.workspaces refresh
+omarchy-shell -q omarchy.dock refresh
+
+# A workspace starting to float needs Omarchy's title-bar plugin, which only
+# loads with the config (the toggle does the same).
+if [[ $mode == floating ]] && ! timeout 3 hyprctl plugin list -j 2>/dev/null | jq -e 'any(.[]?; .name == "hyprbars")' >/dev/null 2>&1; then
+  omarchy-restart-hyprctl
+fi
+exit 0
