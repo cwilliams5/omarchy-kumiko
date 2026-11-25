@@ -26,6 +26,7 @@ kept on its pattern's workspace: its new windows open there.
 For keys of your own, in `~/.config/hypr/bindings.lua`:
 
 ```lua
+o.bind("SUPER + ALT + M", "Layouts and patterns", "omarchy-shell kumiko layoutMenu")
 o.bind("SUPER + ALT + O", "Open the Music pattern here", "omarchy-shell kumiko openPattern Music")
 ```
 

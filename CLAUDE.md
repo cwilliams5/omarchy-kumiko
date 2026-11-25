@@ -25,7 +25,7 @@ marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (208, about 4 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (209, about 4 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -305,7 +305,8 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   to an assigned workspace not opened this session. State in the Hyprland
   instance's runtime folder: `kumiko-rules`, `kumiko-opened`.
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`;
-  `settings`, the panel on the focused monitor's bar; `openPattern <name>`
+  `settings`, the panel on the focused monitor's bar; `layoutMenu`, the
+  layout menu there; `openPattern <name>`
   and `savePattern <name>`, on the focused monitor's workspace in view),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`

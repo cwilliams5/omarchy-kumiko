@@ -633,6 +633,9 @@ check "U7: its icon brings it back to workspace 7, focused" "7|uc" "$(nrun hyprc
 [[ $(ipc settingsPanel | jq -r .open) == true ]] && qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
 qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
 check "omarchy-shell kumiko settings opens the settings panel" true "$(ipc settingsPanel | jq -r .open)"
+qs ipc -p "$dir/cfg" call kumiko layoutMenu >/dev/null 2>&1; settle 0.3
+check "omarchy-shell kumiko layoutMenu opens the layout menu" true "$(ipc menu | jq -r .open)"
+qs ipc -p "$dir/cfg" call kumiko layoutMenu >/dev/null 2>&1; settle 0.3
 qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
 check "and again closes it" false "$(ipc settingsPanel | jq -r .open)"
 setcfg '.iconsShown = "unminimized" | .tooltips = true | .activeStyle = "pill" | del(.chipPadding, .iconSpacing, .labelGap, .iconColour, .colourType, .dimIcons, .iconSort)'
