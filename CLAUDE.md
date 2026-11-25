@@ -93,6 +93,8 @@ WorkspaceModel.js        pure policy: grouping, labels, block file, every
                          dispatch Kumiko sends and luaQuote (tested)
 ApplicationResolver.qml  window → desktop entry → icon
 ApplicationIdentity.js   pure identity policy, PID fallback matching (tested)
+LayoutMenu.qml           the layout button's dropdown (U3, C1)
+bin/kumiko-layout        sets a workspace's layout through Omarchy's own mode
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
 shaders/                 monochrome icon shader (.frag source + compiled .qsb)
 i18n/                    en, zh-CN strings
@@ -194,8 +196,13 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   The cache is cleared on a refresh: Kumiko answers the stock widget's IPC
   target, `omarchy.workspaces`, whose `refresh` Omarchy's layout scripts
   send after Super+L (Kumiko replaces that widget, `clonedFrom`), and on
-  `configreloaded` and its own clicks. Left-click runs Omarchy's toggle
-  (focusing this bar's monitor first); right-click cycles the display mode.
+  `configreloaded` and its own clicks. Left-click opens the layout menu
+  (`LayoutMenu.qml`, Omarchy's KeyboardPanel and Button rows), or runs
+  Omarchy's toggle if `layoutClick` is "cycle"; right-click cycles the
+  display mode. A pick runs `bin/kumiko-layout <id> <mode>`: Omarchy's toggle
+  steps (o.workspace_mode, its mode file, bar and dock refresh, title bars
+  for floating) to a chosen mode, whitelisted, with the monitor focused
+  first if needed.
 - **Icons:** `ApplicationResolver.qml` maps each window (Wayland app id,
   class, initial class) to a desktop entry through `ApplicationIdentity.js`
   (exact id, `org.omarchy.*` launchers, the default terminal, Omarchy web
