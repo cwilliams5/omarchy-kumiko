@@ -82,14 +82,14 @@ Item {
     stderr: StdioCollector {
       onStreamFinished: if (text.trim()) {
         root.terminalError = text.trim()
-        console.warn("konospaces", "Default terminal discovery:", root.terminalError)
+        console.warn("Kumiko", "Default terminal discovery:", root.terminalError)
       }
     }
     onExited: function(code) {
       if (code !== 0) {
         root.defaultTerminalId = ""
         root.terminalError = "Default terminal discovery exited with code " + code
-        console.warn("konospaces", root.terminalError)
+        console.warn("Kumiko", root.terminalError)
       }
     }
   }
@@ -106,21 +106,21 @@ Item {
         } catch (error) {
           root.processApplications = ({})
           root.processError = "Invalid process lookup output: " + error
-          console.warn("konospaces", root.processError)
+          console.warn("Kumiko", root.processError)
         }
       }
     }
     stderr: StdioCollector {
       onStreamFinished: if (text.trim()) {
         root.processError = text.trim()
-        console.warn("konospaces", root.processError)
+        console.warn("Kumiko", root.processError)
       }
     }
     onExited: function(code) {
       if (code !== 0) {
         root.processApplications = ({})
         root.processError = "Process lookup exited with code " + code + ": " + root.processError
-        console.warn("konospaces", root.processError)
+        console.warn("Kumiko", root.processError)
       }
       if (root.queryPending) Qt.callLater(root.queryProcesses)
     }

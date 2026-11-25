@@ -1,0 +1,236 @@
+# CLAUDE.md: Kumiko
+
+For an agent (or the maintainer, months later) picking this up with no memory
+of how it was built. Read this first. Then read `docs/PLAN.md` (what's left
+to build), `README.md` (what users see) and `branding/BRANDING.md` (the
+name, logo and palette). The reasons below matter as much as the rules.
+
+This file becomes public with the repo: no personal details, nothing about
+Cody's work setup.
+
+## Status (2026-11-24)
+
+Identity done, development starting: phase A of `docs/PLAN.md`. The code is
+still Konospaces 1.4.3 with the rename sweep applied (id, name, author,
+version 0.1.0, `clonedFrom`, log prefixes). Nothing is installed on Cody's
+machine yet, and the repo is private.
+
+## What Kumiko is
+
+Kumiko replaces Omarchy's workspaces widget on the bar, to give Omarchy what
+Cody had on Windows with YASB (a bar) and komorebi (a tiling window manager):
+
+1. **Named workspaces** (Main, Media, Com, ...) shown on the bar.
+2. **App icons** for the windows on each workspace.
+3. **A separate layout button**, so clicking a workspace only switches to it
+   (Omarchy 4.5 cycles the layout when you click the workspace you're on,
+   which is easy to do by accident). Each workspace's layout is remembered
+   across restarts.
+4. **More tiling layouts:** Hyprland's dwindle (BSP), master, scrolling and
+   monocle, plus Grid, Columns and Rows from an optional Lua module.
+5. **Scenes:** a set of apps started onto one workspace, arranged.
+6. **Names other programs can see:** the names are Hyprland's own workspace
+   names, so Transom, Latch, `hyprctl` and any other tool read them.
+
+It is not a tiling window manager. Hyprland does the tiling; Kumiko adds a
+few layouts, a bar, and launching. It never edits the user's Hyprland config
+or `shell.json`, and takes no keys away from Omarchy.
+
+## The people and the projects around it
+
+- **Maintainer: Cody** (GitHub `cwilliams5`). Came to Linux from Windows and
+  knows Windows deeply. Explain Linux things plainly, with Windows
+  comparisons where they help. Cody reviews anything outward-facing
+  (publishing, posting, filing upstream) before it happens, and writes any
+  upstream bug report in his own words.
+- **Sister projects** (read their CLAUDE.md for interactions):
+  - **Transom** (`cwilliams5/omarchy-transom`), the bottom taskbar: already
+    reads `workspace.name` (`TasksModel.js:184`), so Kumiko's names reach it.
+  - **Latch** (`cwilliams5/omarchy-latch`), Alt+Tab: its workspaces view
+    prints the id (`views/WorkspacesBody.qml:90`); a one-line change in
+    Latch shows names. Latch owns Alt+Tab: never bind it.
+  - **Legend** (`cwilliams5/omarchy-legend`) owns Super+H. **Sash**
+    (`cwilliams5/omarchy-sash`) maximizes windows on Omarchy's floating
+    workspaces, so floating must stay Omarchy's own mode.
+- **On Cody's laptop:** working copy `~/Work/omarchy-kumiko`. Not installed
+  yet. At the first deploy, add it to Cody's dotfiles (`~/Work/dotfiles`,
+  chezmoi: `home/.chezmoidata/plugins.yaml`) and follow that repo's
+  CLAUDE.md.
+- **Origin:** a hard fork of **Konospaces** by Alec Xu
+  (`xvvhang/omarchy-konospaces-plugin`, MIT, forked at `ef08005`,
+  2026-11-19), itself derived from Omarchy's `omarchy.workspaces`. The full
+  history is kept; the original is the git remote `original`. It was chosen
+  after a review of 44 workspace plugins (2026-11-24) as the only one with
+  per-window icons and a separate, Omarchy-native layout button.
+
+## Identity
+
+- Name: Kumiko. Repo: `cwilliams5/omarchy-kumiko`.
+- Ids:
+  - plugin id `io.github.cwilliams5.kumiko`
+  - settings file `~/.config/omarchy/kumiko.json` (hand-editable, so dotfile
+    managers can track names and scenes)
+  - IPC target `kumiko` (plus `omarchy.workspaces`, see phase A4)
+  - log prefix `Kumiko`
+  - Lua module (phase D): `hypr/kumiko.lua`, global `kumiko`, layouts named
+    `lua:kumiko-grid`, `lua:kumiko-columns`, `lua:kumiko-rows`
+- Version: 0.1.0 (restarted from Konospaces' 1.4.3: a different product).
+- Branding: `branding/` (`python3 branding/build.py` regenerates it). See
+  BRANDING.md for words to avoid in later renames.
+
+## Layout
+
+```
+manifest.json            plugin manifest (bar-widget; clonedFrom omarchy.workspaces)
+Workspaces.qml           the widget: layout button, workspace chips, events, actions
+WorkspaceChip.qml        one workspace: label, icons, hover
+WorkspaceModel.js        pure grouping/labeling policy (tested)
+ApplicationResolver.qml  window → desktop entry → icon
+ApplicationIdentity.js   pure identity policy (tested)
+MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
+FiniteProcess.qml        runs a command through bounded_process.py
+bounded_process.py       Konospaces' supervisor for short-lived commands
+workspace-actions.py     focus/restore/layout actions + the mode-file watcher
+process-apps.py          PID → desktop entry fallback
+shaders/                 monochrome icon shader (.frag source + compiled .qsb)
+i18n/                    en, zh-CN strings
+test_*.js, test_*.py     Konospaces' unit tests
+TESTING.md               Konospaces' test log (before the fork)
+branding/                logo kit; icon.svg at the root is the app tile
+docs/PLAN.md             the development plan
+docs/research/           the native spike (names, Lua layouts, Super keys)
+```
+
+## Omarchy plugin design
+
+Decided at setup, with Cody. The `omarchy-plugin` skill
+(`~/.claude/skills/omarchy-plugin/`) has the reasons, the how-to and the
+Omarchy facts behind each answer.
+
+- **A top-bar widget? Yes, and it's the product.** Kumiko is its widget.
+  Its manifest declares `omarchy.clonedFrom: "omarchy.workspaces"`, so
+  Omarchy puts Kumiko in the built-in widget's place when it's enabled and
+  restores the built-in when it's disabled (`PluginRegistry.qml` 514-587).
+  Removing the widget is turning Kumiko off, and the stock widget comes back.
+- **Settings live in the plugin's own file,** `~/.config/omarchy/kumiko.json`.
+  The widget only views and edits it. Konospaces kept them in its bar entry
+  in `shell.json`, which Omarchy deletes on disable: phase A5 migrates them
+  once and stops reading the entry.
+
+## Rules that must not be broken (and why)
+
+1. **Names are Hyprland's own names; ids stay numbers.** Every tool sees a
+   real name, and Omarchy's Super+N, per-monitor blocks and layout files,
+   all keyed by id, keep working. (Spike: `default_name` and rename keep
+   id 3 and report "Media".)
+2. **Address workspaces by id, never by name.** A bare name in a dispatcher
+   fails ("Bad workspace"); `name:Media` creates a *different* workspace.
+   Names must be unique and never look like selectors (numbers, `next`,
+   `special…`, `+1`). (Spike.)
+3. **Layout state lives only in Omarchy's own mode files**
+   (`~/.local/state/omarchy/workspace-layouts/<id>.lua`, written as
+   `o.workspace_mode({ workspace = "N", mode = "..." })`). Never a parallel
+   store, never re-asserting rules. Two reviewed plugins wiped or clobbered
+   these files, undoing every Super+L choice.
+4. **No global key takeovers.** Add binds beside Omarchy's, acting only where
+   Kumiko applies (a Kumiko layout). A reviewed layout plugin unbound Omarchy's
+   lock key and Latch's Alt+Tab.
+5. **Never write the user's Hyprland config or `shell.json`.** The Lua
+   module loads only through a `require` line the user adds. Reviewed
+   plugins that edited `hyprland.lua` left lines behind that outlive an
+   uninstall.
+6. **Quote everything that reaches Lua or a shell.** Omarchy 4.5's
+   `hyprctl dispatch`/`eval` take Lua, and window titles are set by
+   whatever runs in the window (any web page). Use the Lua quoting function,
+   argv only, never a shell string.
+7. **Event-driven, no polling.** At most one short process per user action.
+   Most reviewed plugins polled every 1 to 5 seconds all day.
+8. **Custom layouts are selected as `lua:<name>`.** A plain name silently
+   gives dwindle. (Spike.)
+9. **Never launch test windows on a hidden workspace of the real desktop.**
+   They never draw, and Hyprland shows a "not responding" dialog. Use the
+   nested Hyprland (`docs/research/`), or a visible workspace after asking.
+10. **Floating is Omarchy's mode, not ours.** Titlebars, the dock and Sash
+    depend on it; Kumiko switches to it through Omarchy's own
+    `o.workspace_mode`, never by floating windows itself.
+
+## How it works, in one screen
+
+(Phase A1 fills this in, from reading every file.)
+
+## Platform facts this depends on (re-check after updates)
+
+Tested on Omarchy 4.5.0-3, Hyprland 0.56.2 (Lua config), Quickshell 0.3.2,
+Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
+
+- Omarchy's workspaces widget has no settings; clicking the active
+  workspace cycles dwindle → scrolling → floating (Super+L does the same,
+  `omarchy-hyprland-workspace-layout-toggle`). Each workspace's mode is
+  saved to `~/.local/state/omarchy/workspace-layouts/<id>.lua` and
+  reapplied at login (`default/hypr/workspace-modes.lua`).
+- `o.workspace_mode` passes any mode except `floating` to
+  `hl.workspace_rule({ workspace, layout })`, so `master`, `monocle` and
+  `lua:<name>` survive reboot through Omarchy's own file. The toggle sends
+  any unknown mode back to dwindle, and `omarchy-hyprland-workspace-layout-current`
+  can't read `lua:` names back (its `[a-z]*` pattern; upstream PR #15599).
+- `hyprctl workspaces -j` `.tiledLayout` misreports Lua layouts (shows the
+  first registered one); Lua's `hl.get_workspace(id).tiled_layout` is right.
+- Custom Lua layouts (`hl.layout.register`): Super+arrows (focus) and
+  Super+Shift+arrows (swap) work by geometry; Super+-/= (resize) does
+  nothing; `hl.dsp.layout("<msg>")` reaches the provider's `layout_msg`
+  (the way to add resizing). A rule naming a layout before it's registered
+  still applies once it is.
+- Per-monitor workspaces: each monitor has a block of ten ids (1-10, 11-20,
+  ...), state in `~/.local/state/omarchy/monitor-workspaces` on 4.5. **The
+  next Omarchy release moves it to `~/.local/state/omarchy/monitors/workspaces`**
+  (upstream `quattro`, 2026-10-18): read both.
+- `clonedFrom`: Omarchy resolves calls for the built-in's id to the enabled
+  clone (`shell.qml` `pluginOwnsTarget`, `omarchy-plugin-clone`), so
+  `omarchy-shell -q omarchy.workspaces refresh` (sent by Super+L) can reach
+  Kumiko if it answers to that target.
+- Qt 6.12 adds a QtQuick `Color` type: bare `Color.x` in plugin QML can
+  resolve to it. Use `import qs.Commons as Commons` + `Commons.Color`.
+- Hyprland 0.57 (not yet in Arch) deprecates `on_created_empty` and splits
+  workspace names into addressable and display names: re-check names then.
+- Hyprland 0.56.2 can leave a window's content smaller than its tile after a
+  resize (any layout; fixed upstream for 0.57). Watch for it in phase D.
+
+## Working on it
+
+(Phase A fills this in: the unit tests, the offscreen widget harness, the
+nested Hyprland, how to deploy to the bar and back.)
+
+## Credits
+
+Everything Kumiko builds on or borrows from. Add each one when it lands, not
+at release. The README's "Built on" section is made from this list.
+
+- Konospaces by Alec Xu: the code Kumiko is forked from: icons, the separate
+  layout button, per-monitor labels, Lua quoting
+  (https://github.com/xvvhang/omarchy-konospaces-plugin, MIT)
+- Omarchy's `omarchy.workspaces` widget, which Konospaces is derived from
+  (https://github.com/omacom/omarchy, MIT)
+- komorebi and YASB, the Windows tools whose workflow Kumiko brings to
+  Omarchy (ideas only, no code)
+
+## Distribution
+
+The Omarchy plugin marketplace, as a normal bar widget: names, icons, the
+layout button and scenes need no Hyprland config. The extra layouts (Grid,
+Columns, Rows, and their resize keys) must run inside Hyprland, which the
+marketplace can't ship, so they're an optional Lua module in this repo, loaded
+by one `require` line the README's optional setup gives (as Transom documents
+its Super+M bind). Without it, the picker offers Hyprland's built-in layouts
+only. Rejected: a clone-and-`install.sh` project (no marketplace), and
+loading the Lua into Hyprland from the plugin after every reload (the layouts
+drop out for a moment on each reload). Decided with Cody, 2026-11-24.
+
+## Releasing
+
+1. CLAUDE.md current (status, rules, platform facts, Credits).
+2. The `go-public` skill: README and media, independent reviews, the privacy
+   scan last, then publish and distribute.
+
+## Voice and conventions
+
+Plain, practical, Windows terms where they help, no hype, no emoji.

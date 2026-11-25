@@ -10,7 +10,7 @@ import "WorkspaceModel.js" as Policy
 
 BarWidget {
   id: root
-  moduleName: "konochi.konospaces"
+  moduleName: "io.github.cwilliams5.kumiko"
   readonly property real iconSize: Style.space(16)
   readonly property string displayMode: setting("displayMode", "icons")
   readonly property bool textMode: displayMode === "text"
@@ -141,7 +141,7 @@ BarWidget {
   }
 
   IpcHandler {
-    target: "konochi.konospaces"
+    target: "kumiko"
     function status(): string { return JSON.stringify(root.diagnostics()) }
     function refresh(): void { root.broadcast("refresh") }
   }
@@ -165,7 +165,7 @@ BarWidget {
     command: ["python3", root.actionScript, "watch-modes"]
     running: true
     stdout: SplitParser { onRead: data => root.refreshMode() }
-    stderr: SplitParser { onRead: data => console.warn("Konospaces layout watcher:", data) }
+    stderr: SplitParser { onRead: data => console.warn("Kumiko layout watcher:", data) }
   }
   Timer {
     id: monitorRefresh
@@ -182,7 +182,7 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try { root.monitors = JSON.parse(text) }
-        catch (error) { console.warn("Konospaces: monitor query failed", error) }
+        catch (error) { console.warn("Kumiko: monitor query failed", error) }
       }
     }
     stderr: StdioCollector {
@@ -191,7 +191,7 @@ BarWidget {
     onExited: function(code) {
       if (code !== 0) {
         if (!root.monitorError) root.monitorError = "Monitor query exited with code " + code
-        console.warn("Konospaces:", root.monitorError)
+        console.warn("Kumiko:", root.monitorError)
       }
       if (again) { again = false; monitorRefresh.restart() }
     }
@@ -231,7 +231,7 @@ BarWidget {
     onExited: function(code) {
       if (code !== 0) {
         if (!root.layoutError) root.layoutError = "Layout query exited with code " + code
-        console.warn("Konospaces:", root.layoutError)
+        console.warn("Kumiko:", root.layoutError)
       }
       if (workspace !== root.activeWorkspaceId || generation !== root.modeGeneration) modeRefresh.restart()
     }
@@ -244,7 +244,7 @@ BarWidget {
     onExited: function(code) {
       if (code !== 0) {
         if (!root.actionError) root.actionError = "Action exited with code " + code
-        console.warn("Konospaces action:", root.actionError)
+        console.warn("Kumiko action:", root.actionError)
       }
       Hyprland.refreshMonitors()
       Hyprland.refreshWorkspaces()

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "konochi.konospaces",
-  "name": "Konospaces",
-  "version": "1.4.3",
-  "author": "alec",
+  "id": "io.github.cwilliams5.kumiko",
+  "name": "Kumiko",
+  "version": "0.1.0",
+  "author": "Cody Williams",
   "license": "MIT",
-  "description": "Monitor-local workspaces, layout controls, overlay indicators, and minimized-window recovery",
+  "description": "Workspaces for the Omarchy bar: names, app icons, a layout button, more tiling layouts, and scenes.",
   "kinds": [
     "bar-widget"
   ],
@@ -13,9 +13,12 @@
     "barWidget": "Workspaces.qml"
   },
   "barWidget": {
-    "displayName": "Konospaces",
+    "displayName": "Kumiko",
     "description": "Workspace numbers and live application icons or names",
     "category": "Compositor",
     "allowMultiple": false
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.workspaces"
   }
 }

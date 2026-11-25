@@ -1,3 +1,6 @@
+> Konospaces' test log, kept from before the fork (Kumiko starts at 0.1.0).
+> Ids and names below are Konospaces'.
+
 # Validation record
 
 ## 1.4.2 — 2026-11-12

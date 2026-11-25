@@ -1,0 +1,155 @@
+# Kumiko: development plan
+
+Written 2026-11-24 after naming and setup. It's the source of truth for what's
+left: a session that starts cold (after a context compaction, or a different
+Claude) reads CLAUDE.md, then this, and carries on from the first unchecked
+item. Update it as you go: tick items, add what you learn, and keep the log at
+the end.
+
+## Goal
+
+Kumiko replaces Omarchy's workspaces widget: named workspaces with app icons,
+a separate layout button and picker that saves through Omarchy's own files,
+Grid/Columns/Rows as an optional Lua module that answers the same Super keys,
+and scenes. Event-driven, no Python, no config edits, no key takeovers. Ready
+for the marketplace (`go-public`).
+
+## Decisions already made (don't re-litigate)
+
+- **Hard fork of Konospaces** (MIT, `ef08005`), named Kumiko, id
+  `io.github.cwilliams5.kumiko`, version 0.1.0, `clonedFrom:
+  "omarchy.workspaces"`. Branding locked: Shoji mark, Matcha palette.
+- **Distribution:** marketplace plugin; extra layouts as an optional Lua
+  module loaded by one documented `require` line (CLAUDE.md, Distribution).
+- **Names:** kept in `~/.config/omarchy/kumiko.json`, applied as Hyprland's
+  own names (rename when a workspace is created); ids stay numeric; unique;
+  never selector-like.
+- **Layouts:** Hyprland's dwindle, master, scrolling, monocle, plus Omarchy's
+  floating mode, plus Kumiko's Grid, Columns, Rows. Not a tiling window
+  manager: nothing more.
+- **Layout state:** only Omarchy's mode files, written the way Omarchy's
+  toggle writes them. Never a parallel store; never re-asserted.
+- **Keys:** the extras answer Omarchy's Super keys. Focus and swap work
+  natively; resize comes from extra binds beside Omarchy's that send
+  `hl.dsp.layout(...)` and act only on Kumiko-layout workspaces. No key is
+  unbound or taken. No default binds for the picker (Super+Alt+M and
+  Super+Alt+O are free, for the README's optional setup).
+- **Mouse:** dragging a window edge won't resize a Kumiko layout. Accepted.
+
+## Phases
+
+### A. Make it Kumiko (foundation)
+
+- [ ] A1 Read every file; write CLAUDE.md "How it works" and "Working on it".
+  Run Konospaces' unit tests (`node test_*.js`, `python3 -m pytest` or
+  `python3 test_*.py`); fix `test_workspace_actions.py`'s hard-coded
+  `dir='/tmp/opencode'`. Check `shaders/monochrome.frag.qsb` is the compiled
+  `.frag` (rebuild it with `qsb` and compare), since it's a binary blob.
+- [ ] A2 **No Python.** Replace `bounded_process.py`/`FiniteProcess.qml`,
+  `workspace-actions.py` and `process-apps.py` with Quickshell `Process`
+  (argv), the Hyprland module's events, and a `FileView` watch on
+  `workspace-layouts/`. Measure CPU per workspace switch before and after
+  (Konospaces: ~20 ms of Python start-up per switch, plus a resident watcher).
+- [ ] A3 Read both per-monitor state paths (4.5 and the next release).
+- [ ] A4 `clonedFrom`: verify enabling swaps Kumiko into the built-in's place
+  and disabling restores it; add a second IPC handler, target
+  `omarchy.workspaces`, so Super+L's `omarchy-shell -q omarchy.workspaces
+  refresh` reaches Kumiko. Test with `omarchy-shell`.
+- [ ] A5 Settings to `~/.config/omarchy/kumiko.json` per the omarchy-plugin
+  skill's `settings.md`: read before save, never save over an unreadable
+  file, keep unknown keys, migrate the bar entry's values once.
+- [ ] A6 Qt 6.12: the two bare `Color.foreground` fallbacks
+  (`WorkspaceChip.qml:23`, `MinimizedStrip.qml:43`) to `Commons.Color`.
+- [ ] A7 An offscreen widget test harness, from Transom's
+  `tests/widget.test.sh` (omarchy-plugin skill, `testing.md`).
+- [ ] A8 First deploy to Cody's bar (ask first; record and restore
+  `shell.json`; dotfiles entry; `chezmoi status` clean).
+
+### B. Names (goals 1 and 6)
+
+- [ ] B1 `names` in `kumiko.json`, by monitor-local slot (1-10). Apply with
+  `hl.dsp.workspace.rename` at start and on `createworkspacev2`; validate
+  (unique, not numeric or selector-like, length); quote for Lua.
+- [ ] B2 The bar shows configured names for empty workspaces too (as YASB
+  does), number optional.
+- [ ] B3 Edit names from the widget (a small rename field or panel); writes
+  `kumiko.json`.
+- [ ] B4 Two monitors and renumbering: a rename travels with a workspace when
+  Omarchy renumbers it, so avoid duplicate names. Test in the nested
+  Hyprland with two outputs.
+- [ ] B5 Latch shows names (`views/WorkspacesBody.qml:90`): in Latch's repo,
+  under Latch's rules. Confirm Transom shows them.
+
+### C. Layout button and picker (goals 3 and 4)
+
+- [ ] C1 Left-click cycles like Super+L (Omarchy's toggle); right-click (or a
+  small arrow) opens a picker: dwindle, master, monocle, scrolling, floating,
+  plus Kumiko's layouts when the Lua module is loaded (`hyprctl eval 'return
+  kumiko ~= nil'`).
+- [ ] C2 The picker writes Omarchy's mode file and applies it through
+  `o.workspace_mode`, exactly as the toggle does, then refreshes the bar and
+  dock (`omarchy-shell -q omarchy.workspaces refresh`, `... omarchy.dock
+  refresh`). Floating stays Omarchy's mode. Verify reboot restores master and
+  `lua:kumiko-grid`.
+- [ ] C3 Read the real layout from Lua `tiled_layout` and the mode file, not
+  `hyprctl .tiledLayout` or `-current` (both wrong for Lua layouts).
+- [ ] C4 Glyphs for master, monocle, grid, columns, rows.
+- [ ] C5 (Maybe) master's per-workspace orientation for komorebi's stack
+  variants (`layout_opts`).
+
+### D. Extra layouts (optional Lua module, goal 4)
+
+- [ ] D1 `hypr/kumiko.lua`: `hl.layout.register` for `kumiko-grid` (fills the
+  last row; donor idea: qempexe/omarchy-tableau's Mosaic, MIT), `kumiko-columns`,
+  `kumiko-rows`.
+- [ ] D2 Resize: weights per workspace changed through `layout_msg`; extra
+  binds on Omarchy's Super+-/= combos that act only on Kumiko layouts. Verify
+  with real keys that both binds fire (simulated keys never trigger binds:
+  test the action with `hyprctl`, Cody presses the keys).
+- [ ] D3 Focus and swap on 3, 5 and 6 windows (the spike only tested 2x2);
+  window order after a config reload.
+- [ ] D4 README optional setup: the one `require` line.
+- [ ] D5 Watch for Hyprland 0.56.2's content-smaller-than-tile bug.
+
+### E. Scenes (goal 5)
+
+- [ ] E1 Design with Cody: what a scene is (name, workspace, layout, ordered
+  apps as desktop entries or commands, how each window is matched).
+- [ ] E2 Launch: set the mode first, then the apps in slot order as argv
+  through `uwsm-app`, with `hl.dsp.exec_cmd(cmd, { workspace = "N silent" })`.
+  Single-instance apps (Chrome and its web apps) need class-based placement.
+  Donors to read first: bjarneo/omarchy-workspace-layout (slot engine,
+  pins as window rules, learning a web app's real class), felipecpaiva/omaplace
+  (`js/AppResolve.js`, `lua/tickets.lua`), imRYiUK/omarchy-workspace-profiles
+  (dwindle tree builder). Lesson: never build dwindle splits depth-first.
+- [ ] E3 UI: scenes in the widget's menu; capture the current workspace as a
+  scene.
+
+### F. Hardening
+
+- [ ] F1 strict-review rounds until clean (land all planned work first).
+- [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
+
+### Release prep (go-public)
+
+- [ ] CLAUDE.md current: status, rules, platform facts, Credits
+- [ ] Then run the `go-public` skill
+
+## Testing
+
+- Unit tests: Konospaces' JS and Python tests now; the pure JS ones stay
+  after A2.
+- The widget offscreen (A7), never on Cody's live bar without asking.
+- Hyprland behavior in a hidden nested Hyprland (Latch's `tests/nested.sh`
+  approach: headless outputs, its own D-Bus, nothing on the real desktop
+  moves). Copy the harness into `tests/` in phase A.
+- Live checks on the bar: record `~/.config/omarchy/shell.json` first,
+  restore after, then `chezmoi status` in `~/Work/dotfiles`.
+- Keybinds: Cody presses real keys; simulated keys don't trigger binds.
+
+## Log
+
+- 2026-11-24: Workspace plugin review (44 repos) picked Konospaces as the
+  base; native spike verified names, Lua layouts and the Super keys
+  (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
+  private with Konospaces' full history; rename sweep done. Next: A1.

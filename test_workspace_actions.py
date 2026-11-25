@@ -149,7 +149,7 @@ class WorkspaceActionTests(unittest.TestCase):
         self.assertIn('fixedWidth: strip.hostWidget.vertical ? strip.hostWidget.barSize : naturalContentWidth', strip)
 
     def test_event_driven_mode_watcher(self):
-        with tempfile.TemporaryDirectory(prefix='konospaces-watch-', dir='/tmp/opencode') as tmp:
+        with tempfile.TemporaryDirectory(prefix='kumiko-watch-', dir='/tmp/opencode') as tmp:
             directory = Path(tmp) / 'omarchy/workspace-layouts'
             directory.mkdir(parents=True)
             process = subprocess.Popen(['/usr/bin/python3', str(ROOT / 'workspace-actions.py'), 'watch-modes'],
