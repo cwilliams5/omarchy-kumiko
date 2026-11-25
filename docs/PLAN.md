@@ -135,7 +135,34 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   workspace: a setting, off by default (today an icon click = a workspace
   click, which Cody wants as the default).
   *Done:* `iconClickFocusesWindow` (off); a MouseArea per icon dispatches `Policy.focusWindow` (focus + raise, tested in real Lua).
-- [ ] U7 Cody's "lots of little tweaks": ask for the list, add items here.
+- [ ] U7 Cody's tweak list (2026-11-25, before the overnight run). The model
+  is his YASB bar on Windows: compact, clear, the active workspace a pill
+  (screenshots outside the repo: `~/Work/kumiko-data/u7/yasb-windows.png`
+  and `kumiko-2026-11-25.png`, today's bar: big grey icons, several
+  generic fallback icons, and so wide that "Game" runs under the clock).
+  Easy and medium items overnight; anything hard waits for him. His words,
+  as settings:
+  - Layout ("mode") button left or right: exists (U2, `layoutButtonSide`).
+  - Workspace chip shows: name | icons | both.
+  - Which icons show: all | unminimized | active only (the workspace's
+    focused window).
+  - Icons on which workspaces: all | active only | inactive only.
+  - Sort icons: alphabetical | most recently used | launch order.
+  - Dim icons: all but the active window | inactive workspaces | none.
+  - Which icons are in colour: active window only | active workspace only |
+    all.
+  - Colour type: true colour | grayscale (to match Omarchy's bar) | theme
+    (see how Transom does it).
+  - Active window override: none | true colour.
+  - Include the number with the name (`1 Main`): yes | no.
+  - Padding: between icons, between workspaces; "smoosh things down".
+  - Hover tooltip optional.
+  - Highlight the current workspace (YASB's pill) and a hover state on the
+    others.
+  - A click on an icon activates that exact window: exists (U6,
+    `iconClickFocusesWindow`, off by default).
+  Found in the screenshot, fix too: generic icons for apps that have one,
+  and the widget overrunning the bar's centre.
 - [x] U8 **A settings panel** for all of these, built from Omarchy's panel
   kit (Transom's top-bar dropdown is the model: `BarWidget.qml`,
   `KeyboardPanel`, `ToggleSwitch`, `Dropdown`). **Decided (Cody,
