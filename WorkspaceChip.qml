@@ -20,9 +20,12 @@ WidgetButton {
     : group.minimized ? (group.windows || []).map(function(w) { return { window: w, minimized: true } })
     : hostWidget.chipEntries(group, shown)
   readonly property bool marksShown: entries.length > 0
-  readonly property string workspaceGlyph: group.minimized ? "" : hostWidget.workspaceIcon(group)
-  // chipShows "windows" hides the name, unless there are none to show.
-  readonly property bool nameShown: !group.minimized && (hostWidget.chipShows !== "windows" || !marksShown)
+  readonly property bool overlay: Policy.kind(group.name) === "overlay"
+  // chipShows "windows" hides the name, unless there are none to show; a
+  // special workspace's glyph goes with specialWorkspaces "icons" the same way.
+  readonly property bool nameShown: !group.minimized
+    && ((overlay ? hostWidget.specialWorkspaces === "both" : hostWidget.chipShows !== "windows") || !marksShown)
+  readonly property string workspaceGlyph: nameShown ? hostWidget.workspaceIcon(group) : ""
   readonly property bool hovered: tooltipHovered
   bar: hostWidget.bar
   text: nameShown ? hostWidget.workspaceLabel(group) : ""

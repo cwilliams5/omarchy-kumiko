@@ -32,7 +32,7 @@
   "optMenu": "Menu",
   "optCycle": "Cycle",
   "setSlots": "Always show workspaces 1 to",
-  "setShowSpecial": "Scratchpad and console",
+  "setShowSpecial": "Scratchpad and console chips",
   "setIconSize": "Icon size",
   "setIconSpacing": "Icon spacing",
   "setIconClick": "Clicking an icon focuses its window",
@@ -85,5 +85,6 @@
   "optNone": "None",
   "setWorkspaceSpacing": "Workspace spacing",
   "setChipPadding": "Padding in a workspace",
-  "setLabelGap": "Name to icons"
+  "setLabelGap": "Name to icons",
+  "optOff": "Off"
 }

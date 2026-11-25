@@ -49,7 +49,7 @@ Item {
     Object.assign(choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]]), { section: t("sectionBar") }),
     choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
     { key: "slots", type: "number", label: t("setSlots"), from: 0, to: 10 },
-    { key: "showSpecialWorkspaces", type: "toggle", label: t("setShowSpecial") },
+    choice("specialWorkspaces", "setShowSpecial", [["both", "optBoth"], ["icons", "optIcons"], ["none", "optOff"]]),
     Object.assign(choice("chipShows", "setChipShows", [["both", "optBoth"], ["name", "optName"], ["windows", "optWindows"]]), { section: t("sectionWorkspaces") }),
     { key: "showNumber", type: "toggle", label: t("setShowNumber") },
     choice("activeStyle", "setActiveStyle", [["pill", "optPill"], ["fill", "optFill"], ["outline", "optOutline"], ["bold", "optBold"]]),

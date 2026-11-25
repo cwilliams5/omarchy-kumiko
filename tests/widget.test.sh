@@ -400,15 +400,15 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "it has a row for each option, the names and the file" "layoutButtonSide layoutClick slots showSpecialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "it has a row for each option, the names and the file" "layoutButtonSide layoutClick slots specialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
 ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
 check "U2: right puts the layout button after the workspaces" "right|true" "$(fileval layoutButtonSide)|$(ipc view | jq -r .right)"
-ipc panelCursor showSpecialWorkspaces >/dev/null
-check "U4: special workspace chips show by default" yes "$([[ $(ipc view | jq -r .overlays) -gt 0 ]] && echo yes || echo no)"
+ipc panelCursor specialWorkspaces >/dev/null
+check "U4/U7: special workspace chips are off by default" 0 "$(ipc view | jq -r .overlays)"
 ipc panelActivate >/dev/null; settle
-check "U4: switched off, they're gone" "false|0" "$(fileval showSpecialWorkspaces)|$(ipc view | jq -r .overlays)"
+check "U4: turned on (glyph and icons), they show" "both|yes" "$(fileval specialWorkspaces)|$([[ $(ipc view | jq -r .overlays) -gt 0 ]] && echo yes || echo no)"
 size0=$(ipc view | jq -r .iconSize)
 ipc panelCursor iconSize >/dev/null; ipc panelAdjust 4 >/dev/null; settle
 check "U5: icon size saved" 20 "$(fileval iconSize)"
@@ -567,6 +567,13 @@ setcfg '.chipShows = "both" | .activeStyle = "outline"'
 check "U7: an outline" outline "$(chip Seven | jq -r .highlight)"
 setcfg '.activeStyle = "bold"'
 check "U7: bold only: no box" none "$(chip Seven | jq -r .highlight)"
+setcfg '.specialWorkspaces = "both"'
+check "U7: the scratchpad chip: its glyph and its window's icon" "true|1" "$(chip special:scratchpad | jq -r '"\(.nameShown)|\(.icons | length)"')"
+setcfg '.specialWorkspaces = "icons"'
+check "U7: icons only: no glyph" "false|1" "$(chip special:scratchpad | jq -r '"\(.nameShown)|\(.icons | length)"')"
+setcfg '.specialWorkspaces = "none"'
+check "U7: none: no chip" null "$(chip special:scratchpad)"
+setcfg '.specialWorkspaces = "both"'
 check "U7: tooltips on (the default)" true "$(chip Seven | jq -r .tooltip)"
 setcfg '.tooltips = false'
 check "U7: tooltips off" false "$(chip Seven | jq -r .tooltip)"
@@ -586,6 +593,11 @@ check "U7: and not in the strip" no "$(ipc chips | jq -r --arg a "$uc" 'if any(.
 ndispatch 'hl.dsp.focus({ workspace = "1" })'
 ipc restoreTo uc 7 >/dev/null; settle 1.5
 check "U7: its icon brings it back to workspace 7, focused" "7|uc" "$(nrun hyprctl activewindow -j | jq -r '"\(.workspace.id)|\(.title)"')"
+[[ $(ipc settingsPanel | jq -r .open) == true ]] && qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
+qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
+check "omarchy-shell kumiko settings opens the settings panel" true "$(ipc settingsPanel | jq -r .open)"
+qs ipc -p "$dir/cfg" call kumiko settings >/dev/null 2>&1; settle 0.3
+check "and again closes it" false "$(ipc settingsPanel | jq -r .open)"
 setcfg '.iconsShown = "unminimized" | .tooltips = true | .activeStyle = "pill" | del(.chipPadding, .iconSpacing, .labelGap, .iconColour, .colourType, .dimIcons, .iconSort)'
 
 # --- safety and health

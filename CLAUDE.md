@@ -12,18 +12,18 @@ Cody's work setup.
 
 In development, **installed and in daily use on Cody's bar** (since
 2026-11-24, in place of Omarchy's workspace widget). Done (`docs/PLAN.md`):
-phase A (foundation), U1-U6 and U8 (Cody's first-use options, the settings
-panel), B (names: Main, Media, Com, RDP, Game on his machine), C1/C2/C4 (the
-layout menu), D1/D2/D4 (Grid, Columns, Rows; installed with `install.sh`,
-resizing confirmed with Cody's real keys). **Next: D5** (layout sizes survive
-a config reload, for the session; small), **then phase E, patterns**, designed
-with Cody in `docs/PATTERNS.md`, from E1. Also open: D3's
-leftovers, U7 (Cody's tweak list, not sent yet), F (strict review). The repo is
-private; the marketplace comes after F, through `go-public`.
+phase A (foundation), U (Cody's options, the settings panel, and U7: his
+YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
+his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
+installed with `install.sh`, resizing confirmed with Cody's real keys).
+**Next: D5** (layout sizes survive a config reload, for the session), **then
+phase E, patterns**, designed with Cody in `docs/PATTERNS.md`, from E1. Also
+open: D3's leftovers, C3, F (strict review). The repo is private; the
+marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (5 suites),
 `lua tests/layouts.test.lua` (80), `tests/install.sh` (20),
-`tests/widget.test.sh` (126, about 3 minutes).
+`tests/widget.test.sh` (160, about 3 minutes).
 
 ## What Kumiko is
 
@@ -86,7 +86,7 @@ or `shell.json`, and takes no keys away from Omarchy.
 - Ids:
   - plugin id `io.github.cwilliams5.kumiko`
   - settings file `~/.config/omarchy/kumiko.json` (hand-editable, so dotfile
-    managers can track names and scenes)
+    managers can track names and patterns)
   - IPC target `kumiko` (plus `omarchy.workspaces`, see phase A4)
   - log prefix `Kumiko`
   - Lua module (phase D): `hypr/kumiko.lua`, global `kumiko`, layouts named
@@ -100,7 +100,8 @@ or `shell.json`, and takes no keys away from Omarchy.
 ```
 manifest.json            plugin manifest (bar-widget; clonedFrom omarchy.workspaces)
 Workspaces.qml           the widget: layout button, workspace chips, events, actions
-WorkspaceChip.qml        one workspace: label, icons, hover
+WorkspaceChip.qml        one workspace: label, icons, highlight, hover
+AppIcon.qml              one app icon: true colour, grayscale, theme or plain; faded
 SettingsStore.qml        kumiko.json: read, watch, re-read before save, problems
 Settings.js              pure settings: spec, read, merge, the old bar entry
 WorkspaceModel.js        pure policy: grouping, labels, block file, every
@@ -116,7 +117,8 @@ install.sh, uninstall.sh link hypr/kumiko.lua and add/remove its hyprland.lua bl
 tests/layouts.test.lua   the layout math and wiring in real Lua (lua tests/layouts.test.lua)
 tests/install.sh         the installer round trip + the block in a nested Hyprland
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
-shaders/                 monochrome icon shader (.frag source + compiled .qsb)
+shaders/                 icon shaders (.frag source + compiled .qsb): monochrome
+                         (plain icons), tint (grayscale and theme, from Transom)
 i18n/                    en, zh-CN strings
 test_*.js                unit tests (node); test_dispatch.js runs dispatches
                          in a real Lua against a recording stand-in
@@ -229,26 +231,44 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   app URLs, then a relaxed match). Only windows still unmatched are looked
   up by executable: one `find /proc/<pid>/exe ... -printf` call when that
   set changes, matched by path, then basename (`processMatches`). Icons
-  come from `Quickshell.iconPath`, tinted by `shaders/monochrome.frag.qsb`
-  (byte-identical to a rebuild of the `.frag`, checked 2026-11-24).
+  come from `Quickshell.iconPath`. Each icon is drawn by `AppIcon.qml` in one
+  of four looks: true colour, grayscale or theme accent
+  (`shaders/tint.frag`, Transom's), or plain, the bar's text colour
+  (`shaders/monochrome.frag`, byte-identical to a rebuild, checked
+  2026-11-24), and maybe faded.
+- **Which icons, in what order, how they look** (U7): pure functions in
+  `WorkspaceModel.js`: `shownWindows` (iconsShown, iconsOn, iconSort),
+  `iconLook` (iconColour, colourType, focusedTrueColour), `iconDimmed`
+  (dimIcons). Launch order is Hyprland's own window order; "recent" comes
+  from `activewindowv2` events (`focusOrder`), then Hyprland's
+  `focusHistoryID` for windows not focused since Kumiko started. With
+  iconsShown "all", a minimized window (Omarchy 4.5 moves it to
+  `special:minimized` with an `omarchy-minimized-from-<id>` tag) shows faded
+  on its home workspace, and its icon restores it there; the rest stay in the
+  strip at the end. The workspace in view is highlighted (activeStyle pill,
+  fill, outline, bold) in the theme's accent, with a faint hover fill.
 - **Clicks** are one `hyprctl dispatch` each, built in `WorkspaceModel.js`:
   a workspace of this monitor's block through Omarchy's own
   `o.workspaces.focus(slot, monitor)`, a guest by id, a special workspace by
   `toggle_special`, a minimized window moved back by id, focused and raised
   (as Omarchy's dock does). Several steps go as one Lua function
   (`chunk`). Every process runs under `timeout`.
-- **Settings** (`Settings.js` SPEC: display mode, layout button side and
-  click, always-shown slots, special workspace chips, icon size and spacing,
-  icon click focuses its window, name width) are edited in the settings panel
-  (`SettingsPanel.qml`, right-click anywhere on Kumiko) and live in `~/.config/omarchy/kumiko.json`,
+- **Settings** (`Settings.js` SPEC: layout button side and click, what a
+  workspace shows, the number with the name, always-shown slots, special
+  workspace chips (both, icons, none: off by default), the highlight, hover, tooltips, U7's icon options, icon
+  size, icon click focuses its window, four spacings, name width) are edited
+  in the settings panel (`SettingsPanel.qml`: right-click anywhere on Kumiko,
+  or `omarchy-shell kumiko settings`; sections, scrolls with the cursor) and
+  live in `~/.config/omarchy/kumiko.json`,
   through `SettingsStore.qml` (file I/O, one per widget instance) and
   `Settings.js` (pure: read, merge, the old bar entry). A file Kumiko can't
   read pauses saving and is notified once, by the first monitor's bar, and
   shown in the layout button's tooltip; unknown keys and bad values are kept;
   the file is read again before every save, and a change that depends on the
   settings (a toggle) is computed after that read; a failed save rolls back
-  and says so; a Konospaces-era bar entry is copied in once. Nothing is ever
-  written to `shell.json`.
+  and says so; a Konospaces-era bar entry is copied in once. `displayMode`
+  (one key before U7) still reads as what it meant, for keys the file doesn't
+  set. Nothing is ever written to `shell.json`.
 - **Names** (B1, B2): `names` in `kumiko.json`, by workspace number
   (`{ "1": "Main" }`; a second monitor's are 11-20). `Settings.readNames`
   checks them (the allow-list in `docs/review-notes.md`); the notifying bar
@@ -260,7 +280,8 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   paths) keeps its home name. Each monitor's block belongs to the physical
   monitor (Omarchy keeps make/model/serial → block), so names by number are
   per-screen names (Cody's choice, B4).
-- **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`),
+- **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`;
+  `settings`, the panel on the focused monitor's bar),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`
   (no process) and, for a workspace not seen since the last refresh, one
@@ -319,9 +340,9 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   (`test_static.js` fails on a bare `Color.` or any Python in the QML).
   `test_dispatch.js` needs a `lua` binary (`/usr/bin/lua`) to check quoting
   against a real parser; without one it says SKIP.
-- **The shader:** after editing `shaders/monochrome.frag`, rebuild with
-  `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/monochrome.frag.qsb shaders/monochrome.frag`.
-- **The widget test** (`tests/widget.test.sh`, about 20 s): the real
+- **The shaders:** after editing `shaders/<name>.frag`, rebuild with
+  `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/<name>.frag.qsb shaders/<name>.frag`.
+- **The widget test** (`tests/widget.test.sh`, about 3 minutes): the real
   `Workspaces.qml` on Qt's offscreen platform, connected to a hidden nested
   Hyprland (`tests/nested.sh`, NESTED_OMARCHY=1) that runs Omarchy's own
   workspace modules: per-monitor blocks (TEST-A has 1-10, TEST-B 11-20),
@@ -369,7 +390,7 @@ at release. The README's "Built on" section is made from this list.
 ## Distribution
 
 The Omarchy plugin marketplace, as a normal bar widget: names, icons, the
-layout button and scenes need no Hyprland config. The extra layouts (Grid,
+layout button and patterns need no Hyprland config. The extra layouts (Grid,
 Columns, Rows, and their resize keys) must run inside Hyprland, which the
 marketplace can't ship, so they're an optional Lua module in this repo, loaded
 by one `require` line the README's optional setup gives (as Transom documents

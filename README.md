@@ -6,7 +6,7 @@
 </h1>
 
 Workspaces for the Omarchy bar: names, app icons, a layout button, more tiling
-layouts, and scenes.
+layouts, and patterns (saved workspace arrangements).
 
 **In development.** Kumiko is a hard fork of
 [Konospaces](https://github.com/xvvhang/omarchy-konospaces-plugin) by Alec Xu

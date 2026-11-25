@@ -26,8 +26,11 @@ var SPEC = {
   // Workspaces 1..slots of each monitor always show, empty or not, like
   // Omarchy's widget (0: only those with windows, and the active one).
   slots: { type: "int", min: 0, max: 10, fallback: 5 },
-  // Chips for special workspaces: the scratchpad, Quake console and others (U4).
-  showSpecialWorkspaces: { type: "bool", fallback: true },
+  // Chips for special workspaces (the scratchpad, Quake console and others):
+  // their glyph and the icons of the windows in them, the icons only (the
+  // glyph when there are none), or no chip. Off by default (Cody, U7: on
+  // since U4, "a cool idea, but it should be behind an option").
+  specialWorkspaces: { type: "enum", values: ["both", "icons", "none"], fallback: "none" },
   // The workspace in view: a pill (accent border and fill, as YASB draws
   // it), a fill, an outline, or bold text only (U7).
   activeStyle: { type: "enum", values: ["pill", "fill", "outline", "bold"], fallback: "pill" },
@@ -79,14 +82,24 @@ var SPEC = {
 }
 
 // Before U7, one key, displayMode, chose icons, app names, full-colour icons
-// or nothing. A file (or a Konospaces bar entry) that still has it reads as
-// what it meant, for each key the file doesn't set itself. It stays in the
+// or nothing, and showSpecialWorkspaces (true/false) the special workspace
+// chips. A file (or a Konospaces bar entry) that still has them reads as what
+// they meant, for each key the file doesn't set itself. They stay in the
 // file, untouched, like any key Kumiko doesn't use.
 var LEGACY_DISPLAY_MODES = {
   icons: {},
   text: { windowsAs: "names" },
   original: { iconColour: "all", colourType: "true" },
   none: { chipShows: "name" }
+}
+function legacy(parsed) {
+  var out = {}
+  if (has(parsed, "displayMode") && has(LEGACY_DISPLAY_MODES, parsed.displayMode)) {
+    var mapped = LEGACY_DISPLAY_MODES[parsed.displayMode]
+    for (var key in mapped) out[key] = mapped[key]
+  }
+  if (typeof parsed.showSpecialWorkspaces === "boolean") out.specialWorkspaces = parsed.showSpecialWorkspaces ? "both" : "none"
+  return out
 }
 
 // --- Workspace names (B1). An allow-list, checked before anything else: a
@@ -168,8 +181,8 @@ function read(text) {
     return { settings: defaults(), raw: null, problems: ["it isn't a JSON object ({ ... })"], warnings: [] }
   }
   var settings = defaults(), warnings = []
-  var legacy = has(parsed, "displayMode") && has(LEGACY_DISPLAY_MODES, parsed.displayMode) ? LEGACY_DISPLAY_MODES[parsed.displayMode] : {}
-  for (var old in legacy) if (!has(parsed, old)) settings[old] = legacy[old]
+  var old = legacy(parsed)
+  for (var name in old) if (!has(parsed, name)) settings[name] = old[name]
   for (var key in SPEC) {
     if (!has(parsed, key)) continue
     if (SPEC[key].type === "names") {

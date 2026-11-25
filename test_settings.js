@@ -10,7 +10,7 @@ const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
 assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutClick: 'menu', chipShows: 'both', windowsAs: 'icons',
-  showNumber: false, slots: 5, showSpecialWorkspaces: true, activeStyle: 'pill', hoverHighlight: true, tooltips: true,
+  showNumber: false, slots: 5, specialWorkspaces: 'none', activeStyle: 'pill', hoverHighlight: true, tooltips: true,
   iconsShown: 'unminimized', iconsOn: 'all', iconSort: 'launch', iconColour: 'activeWindow', colourType: 'true',
   focusedTrueColour: false, dimIcons: 'allButActive', iconSize: 16, iconClickFocusesWindow: false, iconSpacing: 4,
   workspaceSpacing: 2, chipPadding: 5, labelGap: 4, windowNameMaxWidth: 100, names: {} });
@@ -26,13 +26,16 @@ assert.deepEqual(clean(S.read('{"names": []}').settings.names), {}, 'not an obje
 assert.deepEqual(clean(S.merge({}, { names: { 1: 'Main' } })), { names: { 1: 'Main' } });
 assert.equal(S.merge({}, { names: { 1: 'e+1' } }), null, 'a save with a refused name is refused');
 assert.equal(S.merge({}, { names: { 1: 'A', 2: 'a' } }), null, 'and with a duplicate');
-assert.equal(S.read('{"showSpecialWorkspaces": false}').settings.showSpecialWorkspaces, false);
-assert.equal(S.read('{"showSpecialWorkspaces": "no"}').settings.showSpecialWorkspaces, true, 'a bool must be a JSON boolean');
+assert.equal(S.read('{"specialWorkspaces": "icons"}').settings.specialWorkspaces, 'icons');
+assert.equal(S.read('{"showSpecialWorkspaces": true}').settings.specialWorkspaces, 'both', 'the old switch, on: glyph and icons');
+assert.equal(S.read('{"showSpecialWorkspaces": false}').settings.specialWorkspaces, 'none');
+assert.equal(S.read('{"showSpecialWorkspaces": "yes"}').settings.specialWorkspaces, 'none', 'the old switch: a JSON boolean only');
+assert.equal(S.read('{"showSpecialWorkspaces": true, "specialWorkspaces": "icons"}').settings.specialWorkspaces, 'icons', 'the new key wins');
 assert.equal(S.read('{"iconClickFocusesWindow": 1}').settings.iconClickFocusesWindow, false);
 assert.equal(S.read('{"iconSize": 40}').settings.iconSize, 16, 'out of range');
 assert.equal(S.read('{"layoutButtonSide": "right"}').settings.layoutButtonSide, 'right');
-assert.deepEqual(clean(S.merge({}, { showSpecialWorkspaces: false })), { showSpecialWorkspaces: false });
-assert.equal(S.merge({}, { showSpecialWorkspaces: 'false' }), null);
+assert.deepEqual(clean(S.merge({}, { specialWorkspaces: 'both' })), { specialWorkspaces: 'both' });
+assert.equal(S.merge({}, { specialWorkspaces: true }), null);
 assert.equal(S.read('{"layoutClick": "cycle"}').settings.layoutClick, 'cycle');
 assert.equal(S.read('{"layoutClick": "double"}').settings.layoutClick, 'menu', 'only menu or cycle');
 
@@ -56,7 +59,7 @@ assert.equal(S.read('{"chipShows": "constructor"}').settings.chipShows, 'both');
 assert.equal(S.read('{"__proto__": {"chipShows": "name"}}').settings.chipShows, 'both', 'a __proto__ key changes nothing');
 
 // U7's choices: each takes only its own values
-const choices = { chipShows: ['both', 'name', 'windows'], windowsAs: ['icons', 'names'], activeStyle: ['pill', 'fill', 'outline', 'bold'],
+const choices = { chipShows: ['both', 'name', 'windows'], specialWorkspaces: ['both', 'icons', 'none'], windowsAs: ['icons', 'names'], activeStyle: ['pill', 'fill', 'outline', 'bold'],
   iconsShown: ['all', 'unminimized', 'active'], iconsOn: ['all', 'active', 'inactive'], iconSort: ['launch', 'alpha', 'recent'],
   iconColour: ['activeWindow', 'activeWorkspace', 'all'], colourType: ['true', 'grayscale', 'theme'],
   dimIcons: ['allButActive', 'inactiveWorkspaces', 'none'] };

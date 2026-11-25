@@ -84,5 +84,6 @@
   "optNone": "无",
   "setWorkspaceSpacing": "工作区间距",
   "setChipPadding": "工作区内边距",
-  "setLabelGap": "名称与图标间距"
+  "setLabelGap": "名称与图标间距",
+  "optOff": "关闭"
 }

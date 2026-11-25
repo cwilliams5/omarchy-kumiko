@@ -11,7 +11,7 @@ the end.
 Kumiko replaces Omarchy's workspaces widget: named workspaces with app icons,
 a separate layout button and picker that saves through Omarchy's own files,
 Grid/Columns/Rows as an optional Lua module that answers the same Super keys,
-and scenes. Event-driven, no Python, no config edits, no key takeovers. Ready
+and patterns (saved workspace arrangements, `docs/PATTERNS.md`). Event-driven, no Python, no config edits, no key takeovers. Ready
 for the marketplace (`go-public`).
 
 ## Decisions already made (don't re-litigate)
@@ -135,7 +135,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   workspace: a setting, off by default (today an icon click = a workspace
   click, which Cody wants as the default).
   *Done:* `iconClickFocusesWindow` (off); a MouseArea per icon dispatches `Policy.focusWindow` (focus + raise, tested in real Lua).
-- [ ] U7 Cody's tweak list (2026-11-25, before the overnight run). The model
+- [x] U7 Cody's tweak list (2026-11-25, before the overnight run). The model
   is his YASB bar on Windows: compact, clear, the active workspace a pill
   (screenshots outside the repo: `~/Work/kumiko-data/u7/yasb-windows.png`
   and `kumiko-2026-11-25.png`, today's bar: big grey icons, several
@@ -163,6 +163,29 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
     `iconClickFocusesWindow`, off by default).
   Found in the screenshot, fix too: generic icons for apps that have one,
   and the widget overrunning the bar's centre.
+  *Done 2026-11-25 (2986bb5, deployed):* every item, as settings in
+  `Settings.js` and the panel (now in sections, scrolling with the cursor;
+  `omarchy-shell kumiko settings` opens it): `chipShows`, `windowsAs`,
+  `showNumber`, `activeStyle` (pill default), `hoverHighlight`, `tooltips`,
+  `iconsShown`, `iconsOn`, `iconSort`, `iconColour`, `colourType`,
+  `focusedTrueColour`, `dimIcons`, `workspaceSpacing`, `chipPadding`,
+  `labelGap` (`iconSpacing` default 8 to 4). `displayMode`, which these
+  replace, still reads as what it meant. The "generic" icons weren't wrong:
+  Flea's real icon is a spiral square and Chrome and Signal are round, all
+  drawn flat in the bar's colour; true colour fixes the look. The overrun is
+  gone with Cody's compact settings (his kumiko.json, dotfiles 3c3dd5d:
+  pill, all icons true colour, none faded, icon size 13, spacing 2/2/4/3,
+  icon click focuses). Interpretations to confirm with Cody: "Active only"
+  icons = each workspace's most recently focused window; "Inactive" =
+  icons on every workspace but the one in view; colour = which icons are
+  coloured, colour type = what coloured means, the rest plain. Not done: a
+  background behind the whole widget (YASB's dark container), which he
+  didn't ask for; easy if he wants it.
+  Then, from Cody before bed: the Quake console chip (on since U4) behind
+  an option, off by default: `specialWorkspaces` both | icons | none
+  (default none) replaces the `showSpecialWorkspaces` switch (which still
+  reads as both/none) and covers every special workspace's chip, the
+  scratchpad too. Also `omarchy-shell kumiko settings` (opens the panel).
 - [x] U8 **A settings panel** for all of these, built from Omarchy's panel
   kit (Transom's top-bar dropdown is the model: `BarWidget.qml`,
   `KeyboardPanel`, `ToggleSwitch`, `Dropdown`). **Decided (Cody,
@@ -238,7 +261,8 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   *Partly:* Cody shuffled windows (Super+Shift+arrows) in Grid (4 windows) and Columns live, all fine. Not yet checked: 5/6-window grids by test, window order after a config reload.
 - [x] D4 README optional setup: the one `require` line.
   *Done:* `install.sh` / `uninstall.sh` (Latch's, adapted: link + marked block with Omarchy's require_optional), `tests/install.sh` (20 checks: byte-for-byte round trip, refuses others' files, loads in nested, binds not doubled on reload, plugin removed = absent).
-- [ ] D5 Watch for Hyprland 0.56.2's content-smaller-than-tile bug.
+- [ ] D6 Watch for Hyprland 0.56.2's content-smaller-than-tile bug (was a
+  second "D5").
 
 - [ ] D5 **Sizes survive a config reload, for the session** (decided with
   Cody 2026-11-25). Kumiko's Grid/Columns/Rows weights live in Hyprland's Lua
@@ -324,6 +348,7 @@ app per pattern (new windows of that app open on that workspace).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: U7 done overnight (Cody's YASB tweak list, every item; deployed, his settings set to the YASB look). Next: D5.
 - 2026-11-25: D5 added (sizes survive reloads for the session; from a side agent's note, scoped with Cody). Do it before E1.
 - 2026-11-25: Cody agreed the pattern defaults (first visit; keep-here follows, "quietly" optional). Handoff to a new session; next E1.
 - 2026-11-24: Patterns designed with Cody (`docs/PATTERNS.md`): capture, assign, open on first visit, keep-here per app (verified: a named runtime window rule opens new windows on their home workspace; same name replaces). Phase E rewritten as E1-E7.

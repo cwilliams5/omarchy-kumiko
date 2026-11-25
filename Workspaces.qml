@@ -15,7 +15,9 @@ BarWidget {
   readonly property real iconSize: Style.space(settingsStore.settings.iconSize)
   readonly property real iconSpacing: Style.space(settingsStore.settings.iconSpacing)
   readonly property bool iconClickFocusesWindow: settingsStore.settings.iconClickFocusesWindow
-  readonly property bool showSpecialWorkspaces: settingsStore.settings.showSpecialWorkspaces
+  // Special workspace chips (U4, U7): "both" (glyph and icons), "icons", "none".
+  readonly property string specialWorkspaces: settingsStore.settings.specialWorkspaces
+  readonly property bool showSpecialWorkspaces: specialWorkspaces !== "none"
   readonly property bool layoutButtonRight: settingsStore.settings.layoutButtonSide === "right"
   readonly property var shownOverlays: showSpecialWorkspaces ? groups.overlays : []
   // For the settings panel.
@@ -308,11 +310,13 @@ BarWidget {
     result.actionError = actionError
     result.labels = []
     result.geometry = []
-    for (var i = 0; i < workspaceRepeater.count; i++) {
-      var item = workspaceRepeater.itemAt(i)
-      if (item) {
-        result.labels = result.labels.concat(item.windowLabels())
-        result.geometry.push(item.geometry())
+    var chips = []
+    for (var i = 0; i < workspaceRepeater.count; i++) chips.push(workspaceRepeater.itemAt(i))
+    for (var j = 0; j < overlayRepeater.count; j++) chips.push(overlayRepeater.itemAt(j))
+    for (var k = 0; k < chips.length; k++) {
+      if (chips[k]) {
+        result.labels = result.labels.concat(chips[k].windowLabels())
+        result.geometry.push(chips[k].geometry())
       }
     }
     return result
@@ -322,6 +326,17 @@ BarWidget {
     target: "kumiko"
     function status(): string { return JSON.stringify(root.diagnostics()) }
     function refresh(): void { root.broadcast("refresh") }
+    // Opens (or closes) the settings panel on the focused monitor's bar, for
+    // a key of the user's own: omarchy-shell kumiko settings.
+    function settings(): void { root.toggleSettingsOnFocusedMonitor() }
+  }
+  function toggleSettingsOnFocusedMonitor() {
+    var focused = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+    var items = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : [root]
+    var target = null
+    for (var i = 0; i < items.length; i++) if (items[i] && items[i].monitorName === focused) target = items[i]
+    target = target || items[0] || root
+    target.openSettings(null)
   }
   // Omarchy's layout scripts end with `omarchy-shell -q omarchy.workspaces
   // refresh`. Kumiko declares `clonedFrom: omarchy.workspaces`, so it stands
@@ -541,6 +556,7 @@ BarWidget {
       }
     }
     Repeater {
+      id: overlayRepeater
       model: root.shownOverlays
       WorkspaceChip {
         required property var modelData
