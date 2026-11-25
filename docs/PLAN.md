@@ -116,8 +116,9 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   checks empty 3-5 show and a click on empty 4 goes there (53 checks).
 - [ ] U2 **Layout button left or right** of the workspaces (setting).
 - [ ] U3 **Layout button click:** a dropdown menu (the picker, C1) or cycle
-  (Omarchy's toggle), a setting; both must exist. Decide the default with
-  Cody (he asked for the menu "option"; cycle is today's behaviour).
+  (Omarchy's toggle), a setting; both must exist. **Decided (Cody,
+  2026-11-24): the menu is the default**; cycle is the setting
+  (`layoutClick: "menu" | "cycle"`). Super+L still cycles.
 - [ ] U4 **Special workspace chips** (scratchpad, Quake console, others)
   on by default, with a setting to hide them. Cody likes them.
 - [ ] U5 **Icon spacing**, and icon size (settings).
@@ -127,9 +128,10 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 - [ ] U7 Cody's "lots of little tweaks": ask for the list, add items here.
 - [ ] U8 **A settings panel** for all of these, built from Omarchy's panel
   kit (Transom's top-bar dropdown is the model: `BarWidget.qml`,
-  `KeyboardPanel`, `ToggleSwitch`, `Dropdown`). Where it opens from (the
-  layout menu, a right-click) to decide with Cody; right-click cycles the
-  display mode today.
+  `KeyboardPanel`, `ToggleSwitch`, `Dropdown`). **Decided (Cody,
+  2026-11-24): right-click anywhere on Kumiko opens it**; the display mode
+  (icons / names / full colour / none) becomes a choice in the panel instead
+  of a right-click cycle.
 
 ### B. Names (goals 1 and 6)
 
@@ -226,6 +228,10 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: Cody decided U3 (left-click = layout menu by default) and U8
+  (right-click = settings panel). Build order: the layout menu (U3 + C1/C2,
+  writing Omarchy's mode file), then the panel (U8), then U2, U4, U5, U6 as
+  its settings.
 - 2026-11-24: A8 and A4 done: Kumiko is on Cody's bar (dotfiles b4413c6).
   His first-use feedback is phase U. Next: U1 (empty workspaces).
 - 2026-11-24: A5 and A6 done (see their notes). Next: A8 with Cody (the
