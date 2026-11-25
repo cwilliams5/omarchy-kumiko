@@ -66,8 +66,13 @@ for the marketplace (`go-public`).
   file, keep unknown keys, migrate the bar entry's values once.
 - [ ] A6 Qt 6.12: the two bare `Color.foreground` fallbacks
   (`WorkspaceChip.qml:23`, `MinimizedStrip.qml:43`) to `Commons.Color`.
-- [ ] A7 An offscreen widget test harness, from Transom's
+- [x] A7 An offscreen widget test harness, from Transom's
   `tests/widget.test.sh` (omarchy-plugin skill, `testing.md`).
+  *Done 2026-11-24, ahead of A2 so A2 has tests:* the real widget offscreen,
+  connected to a nested Hyprland running Omarchy's workspace modules (14
+  checks: labels, a Hyprland name on the bar, click on a named workspace,
+  the layout button through Omarchy's toggle and mode file, no call outside
+  the nested instance, no QML errors). Add a check with every change.
 - [ ] A8 First deploy to Cody's bar (ask first; record and restore
   `shell.json`; dotfiles entry; `chezmoi status` clean).
 
@@ -160,3 +165,7 @@ for the marketplace (`go-public`).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: A7 done first (see its note). Found: a bare workspace name
+  works in a dispatcher while that workspace exists (the click on "Media"
+  passed); it fails only for one that doesn't exist yet. Rule 2 reworded;
+  still dispatch by id. Rename facts in CLAUDE.md. Next: A2.

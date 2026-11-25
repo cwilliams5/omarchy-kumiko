@@ -7,7 +7,7 @@ desktop was touched. Config extra: `docs/research/native.lua`.
 |---|---|
 | `hl.workspace_rule({ workspace = "3", default_name = "Media" })` | ws keeps **id 3**, `hyprctl workspaces -j` name = **"Media"**; Lua `hl.get_workspace("3").name` = "Media" |
 | + `persistent = true` in the config | ws 3 "Media" exists from login, empty |
-| `hl.dsp.focus({ workspace = "Media" })` (bare name) | **error "Bad workspace"**: dispatchers must keep using the id |
+| `hl.dsp.focus({ workspace = "Media" })` (bare name) | **error "Bad workspace"** here, because ws 3 was empty and had been destroyed. Later (widget test): a bare name works while the named workspace exists. Dispatch by id. |
 | `hl.dsp.focus({ workspace = "name:Media" })` | creates a **different** workspace (id -1337) named Media: never address a default-named ws by `name:` |
 | `monitor:set_workspace({ workspace = "Media" })` (Omarchy monitor-workspaces.lua:330 path) | **works**: finds ws 3 by name and moves it |
 | `hl.layout.register("grid", ...)` + rule `layout = "grid"` | silently ignored (falls back to dwindle) |
@@ -56,3 +56,7 @@ same keys (Hyprland runs every bind on a combo, per its docs; not key-tested her
 that only acts on Kumiko-layout workspaces, alongside Omarchy's untouched binds.
 Not tested: Super+mouse drag (move likely via the algorithm's movedTarget; mouse
 resize won't reach a Lua layout), larger grids' swap order, order after reload.
+
+## Renaming (2026-11-24, during the widget harness)
+- `hl.dsp.workspace.rename({ workspace = "2", name = "Media" })` works; `{ id = 2, ... }` and positional forms are errors.
+- `rename({ workspace = "2" })` and `name = ""` both leave an **empty** name (not "2").

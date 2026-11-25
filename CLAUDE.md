@@ -124,9 +124,12 @@ Omarchy facts behind each answer.
    all keyed by id, keep working. (Spike: `default_name` and rename keep
    id 3 and report "Media".)
 2. **Address workspaces by id, never by name.** A bare name in a dispatcher
-   fails ("Bad workspace"); `name:Media` creates a *different* workspace.
-   Names must be unique and never look like selectors (numbers, `next`,
-   `special…`, `+1`). (Spike.)
+   only works while that workspace exists; an empty one doesn't exist until
+   it's opened, and then it's "Bad workspace". `name:Media` creates a
+   *different* workspace. Kumiko shows names for empty workspaces, so
+   clicks go by id (Omarchy's `o.workspaces.focus(slot, monitor)`, as the
+   stock widget does). Names must be unique and never look like selectors
+   (numbers, `next`, `special…`, `+1`). (Spike, and the widget test.)
 3. **Layout state lives only in Omarchy's own mode files**
    (`~/.local/state/omarchy/workspace-layouts/<id>.lua`, written as
    `o.workspace_mode({ workspace = "N", mode = "..." })`). Never a parallel
@@ -224,6 +227,10 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   ...), state in `~/.local/state/omarchy/monitor-workspaces` on 4.5. **The
   next Omarchy release moves it to `~/.local/state/omarchy/monitors/workspaces`**
   (upstream `quattro`, 2026-10-18): read both.
+- **Renaming:** `hl.dsp.workspace.rename({ workspace = "2", name = "Media" })`.
+  Leaving `name` out sets an *empty* name, not the number: to clear a name,
+  rename it to its id. A rename isn't kept across a Hyprland restart, and
+  it travels with the workspace if Omarchy renumbers it.
 - `clonedFrom`: Omarchy resolves calls for the built-in's id to the enabled
   clone (`shell.qml` `pluginOwnsTarget`, `omarchy-plugin-clone`), so
   `omarchy-shell -q omarchy.workspaces refresh` (sent by Super+L) can reach
@@ -248,11 +255,29 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   removes the Python files with their tests; the JS ones stay.
 - **The shader:** after editing `shaders/monochrome.frag`, rebuild with
   `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/monochrome.frag.qsb shaders/monochrome.frag`.
-- **Hyprland behavior:** test in a hidden nested Hyprland (Latch's
-  `tests/nested.sh` approach, copied into `tests/` during phase A), never on
-  the real desktop.
-- Still to come in phase A: the offscreen widget harness (A7) and how to
-  deploy to the bar and back (A8).
+- **The widget test** (`tests/widget.test.sh`, about 20 s): the real
+  `Workspaces.qml` on Qt's offscreen platform, connected to a hidden nested
+  Hyprland (`tests/nested.sh`, NESTED_OMARCHY=1) that runs Omarchy's own
+  workspace modules: per-monitor blocks (TEST-A has 1-10, TEST-B 11-20),
+  `o.workspace_mode`, `o.workspaces.focus`. The nested Hyprland and the
+  widget share a scratch HOME, so mode files are scratch files. `hyprctl`
+  is a stand-in that refuses anything but the nested instance;
+  `omarchy-shell` and notifications are logging stand-ins.
+  `KEEP=1 tests/widget.test.sh` leaves the temp folder (`qs.log`,
+  `calls.txt`) and the nested Hyprland running (`tests/nested.sh stop`).
+- **Hyprland behavior by hand:** `tests/nested.sh start|run|eval|window|stop`
+  (from Latch, with a scratch HOME always: Omarchy's Lua writes state files).
+  `eval` uses `hyprctl repl`, which returns values; `hyprctl eval` only says
+  "ok". Never test on the real desktop.
+- Still to come in phase A: how to deploy to the bar and back (A8).
+- **Before Hyprland Lua work (phase D), read Latch's CLAUDE.md** rules 2
+  and 3: load once and tear nothing down (removing a stale keybind object
+  segfaults 0.56.2), and one guarded `loadfile` line in `hyprland.lua`,
+  never `require(...).setup()`. **Transom's CLAUDE.md "Platform facts"**
+  covers Quickshell `Process` (no `exited` if it can't start; `running =
+  false` signals only the direct child), `FileView` (replaced symlinks,
+  `saved`/`saveFailed`), `qs ipc` splitting arguments at commas, and that
+  Quickshell caches loaded QML (`omarchy restart shell` after a change).
 
 ## Credits
 
