@@ -124,6 +124,16 @@ BarWidget {
     return settingsStore.save(change)
   }
   function openSettings(anchor) { settingsPanel.toggle(anchor) }
+  // B3: a workspace's name from the settings panel; "" removes it.
+  function saveName(id, name) {
+    return settingsStore.save(function(current) {
+      var names = {}
+      for (var key in current.names) names[key] = current.names[key]
+      if (name) names[String(id)] = name
+      else delete names[String(id)]
+      return { names: names }
+    })
+  }
   readonly property alias settingsPanel: settingsPanel
   // Opens kumiko.json in the user's editor (Omarchy's own launcher), creating
   // it first if there's none yet.

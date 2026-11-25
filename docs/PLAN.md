@@ -157,8 +157,10 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 - [x] B2 The bar shows configured names for empty workspaces too (as YASB
   does), number optional.
   *Done with B1:* placeholders carry the configured name. (A number beside the name is a possible tweak.)
-- [ ] B3 Edit names from the widget (a small rename field or panel); writes
+- [x] B3 **Decided (Cody, 2026-11-24): a Names section in the settings panel**, one text field per
+  workspace 1-N. Edit names from the widget (a small rename field or panel); writes
   `kumiko.json`.
+  *Done 2026-11-24:* rows for this monitor's workspaces 1..max(5, slots); Enter or a click edits in place (Omarchy's TextField), Return or leaving keeps it, Escape doesn't; a refused or duplicate name says why and stays open; empty removes. 106 widget checks.
 - [ ] B4 Two monitors and renumbering: a rename travels with a workspace when
   Omarchy renumbers it, so avoid duplicate names. Test in the nested
   Hyprland with two outputs.
@@ -241,6 +243,8 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: B3 done (rename in the settings panel). Next: B4 (two monitors), B5 (Latch), then C4-C5, D.
+- 2026-11-24: Cody's YASB names set (Main, Media, Com, RDP, Game; dotfiles 74849b6).
 - 2026-11-24: B1, B2 done (names; 96 widget checks). Next: B3 (rename from the widget), B4, B5.
 - 2026-11-24: U2, U4, U5, U6, U8 done (the settings panel). Next: B (names), then
   C3-C5, D, E. U7 waits for Cody's list.

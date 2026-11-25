@@ -31,7 +31,18 @@ Item {
   function t(key) { return hostWidget.translate(key) }
 
   // The rows, in SPEC's order. `options` for choices; `from`/`to` for numbers.
-  readonly property var rows: [
+  // Then the Names section (B3): this monitor's workspaces 1..N, by number.
+  readonly property var rows: baseRows.concat(nameRows).concat([{ key: "", type: "file", label: t("openSettingsFile") }])
+  readonly property var nameRows: {
+    var out = [], count = Math.max(5, Number(settings.slots) || 0)
+    for (var n = 1; n <= count; n++) {
+      var id = hostWidget.block * 10 + n
+      out.push({ key: "name:" + id, type: "name", id: id, slot: n, first: n === 1,
+        label: t("nameRow").arg(n === 10 ? 0 : n) })
+    }
+    return out
+  }
+  readonly property var baseRows: [
     { key: "displayMode", type: "choice", label: t("setDisplayMode"),
       options: [{ value: "icons", label: t("optIcons") }, { value: "text", label: t("optNames") },
                 { value: "original", label: t("optColour") }, { value: "none", label: t("optNothing") }] },
@@ -43,13 +54,43 @@ Item {
     { key: "showSpecialWorkspaces", type: "toggle", label: t("setShowSpecial") },
     { key: "iconSize", type: "number", label: t("setIconSize"), from: 10, to: 32 },
     { key: "iconSpacing", type: "number", label: t("setIconSpacing"), from: 0, to: 24 },
-    { key: "iconClickFocusesWindow", type: "toggle", label: t("setIconClick") },
-    { key: "", type: "file", label: t("openSettingsFile") }
+    { key: "iconClickFocusesWindow", type: "toggle", label: t("setIconClick") }
   ]
+
+  // --- Renaming (B3): Enter (or a click) on a name row edits it in place;
+  // Return or leaving the field keeps it, Escape doesn't (as Omarchy's
+  // world-clock rows do). An empty name takes the workspace back to its
+  // number. A refused name says why and stays open.
+  property int editingId: 0
+  property string nameError: ""
+  function nameOf(id) {
+    var names = settings.names || {}
+    return Object.prototype.hasOwnProperty.call(names, String(id)) ? names[String(id)] : ""
+  }
+  function startEdit(id) { nameError = ""; editingId = id }
+  function cancelEdit() { editingId = 0; nameError = ""; refocus() }
+  function finishEdit(id, text) {
+    if (editingId !== id) return false
+    var name = String(text).trim()
+    var problem = name === "" ? "" : SettingsModel.nameProblem(name)
+    if (!problem && name !== "") {
+      var names = settings.names || {}
+      for (var key in names) if (key !== String(id) && names[key].toLowerCase() === name.toLowerCase()) problem = t("nameTaken").arg(key)
+    }
+    if (problem) { nameError = problem; return false }
+    if (!hostWidget.saveName(id, name)) { nameError = t("nameNotSaved"); return false }
+    editingId = 0
+    nameError = ""
+    refocus()
+    return true
+  }
+  function refocus() { Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() }) }
 
   function show(anchor) {
     if (anchor) anchorItem = anchor
     cursor = -1
+    editingId = 0
+    nameError = ""
     open = true
   }
   function toggle(anchor) { open ? close() : show(anchor) }
@@ -83,6 +124,7 @@ Item {
     var row = rows[cursor]
     if (!row) return
     if (row.type === "file") hostWidget.openSettingsFile()
+    else if (row.type === "name") startEdit(row.id)
     else adjust(1)
   }
 
@@ -133,10 +175,23 @@ Item {
 
         Repeater {
           model: panelOwner.rows
-          Item {
-            id: rowItem
+          Column {
+            id: rowBox
             required property var modelData
             required property int index
+            width: column.width
+            spacing: Style.space(4)
+            PanelSectionHeader {
+              visible: rowBox.modelData.type === "name" && rowBox.modelData.first === true
+              width: parent.width
+              text: panelOwner.t("namesHeader")
+              foreground: panelOwner.foreground
+              fontFamily: panelOwner.fontFamily
+            }
+          Item {
+            id: rowItem
+            readonly property var modelData: rowBox.modelData
+            readonly property int index: rowBox.index
             readonly property bool cursored: index === panelOwner.cursor
             width: column.width
             height: Math.max(Style.spacing.controlHeight, label.implicitHeight)
@@ -154,6 +209,8 @@ Item {
               acceptedButtons: Qt.NoButton
               onEntered: panelOwner.cursor = rowItem.index
             }
+
+            readonly property bool editing: rowItem.modelData.type === "name" && panelOwner.editingId === rowItem.modelData.id
 
             Text {
               id: label
@@ -210,6 +267,48 @@ Item {
               Timer { id: settle; interval: 350; onTriggered: panelOwner.save(rowItem.modelData.key, number.pending) }
             }
 
+            // A name row: the name (or a dash), or the field while editing.
+            Text {
+              visible: rowItem.modelData.type === "name" && !rowItem.editing
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width * 0.55
+              horizontalAlignment: Text.AlignRight
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              text: rowItem.modelData.type === "name" ? (panelOwner.nameOf(rowItem.modelData.id) || "\u2014") : ""
+              color: panelOwner.foreground
+              opacity: panelOwner.nameOf(rowItem.modelData.id) ? 1 : 0.5
+              font.family: panelOwner.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+            MouseArea {
+              visible: rowItem.modelData.type === "name" && !rowItem.editing
+              anchors.fill: parent
+              onClicked: panelOwner.startEdit(rowItem.modelData.id)
+            }
+            TextField {
+              id: nameField
+              visible: rowItem.editing
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width * 0.55
+              verticalPadding: Style.space(3)
+              font.pixelSize: Style.font.bodySmall
+              font.family: panelOwner.fontFamily
+              foreground: panelOwner.foreground
+              maximumLength: 32
+              placeholderText: String(rowItem.modelData.slot === 10 ? 0 : rowItem.modelData.slot)
+              onVisibleChanged: if (visible) {
+                text = panelOwner.nameOf(rowItem.modelData.id)
+                cursorPosition = text.length
+                Qt.callLater(function() { if (nameField.visible) nameField.forceActiveFocus() })
+              }
+              onAccepted: panelOwner.finishEdit(rowItem.modelData.id, text)
+              onEditingFinished: if (rowItem.editing && !activeFocus) panelOwner.finishEdit(rowItem.modelData.id, text)
+              Keys.onEscapePressed: panelOwner.cancelEdit()
+            }
+
             Button {
               visible: rowItem.modelData.type === "file"
               anchors.left: parent.left
@@ -221,6 +320,18 @@ Item {
               bordered: true
               hasCursor: rowItem.cursored
               onClicked: panelOwner.hostWidget.openSettingsFile()
+            }
+          }
+            Text {
+              visible: rowItem.editing && panelOwner.nameError !== ""
+              width: parent.width
+              wrapMode: Text.Wrap
+              textFormat: Text.PlainText
+              horizontalAlignment: Text.AlignRight
+              text: panelOwner.nameError
+              color: Commons.Color.urgent
+              font.family: panelOwner.fontFamily
+              font.pixelSize: Style.font.caption
             }
           }
         }

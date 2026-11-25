@@ -192,6 +192,8 @@ ShellRoot {
     }
     function panelAdjust(step: int): string { w.settingsPanel.adjust(step); return "adjusted" }
     function panelActivate(): string { w.settingsPanel.activate(); return "activated" }
+    function nameEdit(): string { return JSON.stringify({ editing: w.settingsPanel.editingId, error: w.settingsPanel.nameError }) }
+    function nameFinish(id: int, text: string): bool { return w.settingsPanel.finishEdit(id, text) }
     function view(): string {
       return JSON.stringify({ iconSize: w.iconSize, iconSpacing: w.iconSpacing, right: w.layoutButtonRight,
         overlays: w.shownOverlays.length, iconClick: w.iconClickFocusesWindow })
@@ -387,7 +389,7 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "it has a row for each option and the file" "displayMode layoutButtonSide layoutClick slots showSpecialWorkspaces iconSize iconSpacing iconClickFocusesWindow file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "it has a row for each option, the names and the file" "displayMode layoutButtonSide layoutClick slots showSpecialWorkspaces iconSize iconSpacing iconClickFocusesWindow name:1 name:2 name:3 name:4 name:5 file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
 ipc panelAdjust 1 >/dev/null; settle
@@ -432,6 +434,21 @@ ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
 jq 'del(.names["1"])' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1.5
 check "a name taken out goes back to the number" 1 "$(hname 1)"
 check "and Media (not Kumiko's) still stands" Media "$(hname 2)"
+
+# --- 15. renaming from the settings panel (B3)
+ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
+ipc panelCursor name:3 >/dev/null; ipc panelActivate >/dev/null
+check "Enter on a name row edits that workspace's name" 3 "$(ipc nameEdit | jq -r .editing)"
+check "a name Hyprland could misread is refused" false "$(ipc nameFinish 3 'e+1')"
+check "and says why" yes "$([[ $(ipc nameEdit | jq -r .error) == *selector* ]] && echo yes || echo no)"
+check "a name another workspace has is refused" false "$(ipc nameFinish 3 'com')"
+check "a good name is saved" true "$(ipc nameFinish 3 'Chat')"; settle 1
+check "kumiko.json has it" Chat "$(fileval names.3)"
+check "and the bar shows it" Chat "$(st | jq -r '.regular[] | select(.id == 3) | .label')"
+ipc panelCursor name:4 >/dev/null; ipc panelActivate >/dev/null
+check "clearing a name" true "$(ipc nameFinish 4 '')"; settle 1
+check "takes it out of kumiko.json" - "$(fileval names.4)"
+check "and the bar shows the number again" 4 "$(st | jq -r '.regular[] | select(.id == 4) | .label')"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

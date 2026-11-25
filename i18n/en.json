@@ -39,5 +39,9 @@
   "setIconSize": "Icon size",
   "setIconSpacing": "Icon spacing",
   "setIconClick": "Clicking an icon focuses its window",
-  "openSettingsFile": "Open the settings file"
+  "openSettingsFile": "Open the settings file",
+  "namesHeader": "Names",
+  "nameRow": "Workspace %1",
+  "nameTaken": "Workspace %1 already has that name",
+  "nameNotSaved": "Couldn't save the name (see the settings file)"
 }
