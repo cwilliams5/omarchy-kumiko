@@ -284,7 +284,7 @@ Item {
     var list = ruleNames.filter(function(n) { return names.indexOf(n) === -1 })
     if (add) list = list.concat(names)
     ruleNames = list
-    if (instanceDir) rulesFile.setText(list.join("\n") + (list.length ? "\n" : ""))
+    writeRules(list)
   }
   function applyKeep(afterReload) {
     if (!notifier || !rulesRead) return
@@ -303,7 +303,15 @@ Item {
     var text = lua.filter(function(l) { return !!l }).join("; ")
     if (text) evalLua(text)
     ruleNames = names.concat(active)
-    if (instanceDir) rulesFile.setText(ruleNames.join("\n") + (ruleNames.length ? "\n" : ""))
+    writeRules(ruleNames)
+  }
+  // Each file starts with a comment line, so it exists even with nothing
+  // listed (an empty write makes no file): the readers skip it.
+  function writeRules(names) {
+    if (instanceDir) rulesFile.setText("# Kumiko: window rules it has added this session\n" + names.map(function(n) { return n + "\n" }).join(""))
+  }
+  function writeOpened() {
+    if (instanceDir) openedFile.setText("# Kumiko: workspaces whose pattern opened this session\n" + opened.map(function(n) { return n + "\n" }).join(""))
   }
   Timer { id: keepTimer; interval: 200; onTriggered: engine.applyKeep(false) }
   onPatternsChanged: keepTimer.restart()
@@ -327,7 +335,7 @@ Item {
   function markOpened(workspaceId) {
     if (opened.indexOf(workspaceId) !== -1) return
     opened = opened.concat([workspaceId])
-    if (instanceDir) openedFile.setText(opened.join("\n") + "\n")
+    writeOpened()
   }
   FileView {
     id: openedFile
@@ -341,7 +349,7 @@ Item {
     if (!notifier || !openedRead || sessionHandled) return
     sessionHandled = true
     if (!sessionStart) return
-    if (instanceDir) openedFile.setText(opened.join("\n") + (opened.length ? "\n" : ""))
+    writeOpened()
     var keys = Object.keys(assign).sort(function(a, b) { return Number(a) - Number(b) })
     var viewed = host.monitors.map(function(m) { return m.activeWorkspace ? Number(m.activeWorkspace.id) : 0 })
     for (var i = 0; i < keys.length; i++) {

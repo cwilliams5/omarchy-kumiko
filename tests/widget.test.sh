@@ -646,6 +646,7 @@ xof() { nrun hyprctl clients -j | jq -r --arg t "$1" '[.[] | select(.title == $t
 engine() { ipc patterns | jq -r "$1"; }
 waitidle() { sleep 0.5; for _ in $(seq 160); do [[ $(engine .busy) == false ]] && return 0; sleep 0.25; done; return 1; }
 editcfg() { jq "$1" "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1.2; }
+check "E4: the session's files exist from the start, even listing nothing" "yes yes" "$([[ -f $XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened ]] && echo yes || echo no) $([[ -f $XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-rules ]] && echo yes || echo no)"
 "$N" window alpha 8 >/dev/null; "$N" window beta 8 >/dev/null
 ndispatch 'hl.dsp.focus({ workspace = "8" })'; settle
 ipc setLayout lua:kumiko-columns >/dev/null; settle 1.5
@@ -718,6 +719,9 @@ check "E6: delete asks first" "false|Solo" "$(ipc panelDelete Solo)"
 check "E6: and deletes on the second press" "true|" "$(ipc panelDelete Solo)"; settle
 check "E6: Solo is gone" "-" "$(pat patterns.Solo)"
 check "E7: patterns reported no error" "" "$(engine .lastError)"
+ipc readd >/dev/null; settle 1.5
+check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"
+check "E4: and still knows workspace 4 opened" yes "$(engine '.opened | index(4) != null | if . then "yes" else "no" end')"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
