@@ -7,13 +7,21 @@ import qs.Commons as Commons
 import qs.Ui
 import "Settings.js" as SettingsModel
 
-// Kumiko's settings (U8): right-click anywhere on Kumiko. Every row saves to
-// ~/.config/omarchy/kumiko.json through the widget's SettingsStore, never to
-// the bar entry. Built from Omarchy's own kit (KeyboardPanel, ButtonGroup,
-// ToggleSwitch, NumberField, Button), like the layout menu.
+// Kumiko's settings (U8, P7): right-click anywhere on Kumiko, or
+// `omarchy-shell kumiko settings`. Every row saves to ~/.config/omarchy/
+// kumiko.json through the widget's SettingsStore, never to the bar entry.
+// Built from Omarchy's own kit (KeyboardPanel, ButtonGroup, ToggleSwitch,
+// NumberField, TextField, Button), like the layout menu.
 //
-// Keys: up/down (j/k) move between rows; left/right (h/l) change the row's
-// value; Enter flips a switch, steps a choice, or opens the file; Esc closes.
+// Pages: the main one (the bar, one row per workspace, the look, the
+// windows, colour, spacing, and Patterns ›), a workspace's (its name and
+// pattern), the patterns list, and a pattern's own. The row under the cursor
+// (or pointer) is explained at the bottom.
+//
+// Keys: up/down (j/k) move between rows; left/right (h/l) change a value, or
+// on a row with › go in (right) and back (left); Enter changes, edits or goes
+// in; Tab on a workspace goes to its pattern; x deletes a pattern (twice);
+// Esc goes back, then closes.
 Item {
   id: panelOwner
   visible: false
@@ -29,108 +37,188 @@ Item {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   function t(key) { return hostWidget.translate(key) }
+  function help(key) { return hostWidget.translate("help." + key) }
 
-  // The rows, in SPEC's order. `options` for choices; `from`/`to` for numbers.
-  // Then the Names section (B3): this monitor's workspaces 1..N, by number.
-  readonly property var rows: baseRows.concat(nameRows).concat(patternRows).concat([{ key: "", type: "file", label: t("openSettingsFile") }])
-  // E6: patterns. At login or first visit; a pattern for each workspace;
-  // for each pattern, what to do with an app already open, "keep here" for
-  // each app, and delete (asks for a second press).
+  // --- Pages (P7).
+  property string page: "main"
+  property var history: []
+  function go(to) {
+    if (!to || to === page) return
+    history = history.concat([page])
+    page = to
+    resetPage()
+  }
+  function back() {
+    if (!history.length) { close(); return }
+    page = history[history.length - 1]
+    history = history.slice(0, -1)
+    resetPage()
+  }
+  // The page shown now becomes `to` without a step back to it (a rename).
+  function replacePage(to) { page = to; resetPage() }
+  function resetPage() {
+    cursor = -1
+    editingId = 0
+    renaming = ""
+    nameError = ""
+    confirmDelete = ""
+    confirmForget = false
+    fieldFocused = false
+    if (scroller) scroller.contentY = 0
+  }
+  readonly property string patternPage: page.indexOf("pattern:") === 0 ? page.slice(8) : ""
+  readonly property int workspacePage: page.indexOf("ws:") === 0 ? Number(page.slice(3)) : 0
+  readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns")
+    : workspacePage ? workspaceTitle(workspacePage) : patternPage
+  readonly property string pageHelp: help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : workspacePage ? "pageWorkspace" : "pagePattern")
+
+  // --- What the rows show.
   readonly property var patternNames: hostWidget.patternNames
-  readonly property var patternRows: {
-    var out = [{ key: "patternsAtLogin", type: "toggle", label: t("setPatternsAtLogin"), section: t("sectionPatterns") }]
-    if (!patternNames.length) return out.concat([{ key: "patternsHint", type: "hint", label: t("patternsHint") }])
-    var count = Math.max(5, Number(settings.slots) || 0)
-    for (var n = 1; n <= count; n++) {
+  readonly property var patterns: settings.patterns || ({})
+  readonly property var assign: settings.assign || ({})
+  readonly property var rows: page === "main" ? mainRows
+    : page === "patterns" ? patternListRows
+    : workspacePage ? workspaceRows(workspacePage)
+    : patternPage ? patternRows(patternPage) : []
+
+  function choice(key, label, options, section) {
+    return { key: key, type: "choice", label: t(label), help: help(key), section: section ? t(section) : "",
+      options: options.map(function(o) { return { value: o[0], label: t(o[1]) } }) }
+  }
+  function switchRow(key, label, section) { return { key: key, type: "toggle", label: t(label), help: help(key), section: section ? t(section) : "" } }
+  function numberRow(key, label, from, to, section) { return { key: key, type: "number", label: t(label), help: help(key), from: from, to: to, section: section ? t(section) : "" } }
+  function slotOf(id) { var s = (id - 1) % 10 + 1; return s === 10 ? "0" : String(s) }
+  function workspaceTitle(id) {
+    var name = (settings.names || {})[String(id)]
+    return name ? slotOf(id) + " " + name : t("workspace").arg(slotOf(id))
+  }
+  readonly property int workspaceCount: Math.max(5, Number(settings.slots) || 0)
+
+  readonly property var mainRows: {
+    var out = [
+      choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]], "sectionBar"),
+      choice("layoutButtonShows", "setLayoutButtonShows", [["icon", "optIcon"], ["text", "optText"], ["both", "optBoth"]]),
+      choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
+      numberRow("slots", "setSlots", 0, 10),
+      choice("specialWorkspaces", "setShowSpecial", [["both", "optBoth"], ["icons", "optIcons"], ["none", "optOff"]])
+    ]
+    // One row per workspace: its name and its pattern (P7).
+    for (var n = 1; n <= workspaceCount; n++) {
       var id = hostWidget.block * 10 + n
-      out.push({ key: "assign:" + id, type: "assign", id: id, label: t("assignRow").arg(n === 10 ? 0 : n) })
+      out.push({ key: "ws:" + id, type: "workspace", id: id, label: slotOf(id), help: help("workspaceRow"),
+        section: n === 1 ? t("sectionWorkspaces") : "" })
     }
-    for (var i = 0; i < patternNames.length; i++) {
-      var name = patternNames[i], pattern = (settings.patterns || {})[name]
-      if (!pattern) continue
-      out.push({ key: "already:" + name, type: "patternChoice", name: name, section: name, label: t("patternAlreadyOpen"),
-        options: [{ value: "new", label: t("optNew") }, { value: "bring", label: t("optBring") }, { value: "leave", label: t("optLeave") }] })
-      for (var j = 0; j < pattern.places.length; j++) {
-        var place = pattern.places[j]
-        var entry = place.app ? DesktopEntries.byId(place.app) : null
-        out.push({ key: "keep:" + name + ":" + j, type: "keep", name: name, place: j,
-          label: t("placeKeep").arg(entry && entry.name ? entry.name : place["class"]),
-          options: [{ value: "off", label: t("optOff") }, { value: "follow", label: t("optFollow") }, { value: "quiet", label: t("optQuiet") }] })
-      }
-      out.push({ key: "rename:" + name, type: "rename", name: name, label: t("patternRename").arg(name) })
-      out.push({ key: "delete:" + name, type: "delete", name: name, label: t("patternDelete").arg(name) })
-    }
+    out.push({ key: "nav:patterns", type: "nav", target: "patterns", label: t("patternsRow"), help: help("patternsRow"),
+      value: patternNames.length ? String(patternNames.length) : t("noneYet") })
+    out = out.concat([
+      choice("chipShows", "setChipShows", [["both", "optBoth"], ["name", "optName"], ["windows", "optWindows"]], "sectionLook"),
+      switchRow("showNumber", "setShowNumber"),
+      choice("activeStyle", "setActiveStyle", [["pill", "optPill"], ["fill", "optFill"], ["outline", "optOutline"], ["bold", "optBold"]]),
+      switchRow("hoverHighlight", "setHover"),
+      switchRow("tooltips", "setTooltips"),
+      choice("windowsAs", "setWindowsAs", [["icons", "optIcons"], ["names", "optNames"]], "sectionWindows"),
+      choice("iconsShown", "setIconsShown", [["all", "optAll"], ["unminimized", "optUnminimized"], ["active", "optActive"]]),
+      choice("iconsOn", "setIconsOn", [["all", "optAll"], ["active", "optActive"], ["inactive", "optInactive"]]),
+      choice("iconSort", "setIconSort", [["launch", "optLaunch"], ["alpha", "optAlpha"], ["recent", "optRecent"]]),
+      switchRow("iconClickFocusesWindow", "setIconClick"),
+      choice("iconColour", "setIconColour", [["activeWindow", "optFocusedWindow"], ["activeWorkspace", "optActiveWorkspace"], ["all", "optAll"]], "sectionColour"),
+      choice("colourType", "setColourType", [["true", "optTrue"], ["grayscale", "optGrayscale"], ["theme", "optTheme"]]),
+      switchRow("focusedTrueColour", "setFocusedTrue"),
+      choice("dimIcons", "setDimIcons", [["allButActive", "optUnfocused"], ["inactiveWorkspaces", "optInactive"], ["none", "optNone"]]),
+      numberRow("iconSize", "setIconSize", 10, 32, "sectionSpacing"),
+      numberRow("iconSpacing", "setIconSpacing", 0, 24),
+      numberRow("workspaceSpacing", "setWorkspaceSpacing", 0, 24),
+      numberRow("chipPadding", "setChipPadding", 0, 16),
+      numberRow("labelGap", "setLabelGap", 0, 16),
+      { key: "file", type: "file", label: t("openSettingsFile"), help: help("file"), section: "" }
+    ])
     return out
   }
-  property string confirmDelete: ""
+
+  function workspaceRows(id) {
+    var name = assign[String(id)] || ""
+    var out = [
+      { key: "name:" + id, type: "name", id: id, label: t("setName"), help: help("name") },
+      { key: "assign:" + id, type: "assign", id: id, label: t("setPattern"), help: help("assign") }
+    ]
+    if (name && patterns[name]) out.push({ key: "nav:pattern:" + name, type: "nav", target: "pattern:" + name, label: t("editPattern").arg(name), help: help("editPattern"), value: "" })
+    return out
+  }
+
+  readonly property var patternListRows: {
+    var out = []
+    if (!patternNames.length) out.push({ key: "patternsHint", type: "hint", label: t("patternsHint"), help: "" })
+    for (var i = 0; i < patternNames.length; i++)
+      out.push({ key: "pattern:" + patternNames[i], type: "patternItem", name: patternNames[i], label: patternNames[i], help: help("patternItem"),
+        value: whereAssigned(patternNames[i]) })
+    var learned = settings.oneWindowApps || []
+    out.push({ key: "oneWindow", type: "oneWindow", label: t("oneWindowApps"), help: help("oneWindow"), section: t("sectionLearned"),
+      value: learned.length ? learned.map(appLabelForClass).join(", ") : t("noneYet") })
+    return out
+  }
+  function whereAssigned(name) {
+    var list = []
+    for (var key in assign) if (assign[key] === name) list.push(workspaceTitle(Number(key)))
+    return list.length ? t("onWorkspaces").arg(list.join(", ")) : t("notAssigned")
+  }
+  function appLabel(place) {
+    var entry = place.app ? DesktopEntries.byId(place.app) : null
+    return entry && entry.name ? entry.name : place["class"]
+  }
+  function appLabelForClass(cls) {
+    for (var name in patterns) {
+      var places = patterns[name].places
+      for (var i = 0; i < places.length; i++) if (places[i]["class"] === cls) return appLabel(places[i])
+    }
+    return cls
+  }
+
+  function field(name, key, label, options) {
+    return { key: "field:" + name + ":" + key, type: "patternField", name: name, field: key, label: t(label), help: help(key), stacked: true,
+      options: options.map(function(o) { return { value: o[0], label: t(o[1]) } }) }
+  }
+  function patternRows(name) {
+    var pattern = patterns[name]
+    if (!pattern) return []
+    var out = [
+      { key: "rename:" + name, type: "rename", name: name, label: t("setName"), help: help("rename") },
+      field(name, "opens", "setOpens", [["firstVisit", "optFirstVisit"], ["everyVisit", "optEveryVisit"], ["login", "optLogin"], ["manual", "optManual"]]),
+      field(name, "ifNotEmpty", "setIfNotEmpty", [["fill", "optFillIn"], ["ownOnly", "optOwnOnly"], ["empty", "optOnlyEmpty"]]),
+      field(name, "alreadyOpen", "setAlreadyOpen", [["new", "optNew"], ["bring", "optBring"], ["leave", "optLeave"]])
+    ]
+    for (var j = 0; j < pattern.places.length; j++) {
+      out.push({ key: "keep:" + name + ":" + j, type: "keep", name: name, place: j, label: t("placeKeep").arg(appLabel(pattern.places[j])),
+        help: help("keep"), section: j === 0 ? t("sectionApps") : "",
+        options: [{ value: "off", label: t("optOff") }, { value: "follow", label: t("optFollow") }, { value: "quiet", label: t("optQuiet") }] })
+    }
+    out.push({ key: "open:" + name, type: "action", name: name, label: t("openHere"), help: help("openHere"), section: " " })
+    out.push({ key: "delete:" + name, type: "delete", name: name, label: t("patternDelete").arg(name), help: help("delete") })
+    return out
+  }
+
   function rowValue(row) {
     if (!row) return undefined
-    var patterns = settings.patterns || {}
-    if (row.type === "assign") return (settings.assign || {})[String(row.id)] || ""
-    if (row.type === "patternChoice") return patterns[row.name] ? patterns[row.name].alreadyOpen : ""
+    if (row.type === "assign") return assign[String(row.id)] || ""
+    if (row.type === "patternField") return patterns[row.name] ? patterns[row.name][row.field] : ""
     if (row.type === "keep") return patterns[row.name] && patterns[row.name].places[row.place] ? patterns[row.name].places[row.place].keep : "off"
     return settings[row.key]
   }
   function setRow(row, value) {
     if (row.type === "assign") return hostWidget.assignPattern(row.id, value)
-    if (row.type === "patternChoice") return hostWidget.changePattern(row.name, function(p) { p.alreadyOpen = value })
+    if (row.type === "patternField") return hostWidget.changePattern(row.name, function(p) { p[row.field] = value })
     if (row.type === "keep") return hostWidget.changePattern(row.name, function(p) { if (p.places[row.place]) p.places[row.place].keep = value })
     return save(row.key, value)
   }
-  function assignLabel(row) {
-    var value = rowValue(row)
-    return value || t("optNone")
-  }
-  readonly property var nameRows: {
-    var out = [], count = Math.max(5, Number(settings.slots) || 0)
-    for (var n = 1; n <= count; n++) {
-      var id = hostWidget.block * 10 + n
-      out.push({ key: "name:" + id, type: "name", id: id, slot: n, section: n === 1 ? t("namesHeader") : "",
-        label: t("nameRow").arg(n === 10 ? 0 : n) })
-    }
-    return out
-  }
-  function choice(key, label, options) {
-    return { key: key, type: "choice", label: t(label), options: options.map(function(o) { return { value: o[0], label: t(o[1]) } }) }
-  }
-  readonly property var baseRows: [
-    Object.assign(choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]]), { section: t("sectionBar") }),
-    choice("layoutButtonShows", "setLayoutButtonShows", [["icon", "optIcon"], ["text", "optText"], ["both", "optBoth"]]),
-    choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
-    { key: "slots", type: "number", label: t("setSlots"), from: 0, to: 10 },
-    choice("specialWorkspaces", "setShowSpecial", [["both", "optBoth"], ["icons", "optIcons"], ["none", "optOff"]]),
-    Object.assign(choice("chipShows", "setChipShows", [["both", "optBoth"], ["name", "optName"], ["windows", "optWindows"]]), { section: t("sectionWorkspaces") }),
-    { key: "showNumber", type: "toggle", label: t("setShowNumber") },
-    choice("activeStyle", "setActiveStyle", [["pill", "optPill"], ["fill", "optFill"], ["outline", "optOutline"], ["bold", "optBold"]]),
-    { key: "hoverHighlight", type: "toggle", label: t("setHover") },
-    { key: "tooltips", type: "toggle", label: t("setTooltips") },
-    Object.assign(choice("windowsAs", "setWindowsAs", [["icons", "optIcons"], ["names", "optNames"]]), { section: t("sectionWindows") }),
-    choice("iconsShown", "setIconsShown", [["all", "optAll"], ["unminimized", "optUnminimized"], ["active", "optActive"]]),
-    choice("iconsOn", "setIconsOn", [["all", "optAll"], ["active", "optActive"], ["inactive", "optInactive"]]),
-    choice("iconSort", "setIconSort", [["launch", "optLaunch"], ["alpha", "optAlpha"], ["recent", "optRecent"]]),
-    { key: "iconClickFocusesWindow", type: "toggle", label: t("setIconClick") },
-    Object.assign(choice("iconColour", "setIconColour", [["activeWindow", "optFocusedWindow"], ["activeWorkspace", "optActiveWorkspace"], ["all", "optAll"]]), { section: t("sectionColour") }),
-    choice("colourType", "setColourType", [["true", "optTrue"], ["grayscale", "optGrayscale"], ["theme", "optTheme"]]),
-    { key: "focusedTrueColour", type: "toggle", label: t("setFocusedTrue") },
-    choice("dimIcons", "setDimIcons", [["allButActive", "optUnfocused"], ["inactiveWorkspaces", "optInactive"], ["none", "optNone"]]),
-    { key: "iconSize", type: "number", label: t("setIconSize"), from: 10, to: 32, section: t("sectionSpacing") },
-    { key: "iconSpacing", type: "number", label: t("setIconSpacing"), from: 0, to: 24 },
-    { key: "workspaceSpacing", type: "number", label: t("setWorkspaceSpacing"), from: 0, to: 24 },
-    { key: "chipPadding", type: "number", label: t("setChipPadding"), from: 0, to: 16 },
-    { key: "labelGap", type: "number", label: t("setLabelGap"), from: 0, to: 16 }
-  ]
+  function save(key, value) { return hostWidget.saveSetting(key, value) }
 
-  // --- Renaming (B3): Enter (or a click) on a name row edits it in place;
-  // Return or leaving the field keeps it, Escape doesn't (as Omarchy's
-  // world-clock rows do). An empty name takes the workspace back to its
-  // number. A refused name says why and stays open.
+  // --- Editing a name in place: a workspace's (B3) or a pattern's (E6).
+  // Enter (or a click) edits; Return or leaving the field keeps it, Escape
+  // doesn't. A refused name says why and stays open.
   property int editingId: 0
-  property string nameError: ""
-  // A pattern being renamed (E6), by its name.
   property string renaming: ""
-  // While a text field has focus, keys go to it: Omarchy's key catcher
-  // would otherwise take j/k/h/l/x/space as moves (Omarchy's own rule for
-  // panels with an inline editor: PanelKeyCatcher's `blocked`).
+  property string nameError: ""
+  // While a text field has focus, keys go to it: Omarchy's key catcher would
+  // otherwise take j/k/h/l/x/space as moves (PanelKeyCatcher's `blocked`).
   property bool fieldFocused: false
   readonly property bool keysToField: panel.loadedContent ? panel.loadedContent.blocked === true : false
   function nameOf(id) {
@@ -138,25 +226,8 @@ Item {
     return Object.prototype.hasOwnProperty.call(names, String(id)) ? names[String(id)] : ""
   }
   function startEdit(id) { nameError = ""; renaming = ""; editingId = id }
-  function cancelEdit() { editingId = 0; renaming = ""; nameError = ""; refocus() }
   function startRename(name) { nameError = ""; editingId = 0; renaming = name }
-  // A pattern's new name: the workspace-name allow-list, unique ignoring
-  // case. Its assignments move with it.
-  function finishRename(old, text) {
-    if (renaming !== old) return false
-    var name = String(text).trim()
-    if (name === old) { cancelEdit(); return true }
-    var problem = name === "" ? t("patternNeedsName") : SettingsModel.nameProblem(name)
-    if (!problem) {
-      for (var key in (settings.patterns || {})) if (key !== old && key.toLowerCase() === name.toLowerCase()) problem = t("patternTaken")
-    }
-    if (problem) { nameError = problem; return false }
-    if (!hostWidget.renamePattern(old, name)) { nameError = t("patternNotSaved"); return false }
-    renaming = ""
-    nameError = ""
-    refocus()
-    return true
-  }
+  function cancelEdit() { editingId = 0; renaming = ""; nameError = ""; refocus() }
   function finishEdit(id, text) {
     if (editingId !== id) return false
     var name = String(text).trim()
@@ -172,14 +243,48 @@ Item {
     refocus()
     return true
   }
+  // A pattern's new name: the workspace-name allow-list, unique ignoring
+  // case. Its assignments move with it, and its page with it.
+  function finishRename(old, text) {
+    if (renaming !== old) return false
+    var name = String(text).trim()
+    if (name === old) { cancelEdit(); return true }
+    var problem = name === "" ? t("patternNeedsName") : SettingsModel.nameProblem(name)
+    if (!problem) {
+      for (var key in patterns) if (key !== old && key.toLowerCase() === name.toLowerCase()) problem = t("patternTaken")
+    }
+    if (problem) { nameError = problem; return false }
+    if (!hostWidget.renamePattern(old, name)) { nameError = t("patternNotSaved"); return false }
+    renaming = ""
+    nameError = ""
+    if (page === "pattern:" + old) replacePage("pattern:" + name)
+    refocus()
+    return true
+  }
   function refocus() { Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() }) }
+
+  // --- Deleting asks twice: the first press arms it, the second deletes.
+  property string confirmDelete: ""
+  function pressDelete(name) {
+    if (confirmDelete !== name) { confirmDelete = name; return false }
+    confirmDelete = ""
+    var ok = hostWidget.deletePattern(name)
+    if (ok && page === "pattern:" + name) back()
+    return ok
+  }
+  property bool confirmForget: false
+  function pressForget() {
+    if (!(settings.oneWindowApps || []).length) return false
+    if (!confirmForget) { confirmForget = true; return false }
+    confirmForget = false
+    return hostWidget.saveSetting("oneWindowApps", [])
+  }
 
   function show(anchor) {
     if (anchor) anchorItem = anchor
-    cursor = -1
-    editingId = 0
-    renaming = ""
-    nameError = ""
+    history = []
+    page = "main"
+    resetPage()
     open = true
   }
   function toggle(anchor) { open ? close() : show(anchor) }
@@ -190,18 +295,12 @@ Item {
     Qt.callLater(function() { panelOwner.popoutSwitchClosing = false })
   }
 
-  function save(key, value) { return hostWidget.saveSetting(key, value) }
-
-  // Up/down between rows, wrapping.
-  function moveCursor(step) {
-    cursor = cursor < 0 ? 0 : (cursor + step + rows.length) % rows.length
-    confirmDelete = ""
-  }
-  // The panel scrolls (its rows outgrow a screen): the cursor's row stays in
-  // view, its section header too.
+  // --- The cursor. The panel scrolls (its rows outgrow a screen): the
+  // cursor's row stays in view.
   property Flickable scroller: null
   property Item rowRepeater: null
-  onCursorChanged: Qt.callLater(ensureVisible)
+  onCursorChanged: { confirmDelete = ""; confirmForget = false; Qt.callLater(ensureVisible) }
+  function moveCursor(step) { cursor = cursor < 0 ? 0 : (cursor + step + rows.length) % rows.length }
   function ensureVisible() {
     if (!scroller || !rowRepeater || cursor < 0) return
     var item = rowRepeater.itemAt(cursor)
@@ -211,34 +310,46 @@ Item {
     else if (bottom > scroller.contentY + scroller.height)
       scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height), bottom - scroller.height)
   }
-  // Left/right on the row under the cursor.
+  function drillable(row) { return row && (row.type === "workspace" || row.type === "nav" || row.type === "patternItem") }
+  // Left/right on the row under the cursor: change its value; on a row that
+  // leads somewhere, right goes in; left goes back.
   function adjust(step) {
     var row = rows[cursor]
-    if (!row) return
+    if (!row) { if (step < 0 && page !== "main") back(); return }
+    if (drillable(row)) { if (step > 0) activate(); else if (page !== "main") back(); return }
     var value = rowValue(row)
     if (row.type === "toggle") save(row.key, !value)
     else if (row.type === "number") save(row.key, Math.max(row.from, Math.min(row.to, value + step)))
-    else if (row.type === "choice" || row.type === "patternChoice" || row.type === "keep" || row.type === "assign") {
+    else if (["choice", "patternField", "keep", "assign"].indexOf(row.type) !== -1) {
       var values = row.type === "assign" ? [""].concat(patternNames) : row.options.map(function(o) { return o.value })
       var index = values.indexOf(value)
       setRow(row, values[(index + step + values.length) % values.length])
-    }
+    } else if (step < 0 && page !== "main") back()
   }
   function activate() {
     var row = rows[cursor]
     if (!row) return
     if (row.type === "file") hostWidget.openSettingsFile()
+    else if (row.type === "workspace") go("ws:" + row.id)
+    else if (row.type === "nav") go(row.target)
+    else if (row.type === "patternItem") go("pattern:" + row.name)
     else if (row.type === "name") startEdit(row.id)
     else if (row.type === "rename") startRename(row.name)
     else if (row.type === "delete") pressDelete(row.name)
+    else if (row.type === "oneWindow") pressForget()
+    else if (row.type === "action") { close(); hostWidget.openPattern(row.name) }
     else if (row.type !== "hint") adjust(1)
   }
-  // Delete asks twice: the first press arms it, the second deletes.
-  function pressDelete(name) {
-    if (confirmDelete !== name) { confirmDelete = name; return false }
-    confirmDelete = ""
-    return hostWidget.deletePattern(name)
+  // Tab on a workspace: straight to its pattern's page.
+  function jumpToPattern() {
+    var row = rows[cursor]
+    if (!row || row.type !== "workspace") return false
+    var name = assign[String(row.id)] || ""
+    if (!name || !patterns[name]) return false
+    go("pattern:" + name)
+    return true
   }
+  readonly property string helpText: cursor >= 0 && rows[cursor] && rows[cursor].help ? rows[cursor].help : pageHelp
 
   KeyboardPanel {
     id: panel
@@ -247,11 +358,12 @@ Item {
     bar: panelOwner.bar
     open: panelOwner.open
     focusTarget: panel.loadedContent
-    contentWidth: Style.space(440)
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(640))
+    contentWidth: Style.space(460)
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(660))
 
     content: PanelKeyCatcher {
-      implicitHeight: column.implicitHeight
+      id: catcher
+      implicitHeight: header.implicitHeight + column.implicitHeight + footer.implicitHeight + Style.space(12)
       anchors.fill: parent
       blocked: panelOwner.fieldFocused
       onMoveRequested: function(dx, dy) {
@@ -259,247 +371,345 @@ Item {
         else if (dx !== 0) panelOwner.adjust(dx)
       }
       onActivateRequested: panelOwner.activate()
-      onCloseRequested: panelOwner.close()
+      onCloseRequested: panelOwner.back()
+      onDeleteRequested: {
+        var row = panelOwner.rows[panelOwner.cursor]
+        if (row && (row.type === "patternItem" || row.type === "delete")) panelOwner.pressDelete(row.name)
+        else if (row && row.type === "oneWindow") panelOwner.pressForget()
+      }
+      onTabRequested: function(direction) { panelOwner.jumpToPattern() }
+
+      // The page's title, and the way back.
+      Item {
+        id: header
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        implicitHeight: Math.max(title.implicitHeight, backButton.visible ? backButton.implicitHeight : 0)
+        height: implicitHeight
+        Button {
+          id: backButton
+          visible: panelOwner.page !== "main"
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          iconText: "\u{f0141}"
+          text: panelOwner.t("back")
+          foreground: panelOwner.foreground
+          fontFamily: panelOwner.fontFamily
+          fontSize: Style.font.bodySmall
+          onClicked: panelOwner.back()
+        }
+        PanelSectionHeader {
+          id: title
+          anchors.left: backButton.visible ? backButton.right : parent.left
+          anchors.leftMargin: backButton.visible ? Style.space(8) : 0
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: panelOwner.pageTitle
+          foreground: panelOwner.foreground
+          fontFamily: panelOwner.fontFamily
+        }
+      }
 
       Flickable {
         id: flick
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: header.bottom
+        anchors.topMargin: Style.space(6)
+        anchors.bottom: footer.top
+        anchors.bottomMargin: Style.space(6)
         contentWidth: width
         contentHeight: column.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         Component.onCompleted: { panelOwner.scroller = flick; panelOwner.rowRepeater = rowRepeater }
-      Column {
-        id: column
-        width: flick.width
-        spacing: Style.space(6)
 
-        PanelSectionHeader {
-          width: parent.width
-          text: "Kumiko"
-          foreground: panelOwner.foreground
-          fontFamily: panelOwner.fontFamily
-        }
+        Column {
+          id: column
+          width: flick.width
+          spacing: Style.space(6)
 
-        // A file Kumiko can't read, or couldn't save: said here as well as in
-        // a notification, for as long as it lasts.
-        Text {
-          visible: panelOwner.hostWidget.settingsProblem !== ""
-          width: parent.width
-          wrapMode: Text.Wrap
-          textFormat: Text.PlainText
-          text: panelOwner.t("settingsProblem").arg(panelOwner.hostWidget.settingsPath).arg(panelOwner.hostWidget.settingsProblem)
-          color: Commons.Color.urgent
-          font.family: panelOwner.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-
-        Repeater {
-          id: rowRepeater
-          model: panelOwner.rows
-          Column {
-            id: rowBox
-            required property var modelData
-            required property int index
-            width: column.width
-            spacing: Style.space(4)
-            PanelSectionHeader {
-              visible: !!rowBox.modelData.section
-              width: parent.width
-              text: rowBox.modelData.section || ""
-              foreground: panelOwner.foreground
-              fontFamily: panelOwner.fontFamily
-            }
-          Item {
-            id: rowItem
-            readonly property var modelData: rowBox.modelData
-            readonly property int index: rowBox.index
-            readonly property bool cursored: index === panelOwner.cursor
-            width: column.width
-            height: Math.max(Style.spacing.controlHeight, label.implicitHeight)
-
-            Rectangle {
-              anchors.fill: parent
-              anchors.margins: -Style.space(2)
-              radius: Style.cornerRadius
-              color: Commons.Color.menu.selectedBackground
-              visible: rowItem.cursored
-            }
-            MouseArea {
-              anchors.fill: parent
-              hoverEnabled: true
-              acceptedButtons: Qt.NoButton
-              onEntered: panelOwner.cursor = rowItem.index
-            }
-
-            readonly property bool editing: (rowItem.modelData.type === "name" && panelOwner.editingId === rowItem.modelData.id)
-              || (rowItem.modelData.type === "rename" && panelOwner.renaming === rowItem.modelData.name)
-
-            Text {
-              id: label
-              visible: rowItem.modelData.type !== "file" && rowItem.modelData.type !== "delete"
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              width: rowItem.modelData.type === "hint" ? parent.width : parent.width * 0.42
-              opacity: rowItem.modelData.type === "hint" ? 0.7 : 1
-              wrapMode: Text.Wrap
-              textFormat: Text.PlainText
-              text: rowItem.modelData.label
-              color: panelOwner.foreground
-              font.family: panelOwner.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            ButtonGroup {
-              visible: ["choice", "patternChoice", "keep"].indexOf(rowItem.modelData.type) !== -1
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              options: rowItem.modelData.options || []
-              value: String(panelOwner.rowValue(rowItem.modelData))
-              foreground: panelOwner.foreground
-              fontFamily: panelOwner.fontFamily
-              fontSize: Style.font.bodySmall
-              focusable: false
-              cursorIndex: rowItem.cursored ? (rowItem.modelData.options || []).map(function(o) { return o.value }).indexOf(value) : -1
-              onChanged: function(picked) { panelOwner.setRow(rowItem.modelData, picked) }
-            }
-
-            // A pattern for a workspace: left/right (or a click) steps
-            // through None and the patterns.
-            Text {
-              visible: rowItem.modelData.type === "assign"
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              width: parent.width * 0.55
-              horizontalAlignment: Text.AlignRight
-              elide: Text.ElideRight
-              textFormat: Text.PlainText
-              text: rowItem.modelData.type === "assign" ? "\u2039 " + panelOwner.assignLabel(rowItem.modelData) + " \u203a" : ""
-              color: panelOwner.foreground
-              opacity: panelOwner.rowValue(rowItem.modelData) ? 1 : 0.5
-              font.family: panelOwner.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-            MouseArea {
-              visible: rowItem.modelData.type === "assign"
-              anchors.fill: parent
-              onClicked: { panelOwner.cursor = rowItem.index; panelOwner.adjust(1) }
-            }
-
-            ToggleSwitch {
-              visible: rowItem.modelData.type === "toggle"
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              checked: panelOwner.settings[rowItem.modelData.key] === true
-              hasCursor: rowItem.cursored
-              foreground: panelOwner.foreground
-              onToggled: panelOwner.save(rowItem.modelData.key, !checked)
-            }
-
-            NumberField {
-              id: number
-              visible: rowItem.modelData.type === "number"
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              from: rowItem.modelData.from || 0
-              to: rowItem.modelData.to || 0
-              value: Number(panelOwner.settings[rowItem.modelData.key]) || 0
-              hasCursor: rowItem.cursored
-              foreground: panelOwner.foreground
-              fontFamily: panelOwner.fontFamily
-              // A wheel or held arrow fires many steps: save once it settles.
-              property int pending: 0
-              onModified: function(v) { pending = v; settle.restart() }
-              Timer { id: settle; interval: 350; onTriggered: panelOwner.save(rowItem.modelData.key, number.pending) }
-            }
-
-            // A name row: the name (or a dash), or the field while editing.
-            Text {
-              visible: rowItem.modelData.type === "name" && !rowItem.editing
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              width: parent.width * 0.55
-              horizontalAlignment: Text.AlignRight
-              elide: Text.ElideRight
-              textFormat: Text.PlainText
-              text: rowItem.modelData.type === "name" ? (panelOwner.nameOf(rowItem.modelData.id) || "\u2014") : ""
-              color: panelOwner.foreground
-              opacity: panelOwner.nameOf(rowItem.modelData.id) ? 1 : 0.5
-              font.family: panelOwner.fontFamily
-              font.pixelSize: Style.font.bodySmall
-            }
-            MouseArea {
-              visible: (rowItem.modelData.type === "name" || rowItem.modelData.type === "rename") && !rowItem.editing
-              anchors.fill: parent
-              onClicked: rowItem.modelData.type === "rename" ? panelOwner.startRename(rowItem.modelData.name) : panelOwner.startEdit(rowItem.modelData.id)
-            }
-            TextField {
-              id: nameField
-              visible: rowItem.editing
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              width: parent.width * 0.55
-              verticalPadding: Style.space(3)
-              font.pixelSize: Style.font.bodySmall
-              font.family: panelOwner.fontFamily
-              foreground: panelOwner.foreground
-              maximumLength: 32
-              readonly property bool forPattern: rowItem.modelData.type === "rename"
-              placeholderText: forPattern ? rowItem.modelData.name : String(rowItem.modelData.slot === 10 ? 0 : rowItem.modelData.slot)
-              onVisibleChanged: if (visible) {
-                text = forPattern ? rowItem.modelData.name : panelOwner.nameOf(rowItem.modelData.id)
-                cursorPosition = text.length
-                Qt.callLater(function() { if (nameField.visible) nameField.forceActiveFocus() })
-              }
-              onActiveFocusChanged: panelOwner.fieldFocused = activeFocus
-              onAccepted: forPattern ? panelOwner.finishRename(rowItem.modelData.name, text) : panelOwner.finishEdit(rowItem.modelData.id, text)
-              onEditingFinished: if (rowItem.editing && !activeFocus) {
-                if (forPattern) panelOwner.finishRename(rowItem.modelData.name, text)
-                else panelOwner.finishEdit(rowItem.modelData.id, text)
-              }
-              Keys.onEscapePressed: panelOwner.cancelEdit()
-            }
-
-            Button {
-              visible: rowItem.modelData.type === "delete"
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              text: panelOwner.confirmDelete === rowItem.modelData.name ? panelOwner.t("patternDeleteConfirm").arg(rowItem.modelData.name) : rowItem.modelData.label
-              foreground: panelOwner.confirmDelete === rowItem.modelData.name ? Commons.Color.urgent : panelOwner.foreground
-              fontFamily: panelOwner.fontFamily
-              fontSize: Style.font.bodySmall
-              bordered: true
-              hasCursor: rowItem.cursored
-              onClicked: { panelOwner.cursor = rowItem.index; panelOwner.pressDelete(rowItem.modelData.name) }
-            }
-
-            Button {
-              visible: rowItem.modelData.type === "file"
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              text: rowItem.modelData.label
-              foreground: panelOwner.foreground
-              fontFamily: panelOwner.fontFamily
-              fontSize: Style.font.bodySmall
-              bordered: true
-              hasCursor: rowItem.cursored
-              onClicked: panelOwner.hostWidget.openSettingsFile()
-            }
+          // A file Kumiko can't read, or couldn't save: said here as well as
+          // in a notification, for as long as it lasts.
+          Text {
+            visible: panelOwner.hostWidget.settingsProblem !== ""
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: panelOwner.t("settingsProblem").arg(panelOwner.hostWidget.settingsPath).arg(panelOwner.hostWidget.settingsProblem)
+            color: Commons.Color.urgent
+            font.family: panelOwner.fontFamily
+            font.pixelSize: Style.font.bodySmall
           }
-            Text {
-              visible: rowItem.editing && panelOwner.nameError !== ""
-              width: parent.width
-              wrapMode: Text.Wrap
-              textFormat: Text.PlainText
-              horizontalAlignment: Text.AlignRight
-              text: panelOwner.nameError
-              color: Commons.Color.urgent
-              font.family: panelOwner.fontFamily
-              font.pixelSize: Style.font.caption
+
+          Repeater {
+            id: rowRepeater
+            model: panelOwner.rows
+            Column {
+              id: rowBox
+              required property var modelData
+              required property int index
+              width: column.width
+              spacing: Style.space(4)
+              PanelSectionHeader {
+                visible: !!rowBox.modelData.section && rowBox.modelData.section.trim() !== ""
+                width: parent.width
+                text: rowBox.modelData.section || ""
+                foreground: panelOwner.foreground
+                fontFamily: panelOwner.fontFamily
+              }
+              Item {
+                visible: rowBox.modelData.section === " "
+                width: parent.width
+                height: Style.space(6)
+              }
+              Item {
+                id: rowItem
+                readonly property var modelData: rowBox.modelData
+                readonly property int index: rowBox.index
+                readonly property bool cursored: index === panelOwner.cursor
+                readonly property string type: modelData.type
+                readonly property bool stacked: modelData.stacked === true
+                readonly property bool editing: (type === "name" && panelOwner.editingId === modelData.id)
+                  || (type === "rename" && panelOwner.renaming === modelData.name)
+                width: column.width
+                height: stacked ? label.implicitHeight + Style.space(4) + Style.spacing.controlHeight
+                  : Math.max(Style.spacing.controlHeight, label.implicitHeight)
+
+                Rectangle {
+                  anchors.fill: parent
+                  anchors.margins: -Style.space(2)
+                  radius: Style.cornerRadius
+                  color: Commons.Color.menu.selectedBackground
+                  visible: rowItem.cursored
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  acceptedButtons: Qt.NoButton
+                  onEntered: panelOwner.cursor = rowItem.index
+                }
+
+                Text {
+                  id: label
+                  visible: ["file", "delete", "action"].indexOf(rowItem.type) === -1
+                  anchors.left: parent.left
+                  anchors.top: rowItem.stacked ? parent.top : undefined
+                  anchors.verticalCenter: rowItem.stacked ? undefined : parent.verticalCenter
+                  width: rowItem.type === "hint" || rowItem.stacked ? parent.width : rowItem.type === "workspace" ? Style.space(28) : parent.width * 0.42
+                  wrapMode: Text.Wrap
+                  textFormat: Text.PlainText
+                  text: rowItem.modelData.label
+                  color: panelOwner.foreground
+                  opacity: rowItem.type === "hint" ? 0.7 : 1
+                  font.family: panelOwner.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  font.bold: rowItem.type === "workspace"
+                }
+
+                // Choices: Omarchy's ButtonGroup.
+                ButtonGroup {
+                  visible: ["choice", "patternField", "keep"].indexOf(rowItem.type) !== -1
+                  anchors.right: parent.right
+                  anchors.bottom: rowItem.stacked ? parent.bottom : undefined
+                  anchors.verticalCenter: rowItem.stacked ? undefined : parent.verticalCenter
+                  options: rowItem.modelData.options || []
+                  value: String(panelOwner.rowValue(rowItem.modelData))
+                  foreground: panelOwner.foreground
+                  fontFamily: panelOwner.fontFamily
+                  fontSize: Style.font.bodySmall
+                  focusable: false
+                  cursorIndex: rowItem.cursored ? (rowItem.modelData.options || []).map(function(o) { return o.value }).indexOf(value) : -1
+                  onChanged: function(picked) { panelOwner.setRow(rowItem.modelData, picked) }
+                }
+
+                ToggleSwitch {
+                  visible: rowItem.type === "toggle"
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  checked: panelOwner.settings[rowItem.modelData.key] === true
+                  hasCursor: rowItem.cursored
+                  foreground: panelOwner.foreground
+                  onToggled: panelOwner.save(rowItem.modelData.key, !checked)
+                }
+
+                NumberField {
+                  id: number
+                  visible: rowItem.type === "number"
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  from: rowItem.modelData.from || 0
+                  to: rowItem.modelData.to || 0
+                  value: Number(panelOwner.settings[rowItem.modelData.key]) || 0
+                  hasCursor: rowItem.cursored
+                  foreground: panelOwner.foreground
+                  fontFamily: panelOwner.fontFamily
+                  // A wheel or held arrow fires many steps: save once it settles.
+                  property int pending: 0
+                  onModified: function(v) { pending = v; settle.restart() }
+                  Timer { id: settle; interval: 350; onTriggered: panelOwner.save(rowItem.modelData.key, number.pending) }
+                }
+
+                // A workspace on the main page: its name, then its pattern (a
+                // click on the pattern goes straight to it).
+                Text {
+                  id: wsName
+                  visible: rowItem.type === "workspace"
+                  anchors.left: label.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width * 0.4
+                  elide: Text.ElideRight
+                  textFormat: Text.PlainText
+                  text: rowItem.type === "workspace" ? (panelOwner.nameOf(rowItem.modelData.id) || "—") : ""
+                  color: panelOwner.foreground
+                  opacity: panelOwner.nameOf(rowItem.modelData.id) ? 1 : 0.5
+                  font.family: panelOwner.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                MouseArea {
+                  visible: rowItem.type === "workspace"
+                  anchors.fill: parent
+                  onClicked: { panelOwner.cursor = rowItem.index; panelOwner.activate() }
+                }
+                Text {
+                  id: wsPattern
+                  visible: rowItem.type === "workspace"
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width * 0.4
+                  horizontalAlignment: Text.AlignRight
+                  elide: Text.ElideRight
+                  textFormat: Text.PlainText
+                  readonly property string patternName: rowItem.type === "workspace" ? (panelOwner.assign[String(rowItem.modelData.id)] || "") : ""
+                  text: patternName ? "\u{f0b2a} " + patternName + "  ›" : panelOwner.t("noPattern") + "  ›"
+                  color: panelOwner.foreground
+                  opacity: patternName ? 1 : 0.5
+                  font.family: panelOwner.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                  MouseArea {
+                    anchors.fill: parent
+                    enabled: wsPattern.patternName !== ""
+                    onClicked: { panelOwner.cursor = rowItem.index; panelOwner.jumpToPattern() }
+                  }
+                }
+
+                // Rows that lead somewhere, and the learned list: a value and ›.
+                Text {
+                  visible: ["nav", "patternItem", "oneWindow", "assign"].indexOf(rowItem.type) !== -1
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width * 0.55
+                  horizontalAlignment: Text.AlignRight
+                  elide: Text.ElideRight
+                  textFormat: Text.PlainText
+                  text: rowItem.type === "assign" ? "‹ " + (panelOwner.rowValue(rowItem.modelData) || panelOwner.t("noPattern")) + " ›"
+                    : rowItem.type === "oneWindow" ? (panelOwner.confirmForget && rowItem.cursored ? panelOwner.t("forgetConfirm") : (rowItem.modelData.value || ""))
+                    : (rowItem.modelData.value || "") + "  ›"
+                  color: rowItem.type === "oneWindow" && panelOwner.confirmForget && rowItem.cursored ? Commons.Color.urgent : panelOwner.foreground
+                  opacity: rowItem.type === "assign" && !panelOwner.rowValue(rowItem.modelData) ? 0.5 : 0.85
+                  font.family: panelOwner.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                MouseArea {
+                  visible: ["nav", "patternItem", "oneWindow", "assign"].indexOf(rowItem.type) !== -1
+                  anchors.fill: parent
+                  onClicked: { panelOwner.cursor = rowItem.index; panelOwner.activate() }
+                }
+
+                // A name, or the field while editing it.
+                Text {
+                  visible: (rowItem.type === "name" || rowItem.type === "rename") && !rowItem.editing
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width * 0.55
+                  horizontalAlignment: Text.AlignRight
+                  elide: Text.ElideRight
+                  textFormat: Text.PlainText
+                  text: rowItem.type === "rename" ? rowItem.modelData.name : (panelOwner.nameOf(rowItem.modelData.id) || "—")
+                  color: panelOwner.foreground
+                  opacity: rowItem.type === "name" && !panelOwner.nameOf(rowItem.modelData.id) ? 0.5 : 1
+                  font.family: panelOwner.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+                MouseArea {
+                  visible: (rowItem.type === "name" || rowItem.type === "rename") && !rowItem.editing
+                  anchors.fill: parent
+                  onClicked: rowItem.type === "rename" ? panelOwner.startRename(rowItem.modelData.name) : panelOwner.startEdit(rowItem.modelData.id)
+                }
+                TextField {
+                  id: nameField
+                  visible: rowItem.editing
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width * 0.55
+                  verticalPadding: Style.space(3)
+                  font.pixelSize: Style.font.bodySmall
+                  font.family: panelOwner.fontFamily
+                  foreground: panelOwner.foreground
+                  maximumLength: 32
+                  readonly property bool forPattern: rowItem.type === "rename"
+                  placeholderText: forPattern ? rowItem.modelData.name : panelOwner.slotOf(rowItem.modelData.id || 1)
+                  onVisibleChanged: if (visible) {
+                    text = forPattern ? rowItem.modelData.name : panelOwner.nameOf(rowItem.modelData.id)
+                    cursorPosition = text.length
+                    Qt.callLater(function() { if (nameField.visible) nameField.forceActiveFocus() })
+                  }
+                  onActiveFocusChanged: panelOwner.fieldFocused = activeFocus
+                  onAccepted: forPattern ? panelOwner.finishRename(rowItem.modelData.name, text) : panelOwner.finishEdit(rowItem.modelData.id, text)
+                  onEditingFinished: if (rowItem.editing && !activeFocus) {
+                    if (forPattern) panelOwner.finishRename(rowItem.modelData.name, text)
+                    else panelOwner.finishEdit(rowItem.modelData.id, text)
+                  }
+                  Keys.onEscapePressed: panelOwner.cancelEdit()
+                }
+
+                // Buttons: open the pattern here, delete it, open the file.
+                Button {
+                  visible: ["file", "delete", "action"].indexOf(rowItem.type) !== -1
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  readonly property bool arming: rowItem.type === "delete" && panelOwner.confirmDelete === rowItem.modelData.name
+                  text: arming ? panelOwner.t("patternDeleteConfirm").arg(rowItem.modelData.name) : rowItem.modelData.label
+                  foreground: arming ? Commons.Color.urgent : panelOwner.foreground
+                  fontFamily: panelOwner.fontFamily
+                  fontSize: Style.font.bodySmall
+                  bordered: true
+                  hasCursor: rowItem.cursored
+                  onClicked: { panelOwner.cursor = rowItem.index; panelOwner.activate() }
+                }
+              }
+              Text {
+                visible: rowItem.editing && panelOwner.nameError !== ""
+                width: parent.width
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignRight
+                text: panelOwner.nameError
+                color: Commons.Color.urgent
+                font.family: panelOwner.fontFamily
+                font.pixelSize: Style.font.caption
+              }
             }
           }
         }
       }
+
+      // What the row under the cursor does (P7: every option explained).
+      Text {
+        id: footer
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        wrapMode: Text.Wrap
+        maximumLineCount: 4
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        text: panelOwner.helpText
+        color: panelOwner.foreground
+        opacity: 0.7
+        font.family: panelOwner.fontFamily
+        font.pixelSize: Style.font.caption
       }
     }
   }

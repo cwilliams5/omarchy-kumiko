@@ -167,6 +167,12 @@ function readNames(value) {
 //                  which can't, is moved here instead: oneWindowApps) |
 //                  "bring" (move it here) | "leave" (leave it where it is;
 //                  only apps open nowhere are started),
+//     opens: "firstVisit" (the first time its workspace comes into view in a
+//            session, the default) | "everyVisit" | "login" (when the session
+//            starts) | "manual" (only when asked: menu or command),
+//     ifNotEmpty: what an automatic opening does on a workspace with windows:
+//            "fill" (fill in what's missing, the default) | "ownOnly" (only
+//            if they're all its own apps) | "empty" (only on an empty one),
 //     places: [ { app: desktop entry id ("" for none), class: the window
 //                 class, x, y: its centre (0..1 of the arrangement),
 //                 keep: "off" | "follow" | "quiet" } ] } }
@@ -209,7 +215,13 @@ function readWeights(value) {
 }
 function readPattern(value) {
   if (!isPlainObject(value)) return { problem: "isn't an object" }
-  var out = { layout: "", weights: {}, alreadyOpen: "new", places: [] }
+  var out = { layout: "", weights: {}, alreadyOpen: "new", opens: "firstVisit", ifNotEmpty: "fill", places: [] }
+  var choices = { opens: ["firstVisit", "everyVisit", "login", "manual"], ifNotEmpty: ["fill", "ownOnly", "empty"] }
+  for (var field in choices) {
+    if (!has(value, field)) continue
+    if (choices[field].indexOf(value[field]) === -1) return { problem: field + " isn't one of " + choices[field].join(", ") }
+    out[field] = value[field]
+  }
   // "" (or none): the workspace keeps its own layout.
   if (has(value, "layout") && value.layout !== "") {
     if (LAYOUT_MODES.indexOf(value.layout) === -1) return { problem: "has a layout Kumiko doesn't set" }
@@ -360,6 +372,13 @@ function read(text) {
     var value = valid(key, parsed[key])
     if (value === undefined) warnings.push(key + " has a value Kumiko can't use: " + JSON.stringify(parsed[key]) + "; using " + JSON.stringify(SPEC[key].fallback))
     else settings[key] = value
+  }
+  // Before patterns had their own "opens", one switch opened every assigned
+  // one at login: a pattern that doesn't say reads that way.
+  if (parsed.patternsAtLogin === true) {
+    for (var pname in settings.patterns) {
+      if (isPlainObject(parsed.patterns) && isPlainObject(parsed.patterns[pname]) && !has(parsed.patterns[pname], "opens")) settings.patterns[pname].opens = "login"
+    }
   }
   // After patterns: an assignment names one.
   if (has(parsed, "assign")) {

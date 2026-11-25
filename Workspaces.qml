@@ -401,6 +401,8 @@ BarWidget {
     // Opens (or closes) the settings panel on the focused monitor's bar, for
     // a key of the user's own: omarchy-shell kumiko settings.
     function settings(): void { root.toggleSettingsOnFocusedMonitor() }
+    // The settings at a page: "patterns", "pattern:<name>", "ws:<id>".
+    function settingsAt(page: string): void { var w = root.focusedInstance(); w.settingsPanel.show(null); w.settingsPanel.go(page) }
     // The layout menu (layouts and patterns), for a key of the user's own.
     function layoutMenu(): void { root.focusedInstance().layoutMenu.toggle() }
     // Patterns, for keys of the user's own: on the focused monitor's

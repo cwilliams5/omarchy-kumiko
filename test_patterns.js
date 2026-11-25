@@ -74,6 +74,14 @@ assert.deepEqual(clean(P.arrange([{ x: 0.1, y: 0.1 }, { x: 0.1, y: 0.1 }], { 0: 
 assert.deepEqual(clean(P.arrange([{ x: 0.5, y: 0.5 }], { 0: 'gone' }, [box('A', 0, 0, 50, 50), box('B', 50, 0, 50, 50)])), [], 'a place whose window is gone: skipped');
 assert.deepEqual(clean(P.arrange([{ x: 0.5, y: 0.5 }], { 0: 'A' }, [box('A', 0, 0, 50, 50)])), [], 'one window: nothing to arrange');
 
+// --- an automatic opening on a workspace with windows (P6)
+const own = { ifNotEmpty: 'ownOnly', places: [{ class: 'foot' }, { class: 'Spotify' }] };
+assert.equal(P.skipReason({ places: [] }, [{ class: 'x' }]), '', 'fill (the default): goes ahead');
+assert.equal(P.skipReason(own, [{ class: 'foot' }]), '', 'its own apps only: goes ahead');
+assert.notEqual(P.skipReason(own, [{ class: 'foot' }, { class: 'chrome' }]), '', 'another app there: skipped');
+assert.equal(P.skipReason({ ifNotEmpty: 'empty', places: [] }, []), '', 'empty: goes ahead');
+assert.notEqual(P.skipReason({ ifNotEmpty: 'empty', places: [{ class: 'foot' }] }, [{ class: 'foot' }]), '', 'only when empty: even its own app stops it');
+
 // --- keep here (E5)
 const pats = { Music: { places: [{ class: 'Spotify', keep: 'follow' }, { class: 'foot', keep: 'off' }, { class: 'chrome', keep: 'quiet' }] } };
 assert.deepEqual(clean(P.keepRules({ 2: 'Music', 4: 'Gone' }, pats)), [

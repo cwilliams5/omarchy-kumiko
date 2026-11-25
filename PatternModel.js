@@ -139,6 +139,20 @@ function at(list, x, y) {
   return best
 }
 
+// Whether an automatic opening goes ahead on a workspace with these windows
+// on it ([{ class }]): "" if so, else why not (P6, the pattern's ifNotEmpty).
+// An opening asked for by hand always goes ahead.
+function skipReason(pattern, here) {
+  var list = here || []
+  var mode = (pattern && pattern.ifNotEmpty) || "fill"
+  if (mode === "empty" && list.length) return "the workspace isn't empty"
+  if (mode === "ownOnly") {
+    var classes = ((pattern && pattern.places) || []).map(function(p) { return p["class"] })
+    for (var i = 0; i < list.length; i++) if (classes.indexOf(list[i]["class"]) === -1) return "another app's window is there"
+  }
+  return ""
+}
+
 // "Keep here" (E5): one rule per kept place of each assigned pattern:
 // [{ name, cls, workspace, silent }]. Names kumiko-keep-<workspace>-<place>.
 function keepRules(assign, patterns) {

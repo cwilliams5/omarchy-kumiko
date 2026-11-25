@@ -116,11 +116,19 @@ const music = { layout: 'lua:kumiko-columns', weights: { cols: [1.2, 0.8] }, alr
 let rp = S.read(JSON.stringify({ patterns: { Music: music }, assign: { 2: 'Music' }, patternsAtLogin: true }));
 assert.deepEqual(clean(rp.warnings), []);
 assert.deepEqual(clean(rp.settings.patterns.Music), { layout: 'lua:kumiko-columns', weights: { cols: [1.2, 0.8] }, alreadyOpen: 'new',
+  opens: 'login', ifNotEmpty: 'fill',
   places: [{ app: 'spotify', class: 'Spotify', x: 0.25, y: 0.5, keep: 'follow' }, { app: '', class: 'foot', x: 0.5, y: 0.5, keep: 'off' }] },
   'defaults filled in: no app (bring only), the middle, keep off');
 assert.deepEqual(clean(rp.settings.assign), { 2: 'Music' });
 assert.equal(rp.settings.patternsAtLogin, true);
-assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'new', places: [] }, 'an empty pattern: start another (Cody), no layout');
+assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'new', opens: 'firstVisit', ifNotEmpty: 'fill', places: [] },
+  'an empty pattern: start another (Cody), first visit, fill in, no layout');
+for (const v of ['firstVisit', 'everyVisit', 'login', 'manual']) assert.equal(S.readPattern({ opens: v }).pattern.opens, v);
+for (const v of ['fill', 'ownOnly', 'empty']) assert.equal(S.readPattern({ ifNotEmpty: v }).pattern.ifNotEmpty, v);
+assert.ok(S.readPattern({ opens: 'always' }).problem, 'opens: only its values');
+assert.ok(S.readPattern({ ifNotEmpty: true }).problem, 'ifNotEmpty: only its values');
+const legacyLogin = S.read(JSON.stringify({ patternsAtLogin: true, patterns: { A: {}, B: { opens: 'manual' } } })).settings.patterns;
+assert.deepEqual([legacyLogin.A.opens, legacyLogin.B.opens], ['login', 'manual'], 'the old at-login switch: patterns that do not say open at login');
 assert.deepEqual(clean(S.read('{"oneWindowApps": ["signal", "signal", "Spotify"]}').settings.oneWindowApps), ['signal', 'Spotify'], 'one-window apps: classes, once each');
 assert.equal(S.read('{"oneWindowApps": ["a\\nb", "ok"]}').warnings.length, 1, 'a bad class is dropped with a warning');
 assert.deepEqual(clean(S.read('{"oneWindowApps": "signal"}').settings.oneWindowApps), [], 'not a list: none');

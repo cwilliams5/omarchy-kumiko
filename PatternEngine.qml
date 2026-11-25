@@ -154,9 +154,11 @@ Item {
   }
 
   // --- Opening (E3, E4).
-  function open(name, workspaceId) {
+  // `auto`: opened by a visit or at login (the pattern's ifNotEmpty applies,
+  // and nothing is rearranged unless something came); by hand otherwise.
+  function open(name, workspaceId, auto) {
     if (!has(patterns, name) || !(workspaceId >= 1)) return false
-    queue = queue.concat([{ name: name, ws: workspaceId }])
+    queue = queue.concat([{ name: name, ws: workspaceId, auto: auto === true }])
     markOpened(workspaceId)
     startNext()
     return true
@@ -167,12 +169,22 @@ Item {
     queue = queue.slice(1)
     var pattern = patterns[item.name]
     if (!pattern) { startNext(); return }
-    job = { name: item.name, ws: item.ws, pattern: pattern, steps: [], claims: [], deadline: Date.now() + claimSeconds * 1000 }
+    job = { name: item.name, ws: item.ws, auto: item.auto, pattern: pattern, steps: [], claims: [], deadline: Date.now() + claimSeconds * 1000 }
     run(["hyprctl", "clients", "-j"], function(out) { engine.begin(out) })
   }
   function begin(out) {
     var ws = job.ws, pattern = job.pattern
-    job.steps = Patterns.plan(pattern, windowsOf(out), ws, settings.oneWindowApps || [])
+    var wins = windowsOf(out)
+    if (job.auto) {
+      var reason = Patterns.skipReason(pattern, wins.filter(function(w) { return w.workspace === ws && !w.special }))
+      if (reason) {
+        lastResult = "left " + job.name + " on " + ws + " unopened: " + reason
+        job = null
+        startNext()
+        return
+      }
+    }
+    job.steps = Patterns.plan(pattern, wins, ws, settings.oneWindowApps || [])
     job.viewing = host.activeWorkspaceId
     // Its layout, through Omarchy's own mode (rule 3); its sizes.
     if (pattern.layout) run([host.layoutScript, String(ws), pattern.layout])
@@ -310,7 +322,10 @@ Item {
           if (here[m]["class"] === j.pattern.places[k]["class"] && !used[here[m].address]) { owner[k] = here[m].address; used[here[m].address] = true; break }
         }
       }
-      var swaps = Patterns.arrange(j.pattern.places, owner, here)
+      // An automatic opening that changed nothing leaves the windows as the
+      // user arranged them (Every visit would otherwise undo their swaps).
+      var changed = j.steps.some(function(s) { return s.action === "bring" || s.action === "launch" })
+      var swaps = j.auto && !changed ? [] : Patterns.arrange(j.pattern.places, owner, here)
       engine.dispatch(swaps.map(function(s) { return Policy.swapWindows(s[0], s[1]) }))
       var count = function(action) { return j.steps.filter(function(s) { return s.action === action }).length }
       var learnedCount = j.steps.filter(function(s) { return s.learned }).length
@@ -417,16 +432,29 @@ Item {
     var viewed = host.monitors.map(function(m) { return m.activeWorkspace ? Number(m.activeWorkspace.id) : 0 })
     if (viewed.indexOf(host.activeWorkspaceId) === -1) viewed.push(host.activeWorkspaceId)
     for (var i = 0; i < keys.length; i++) {
-      var ws = Number(keys[i])
-      if (settings.patternsAtLogin || viewed.indexOf(ws) !== -1) open(assign[keys[i]], ws)
+      var ws = Number(keys[i]), pattern = patterns[assign[keys[i]]]
+      if (!pattern) continue
+      // At login: every "login" pattern; the workspaces in view count as
+      // visited for the ones that open on a visit.
+      if (pattern.opens === "login" || ((pattern.opens === "firstVisit" || pattern.opens === "everyVisit") && viewed.indexOf(ws) !== -1))
+        open(assign[keys[i]], ws, true)
     }
   }
   // A workspace come into view (Hyprland's workspacev2: "id,name").
+  // P6: by the pattern's "opens": the first visit of a session, every visit
+  // (not while it's already opening there), or never on a visit ("login",
+  // "manual").
   function visited(workspaceId) {
     if (!notifier || !openedRead || !(workspaceId >= 1)) return
     var key = String(workspaceId)
-    if (!has(assign, key) || opened.indexOf(workspaceId) !== -1) return
-    open(assign[key], workspaceId)
+    if (!has(assign, key)) return
+    var pattern = patterns[assign[key]]
+    if (!pattern) return
+    if (pattern.opens === "firstVisit" && opened.indexOf(workspaceId) !== -1) return
+    if (pattern.opens !== "firstVisit" && pattern.opens !== "everyVisit") return
+    var pending = (job && job.ws === workspaceId) || queue.some(function(q) { return q.ws === workspaceId })
+    if (pending) return
+    open(assign[key], workspaceId, true)
   }
 
   // Hyprland's events, from the widget.

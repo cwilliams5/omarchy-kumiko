@@ -220,7 +220,24 @@ ShellRoot {
     function rightClickChip(name: string): string { var g = chip(name); w.openSettings(null); return g ? "opened" : "no chip" }
     function settingsPanel(): string {
       var p = w.settingsPanel
-      return JSON.stringify({ open: p.open, cursor: p.cursor, rows: p.rows.map(function(r) { return r.key || r.type }) })
+      return JSON.stringify({ open: p.open, page: p.page, cursor: p.cursor, rows: p.rows.map(function(r) { return r.key || r.type }) })
+    }
+    function panelGo(page: string): string { w.settingsPanel.go(page); return w.settingsPanel.page }
+    function panelBack(): string { w.settingsPanel.back(); return w.settingsPanel.page + "|" + w.settingsPanel.open }
+    function panelTab(): string { w.settingsPanel.jumpToPattern(); return w.settingsPanel.page }
+    // Rows on every page whose explanation is missing (it would show its key).
+    function panelHelpMissing(): string {
+      var p = w.settingsPanel, missing = [], pages = ["main", "patterns"]
+      for (var i = 0; i < w.patternNames.length; i++) pages.push("pattern:" + w.patternNames[i])
+      pages.push("ws:1")
+      var start = p.page
+      for (var j = 0; j < pages.length; j++) {
+        p.go(pages[j])
+        if (p.pageHelp.indexOf("help.") === 0) missing.push(pages[j])
+        for (var k = 0; k < p.rows.length; k++) if (String(p.rows[k].help || "").indexOf("help.") === 0) missing.push(p.rows[k].key)
+      }
+      p.show(null)
+      return missing.join(" ")
     }
     function panelMove(dy: int): int { w.settingsPanel.moveCursor(dy); return w.settingsPanel.cursor }
     function panelCursor(key: string): int {
@@ -435,7 +452,14 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "it has a row for each option, the names and the file" "layoutButtonSide layoutButtonShows layoutClick slots specialWorkspaces chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap name:1 name:2 name:3 name:4 name:5 patternsAtLogin patternsHint file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the main page: the bar, one row per workspace, Patterns, the look, windows, colour, spacing, the file" "layoutButtonSide layoutButtonShows layoutClick slots specialWorkspaces ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+ipc panelCursor ws:2 >/dev/null; ipc panelActivate >/dev/null
+check "P7: Enter on a workspace opens its page: name and pattern" "ws:2|name:2 assign:2" "$(ipc settingsPanel | jq -r '"\(.page)|\(.rows | join(" "))"')"
+check "P7: Esc goes back to the main page, the panel still open" "main|true" "$(ipc panelBack)"
+check "P7: the patterns page (none yet: a hint, and the learned list)" "patternsHint oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
+ipc panelBack >/dev/null
+check "P7: Esc on the main page closes the panel" "main|false" "$(ipc panelBack)"
+ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
 ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
@@ -487,6 +511,7 @@ check "and Media (not Kumiko's) still stands" Media "$(hname 2)"
 
 # --- 15. renaming from the settings panel (B3)
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
+ipc panelGo ws:3 >/dev/null
 ipc panelCursor name:3 >/dev/null; ipc panelActivate >/dev/null
 check "Enter on a name row edits that workspace's name" 3 "$(ipc nameEdit | jq -r .editing)"
 check "a name Hyprland could misread is refused" false "$(ipc nameFinish 3 'e+1')"
@@ -497,6 +522,7 @@ check "B3: and otherwise the panel takes them" false "$(ipc panelFieldFocus fals
 check "a good name is saved" true "$(ipc nameFinish 3 'Chat')"; settle 1
 check "kumiko.json has it" Chat "$(fileval names.3)"
 check "and the bar shows it" Chat "$(st | jq -r '.regular[] | select(.id == 3) | .label')"
+ipc panelGo ws:4 >/dev/null
 ipc panelCursor name:4 >/dev/null; ipc panelActivate >/dev/null
 check "clearing a name" true "$(ipc nameFinish 4 '')"; settle 1
 check "takes it out of kumiko.json" - "$(fileval names.4)"
@@ -739,9 +765,38 @@ ndispatch 'hl.dsp.window.close({ window = "title:launched-gamma" })'; settle 1
 ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
 check "E4: a second visit opens nothing" 1 "$(grep -c '^uwsm-app -- gtk-launch test-gamma.desktop' "$dir/calls.txt")"
 check "E4: the opened list is in the session's runtime folder" yes "$(grep -qx 4 "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened" && echo yes || echo no)"
+# When a pattern opens (P6): every visit fills in what's missing; by hand
+# never on a visit; "only if empty" leaves a workspace with windows alone.
+gammas() { grep -c '^uwsm-app -- gtk-launch test-gamma.desktop' "$dir/calls.txt"; }
+editcfg '.patterns.Solo.opens = "everyVisit"'
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
+check "P6: every visit: gamma, closed, is started again" 2 "$(gammas)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
+check "P6: every visit, all there: nothing started" 2 "$(gammas)"
+nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:launched-gamma" })' >/dev/null; settle 1
+editcfg '.patterns.Solo.ifNotEmpty = "empty"'
+"$N" window stranger 4 >/dev/null
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
+check "P6: only if empty: another window there, so nothing opens" 2 "$(gammas)"
+check "P6: and it says why" yes "$([[ $(engine .lastResult) == *unopened* ]] && echo yes || echo no)"
+editcfg '.patterns.Solo.ifNotEmpty = "fill" | .patterns.Solo.opens = "manual"'
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
+check "P6: by hand: a visit opens nothing" 2 "$(gammas)"
+ipc openPattern Solo >/dev/null; waitidle; settle
+check "P6: but asking does (by hand always fills in)" 3 "$(gammas)"
+nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:launched-gamma" })' >/dev/null
+nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:stranger" })' >/dev/null; settle 1
+editcfg '.patterns.Solo.opens = "firstVisit"'
 # The settings panel (E6).
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
-check "E6: the panel lists assignments and each pattern's choices" yes "$(ipc settingsPanel | jq -r '.rows | if (index("assign:4") != null and index("already:Duo") != null and index("keep:Duo:1") != null and index("delete:Solo") != null) then "yes" else "no" end')"
+check "P7: a pattern's page: name, when it opens, what it does, its apps, open, delete" "rename:Duo field:Duo:opens field:Duo:ifNotEmpty field:Duo:alreadyOpen keep:Duo:0 keep:Duo:1 open:Duo delete:Duo" "$(ipc panelGo pattern:Duo >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the patterns page lists them, then the learned one-window apps" "pattern:Duo pattern:Solo oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
+ipc panelGo main >/dev/null
+ipc panelCursor ws:4 >/dev/null
+check "P7: Tab on workspace 4 goes straight to its pattern" pattern:Solo "$(ipc panelTab)"
+check "P7: a workspace's page leads to its pattern" "assign:4 nav:pattern:Solo" "$(ipc panelGo ws:4 >/dev/null; ipc settingsPanel | jq -r '.rows[1:] | join(" ")')"
+check "P7: every row on every page is explained" "" "$(ipc panelHelpMissing)"
+ipc panelGo ws:4 >/dev/null
 ipc panelCursor assign:4 >/dev/null; ipc panelAdjust 1 >/dev/null; settle
 check "E6: stepping workspace 4's pattern past the last one: none" "-" "$(pat assign.4)"
 check "E6: rename refuses a taken name" "false|There's already a pattern with that name" "$(ipc panelRename Solo duo)"
