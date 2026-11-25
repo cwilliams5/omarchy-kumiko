@@ -180,5 +180,11 @@
   "help.alreadyOpen": "An app of the pattern that's open on another workspace: start another for this place, move that window here, or leave it where it is. A one-window app (Signal) can't start another, so it's moved.",
   "help.keep": "New windows of this app open on this pattern's workspace, wherever you start them. Yes takes you there; Quietly leaves you where you are and the window waits there.",
   "help.openHere": "Open this pattern now on the workspace in view: its layout and sizes, missing apps started, each in its place.",
-  "help.delete": "Delete this pattern, and its assignments. Press twice."
+  "help.delete": "Delete this pattern, and its assignments. Press twice.",
+  "osdOpening": "Opening %1",
+  "osdWaiting": "Opening %1 · waiting for %2",
+  "osdMoving": "Moving %1 here",
+  "osdReady": "%1 is ready",
+  "osdIncomplete": "%1: %2 didn't open",
+  "osdProgress": "%1 of %2"
 }

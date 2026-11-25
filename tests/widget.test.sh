@@ -728,6 +728,8 @@ check "E4: what it did" "here 1, brought 1, started 0" "$(engine .lastResult | s
 ndispatch 'hl.dsp.window.close({ window = "title:alpha" })'; settle 1
 ndispatch 'hl.dsp.focus({ workspace = "10" })'; settle
 ipc openPattern Duo >/dev/null; waitidle; settle
+check "P5: while it opened, Omarchy's on-screen display said so, with progress" yes "$(grep -q 'omarchy-shell osd show .*Opening Duo.*"max":2' "$dir/calls.txt" && echo yes || echo no)"
+check "P5: and when it was done" yes "$(grep -q 'omarchy-shell osd show .*Duo is ready' "$dir/calls.txt" && echo yes || echo no)"
 check "E4: alpha, not open anywhere, was started (as Omarchy starts apps)" yes "$(grep -q '^uwsm-app -- gtk-launch test-alpha.desktop' "$dir/calls.txt" && echo yes || echo no)"
 check "E4: its window, with no rule of its own, opened here (the claim)" 10 "$(wsof launched-alpha)"
 check "E4: beta was brought" 10 "$(wsof beta)"
@@ -771,8 +773,10 @@ gammas() { grep -c '^uwsm-app -- gtk-launch test-gamma.desktop' "$dir/calls.txt"
 editcfg '.patterns.Solo.opens = "everyVisit"'
 ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
 check "P6: every visit: gamma, closed, is started again" 2 "$(gammas)"
+osds=$(grep -c 'omarchy-shell osd show' "$dir/calls.txt")
 ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; waitidle; settle
 check "P6: every visit, all there: nothing started" 2 "$(gammas)"
+check "P5: a visit that finds everything there shows nothing" "$osds" "$(grep -c 'omarchy-shell osd show' "$dir/calls.txt")"
 nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:launched-gamma" })' >/dev/null; settle 1
 editcfg '.patterns.Solo.ifNotEmpty = "empty"'
 "$N" window stranger 4 >/dev/null

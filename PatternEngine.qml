@@ -208,6 +208,10 @@ Item {
       noteRules(job.claims.map(function(c) { return c.name }), true)
       evalLua(rules.join("; "))
     }
+    // The display shows only when something has to come (an app started or
+    // a window moved), so a visit that finds everything there shows nothing.
+    job.showing = job.steps.some(function(s) { return s.action === "launch" || s.action === "bring" })
+    if (job.showing) osd(host.translate("osdOpening").arg(job.name), job.steps.filter(function(s) { return s.action === "here" }).length, waiting(job).length)
     run(["true"], function() {
       for (var k = 0; k < launches.length; k++) Quickshell.execDetached(launches[k])
       if (engine.job.steps.some(function(s) { return s.action === "launch" && s.probe })) probeTimer.restart()
@@ -236,15 +240,16 @@ Item {
     run(["hyprctl", "clients", "-j"], function(out) {
       if (!engine.job || engine.job.finishing) return
       var here = engine.windowsOf(out).filter(function(w) { return w.workspace === engine.job.ws })
-      var used = {}, filled = true
+      var used = {}, filled = true, filledPlaces = []
       for (var i = 0; i < engine.job.steps.length; i++) {
         var step = engine.job.steps[i]
         if (step.action === "missing" || step.action === "elsewhere") continue
         var found = null
         for (var j = 0; j < here.length; j++) if (here[j]["class"] === engine.job.pattern.places[i]["class"] && !used[here[j].address]) { found = here[j]; break }
-        if (found) used[found.address] = true
+        if (found) { used[found.address] = true; filledPlaces.push(i) }
         else filled = false
       }
+      engine.progress(engine.job, filledPlaces)
       if (filled || Date.now() >= engine.job.deadline) engine.finish()
     })
   }
@@ -281,6 +286,10 @@ Item {
         if (learned.indexOf(step["class"]) === -1) learned.push(step["class"])
       }
       if (!moves.length) return
+      if (j.showing) engine.osd(host.translate("osdMoving").arg(learned.map(function(c) {
+        for (var p = 0; p < j.pattern.places.length; p++) if (j.pattern.places[p]["class"] === c) return engine.appName(j.pattern.places[p])
+        return c
+      }).join(", ")), 0, 0)
       engine.dispatch(moves)
       // The app may have pulled the user to its workspace: back to where
       // they were when the pattern started opening.
@@ -329,12 +338,48 @@ Item {
       engine.dispatch(swaps.map(function(s) { return Policy.swapWindows(s[0], s[1]) }))
       var count = function(action) { return j.steps.filter(function(s) { return s.action === action }).length }
       var learnedCount = j.steps.filter(function(s) { return s.learned }).length
+      if (j.showing) {
+        var absent = j.steps.filter(function(s) { return s.action !== "missing" && s.action !== "elsewhere" && owner[s.place] === undefined })
+        engine.osd(absent.length ? engine.host.translate("osdIncomplete").arg(j.name).arg(absent.map(function(s) { return engine.appName(j.pattern.places[s.place]) }).join(", "))
+          : engine.host.translate("osdReady").arg(j.name), 0, 0, absent.length ? 4000 : 1500)
+      }
       engine.lastResult = "opened " + j.name + " on " + j.ws + ": " + count("here") + " here, " + count("bring") + " brought"
         + (learnedCount ? " (" + learnedCount + " one-window)" : "") + ", "
         + count("launch") + " started, " + count("elsewhere") + " left elsewhere, " + count("missing") + " missing, " + swaps.length + " swaps"
       engine.job = null
       engine.startNext()
     })
+  }
+
+  // --- Showing that it's working (P5): Omarchy's own on-screen display
+  // (what its launcher shows while an app starts), with a progress bar of
+  // the places filled. Only while something is coming; a message is sent
+  // only when it changes.
+  property string lastOsd: ""
+  function osd(message, value, max, duration) {
+    var payload = { icon: "\u{f0b2a}", message: message, duration: duration === undefined ? 0 : duration }
+    if (max > 0) { payload.value = value; payload.max = max; payload.progressText = host.translate("osdProgress").arg(value).arg(max) }
+    var text = JSON.stringify(payload)
+    if (text === lastOsd) return
+    lastOsd = text
+    Quickshell.execDetached(["omarchy-shell", "osd", "show", text])
+  }
+  function appName(place) {
+    var entry = place.app ? DesktopEntries.byId(place.app) : null
+    return entry && entry.name ? entry.name : place["class"]
+  }
+  // The places that wait for a window (not left elsewhere, not missing).
+  function waiting(j) { return j.steps.filter(function(s) { return s.action !== "missing" && s.action !== "elsewhere" }) }
+  function progress(j, filledPlaces) {
+    var total = waiting(j).length, done = 0, missing = []
+    for (var i = 0; i < j.steps.length; i++) {
+      var s = j.steps[i]
+      if (s.action === "missing" || s.action === "elsewhere") continue
+      if (filledPlaces.indexOf(i) !== -1) done++
+      else missing.push(appName(j.pattern.places[i]))
+    }
+    if (!j.showing) return
+    if (missing.length) osd(host.translate("osdWaiting").arg(j.name).arg(missing.join(", ")), done, total)
   }
 
   // --- Keep here (E5): one named rule per kept app of each assigned

@@ -452,18 +452,34 @@ and should have been). Setting names are his drafts, "not golden tablets".
   final tile and nothing else moves (Hyprland's own layouts keep the swaps);
   (B) the original sort-in-the-layout design (still moves: the shape changes
   with each arrival); (C) as now. Waiting on his pick.
-- [ ] P5 **Show that Kumiko is working:** something on screen while a
+- [x] P5 **Show that Kumiko is working:** something on screen while a
   pattern opens (which apps are starting, which arrived, how long left).
-- [ ] P6 **When a pattern opens, per pattern** (his WS1 pattern is about
+  *Done:* Omarchy's own on-screen display (`omarchy-shell osd show`, what its
+  launcher shows while an app starts; centred near the bottom, never takes
+  clicks): "Opening Music · waiting for Signal" with a progress bar of the
+  places filled, "Moving Signal here" for a one-window app, then "Music is
+  ready" or what didn't open. Only while something has to come, so a visit
+  that finds everything there shows nothing.
+- [x] P6 **When a pattern opens, per pattern** (his WS1 pattern is about
   capture, WS2/WS3 about preloading): first visit of a session (today's),
   every visit, only by hand ("never": capture without preloading), at login.
   And what it does on a workspace that isn't empty: fill in missing apps
   (today's), only when empty, or skip when other apps' windows are there.
-- [ ] P7 **Settings UI:** a short explanation for every option (he built it
+  *Done:* per pattern `opens` (firstVisit, everyVisit, login, manual) and
+  `ifNotEmpty` (fill, ownOnly, empty), for automatic openings; by hand
+  always fills in. An automatic opening that changed nothing doesn't
+  rearrange (Every visit would undo the user's swaps). The old at-login
+  switch reads as "login" for patterns that don't say.
+- [x] P7 **Settings UI:** a short explanation for every option (he built it
   and didn't know what "quietly" meant); one row per workspace for name and
   pattern (5 workspaces made 10 rows); patterns on their own page (a list
   with edit and delete), each pattern on its own page (its apps, keep here,
   when it opens), and a way from a workspace's row to its pattern's page.
+  *Done:* pages (main, workspace, patterns list, pattern), every row
+  explained at the bottom of the panel, Esc goes back, Tab (or a click on
+  the pattern) from a workspace's row to its pattern, x deletes from the
+  list (twice). `omarchy-shell kumiko settingsAt <page>`. Explanations are in
+  English only (zh-CN falls back).
 - [ ] P8 An option to show empty workspaces' names on the bar (default yes):
   to clarify with Cody (today: `slots` shows 1..N empty or not; a hidden
   name, or hidden empty workspaces?).
@@ -504,6 +520,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: P5, P6, P7 done (OSD progress; when a pattern opens; settings in pages). Left: P4 (his pick), P8 (clarify), P9 (Ghostty).
 - 2026-11-25: Cody's first pattern test: phase P. P1-P3 done (icon clicks fixed, start another + one-window exception, layout button text). Next: P6, P7 (UI), P5; P4 waits on his pick.
 - 2026-11-25: Overnight run done (Cody's /goal): U7, D5, D3, C3, E1-E6, E7 tests; all deployed. Next: show Cody patterns (none saved on his machine yet), confirm U7 interpretations, then F.
 - 2026-11-25: Phase E built (E1-E6, E7's tests and notes): patterns save, open, arrange, keep, first visit. E3 done by geometry swaps instead of sorting in the Lua layouts. Left for Cody: try it, rename (not built), gaps (left out).

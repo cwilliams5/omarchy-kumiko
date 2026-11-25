@@ -136,5 +136,11 @@
   "optOnlyEmpty": "仅在为空时",
   "setAlreadyOpen": "应用已在别处打开时",
   "openHere": "在当前工作区打开",
-  "back": "返回"
+  "back": "返回",
+  "osdOpening": "正在打开 %1",
+  "osdWaiting": "正在打开 %1 · 等待 %2",
+  "osdMoving": "正在把 %1 移到这里",
+  "osdReady": "%1 已就绪",
+  "osdIncomplete": "%1：%2 未打开",
+  "osdProgress": "%1 / %2"
 }
