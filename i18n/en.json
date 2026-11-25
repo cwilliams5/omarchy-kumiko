@@ -22,5 +22,22 @@
   "settingsProblem": "Settings file %1: %2. Changes aren't saved until it's fixed.",
   "master": "Master",
   "monocle": "Monocle",
-  "layoutMenuTitle": "Layout of workspace %1"
+  "layoutMenuTitle": "Layout of workspace %1",
+  "setDisplayMode": "Windows show as",
+  "optIcons": "Icons",
+  "optNames": "Names",
+  "optColour": "Colour",
+  "optNothing": "Nothing",
+  "setLayoutButtonSide": "Layout button",
+  "optLeft": "Left",
+  "optRight": "Right",
+  "setLayoutClick": "Layout button click",
+  "optMenu": "Menu",
+  "optCycle": "Cycle",
+  "setSlots": "Always show workspaces 1 to",
+  "setShowSpecial": "Scratchpad and console",
+  "setIconSize": "Icon size",
+  "setIconSpacing": "Icon spacing",
+  "setIconClick": "Clicking an icon focuses its window",
+  "openSettingsFile": "Open the settings file"
 }

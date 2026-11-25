@@ -28,7 +28,7 @@ WidgetButton {
     : Math.max(Style.space(20), content.implicitWidth + scaledHorizontalMargin * 2)
   fixedHeight: hostWidget.vertical ? Math.max(hostWidget.barSize, content.implicitHeight + scaledVerticalPadding * 2) : hostWidget.barSize
   onPressed: function(button) {
-    if (button === Qt.RightButton) hostWidget.toggleDisplayMode()
+    if (button === Qt.RightButton) hostWidget.openSettings(chip)
     else if (button === Qt.LeftButton) {
       if (group.minimized && windows.length) hostWidget.restoreWindow(windows[0])
       else hostWidget.selectWorkspace(group)
@@ -106,7 +106,7 @@ WidgetButton {
       id: windowContent
       visible: !chip.hostWidget.noIconsMode && chip.windows.length > 0
       columns: chip.hostWidget.vertical ? 1 : Math.max(1, chip.windows.length)
-      columnSpacing: Style.space(8)
+      columnSpacing: chip.hostWidget.iconSpacing
       rowSpacing: Style.space(chip.hostWidget.textMode ? 3 : 5)
       Layout.alignment: Qt.AlignCenter
       Repeater {
@@ -153,6 +153,16 @@ WidgetButton {
             sourceSize.width: chip.hostWidget.iconSize * paddingCompensation
             sourceSize.height: chip.hostWidget.iconSize * paddingCompensation
             fillMode: Image.PreserveAspectFit
+          }
+          // U6: with iconClickFocusesWindow on, an icon focuses its own window
+          // (and so its workspace) instead of acting like the workspace.
+          MouseArea {
+            anchors.fill: parent
+            z: 1
+            enabled: chip.hostWidget.iconClickFocusesWindow && !chip.group.minimized
+            acceptedButtons: Qt.LeftButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: chip.hostWidget.focusWindow(windowItem.modelData)
           }
           ShaderEffect {
             anchors.fill: applicationIconImage

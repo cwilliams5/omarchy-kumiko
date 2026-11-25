@@ -190,3 +190,14 @@ function layoutGlyph(mode) {
   var info = layoutInfo(mode)
   return info ? info.glyph : ""
 }
+
+// A click on an app icon, with iconClickFocusesWindow on (U6): that window,
+// focused (which switches to its workspace) and on top. "" for anything that
+// isn't a window address.
+function focusWindow(windowAddress, activeSpecial) {
+  if (!isAddress(windowAddress)) return ""
+  var target = "window = " + luaQuote("address:" + address(windowAddress))
+  return chunk(closeSpecial(activeSpecial).concat([
+    "hl.dsp.focus({ " + target + " })",
+    "hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })"]))
+}

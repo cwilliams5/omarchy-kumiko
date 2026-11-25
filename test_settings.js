@@ -9,7 +9,15 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, 'Settings.js'), 'utf8'), S)
 const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
-assert.deepEqual(clean(S.defaults()), { displayMode: 'icons', layoutClick: 'menu', slots: 5, windowNameMaxWidth: 100 });
+assert.deepEqual(clean(S.defaults()), { displayMode: 'icons', layoutButtonSide: 'left', layoutClick: 'menu', slots: 5,
+  showSpecialWorkspaces: true, iconSize: 16, iconSpacing: 8, iconClickFocusesWindow: false, windowNameMaxWidth: 100 });
+assert.equal(S.read('{"showSpecialWorkspaces": false}').settings.showSpecialWorkspaces, false);
+assert.equal(S.read('{"showSpecialWorkspaces": "no"}').settings.showSpecialWorkspaces, true, 'a bool must be a JSON boolean');
+assert.equal(S.read('{"iconClickFocusesWindow": 1}').settings.iconClickFocusesWindow, false);
+assert.equal(S.read('{"iconSize": 40}').settings.iconSize, 16, 'out of range');
+assert.equal(S.read('{"layoutButtonSide": "right"}').settings.layoutButtonSide, 'right');
+assert.deepEqual(clean(S.merge({}, { showSpecialWorkspaces: false })), { showSpecialWorkspaces: false });
+assert.equal(S.merge({}, { showSpecialWorkspaces: 'false' }), null);
 assert.equal(S.read('{"layoutClick": "cycle"}').settings.layoutClick, 'cycle');
 assert.equal(S.read('{"layoutClick": "double"}').settings.layoutClick, 'menu', 'only menu or cycle');
 

@@ -46,7 +46,7 @@ Item {
     }
     GridLayout {
       columns: strip.hostWidget.vertical ? 1 : Math.max(1, strip.windows.length)
-      columnSpacing: Style.space(8)
+      columnSpacing: strip.hostWidget.iconSpacing
       rowSpacing: Style.space(strip.hostWidget.textMode ? 3 : 5)
       Layout.alignment: Qt.AlignCenter
       Repeater {

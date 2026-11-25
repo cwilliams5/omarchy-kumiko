@@ -86,6 +86,14 @@ if (lua) {
     ['workspace.toggle_special|' + evil, 'o.workspaces.focus|{monitor=A,slot=4}']);
 }
 
+// --- U6: a click on an app icon focuses that window
+assert.equal(policy.focusWindow('0xabc"); error("x") --', ''), '', 'not an address');
+if (lua) {
+  assert.deepEqual(dispatched(policy.focusWindow('abc', '')), ['focus|{window=address:0xabc}', 'window.alter_zorder|{mode=top,window=address:0xabc}']);
+  assert.deepEqual(dispatched(policy.focusWindow('0xabc', 'special:scratchpad')),
+    ['workspace.toggle_special|scratchpad', 'focus|{window=address:0xabc}', 'window.alter_zorder|{mode=top,window=address:0xabc}']);
+}
+
 // --- Omarchy's per-monitor block file
 const blocks = policy.parseBlocks('0\teDP-1\tSharp x\n1\tHDMI-A-1\tDell y\n\nbad line\n2\tconstructor\tz\n-1\tneg\tq\n');
 assert.deepEqual(clean(blocks), { 'eDP-1': 0, 'HDMI-A-1': 1, constructor: 2 });

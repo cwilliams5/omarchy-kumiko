@@ -93,7 +93,9 @@ WorkspaceModel.js        pure policy: grouping, labels, block file, every
                          dispatch Kumiko sends and luaQuote (tested)
 ApplicationResolver.qml  window → desktop entry → icon
 ApplicationIdentity.js   pure identity policy, PID fallback matching (tested)
+LayoutButton.qml         the layout button (two instances, left/right; one shows)
 LayoutMenu.qml           the layout button's dropdown (U3, C1)
+SettingsPanel.qml        Kumiko's settings on right-click (U8)
 bin/kumiko-layout        sets a workspace's layout through Omarchy's own mode
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
 shaders/                 monochrome icon shader (.frag source + compiled .qsb)
@@ -217,8 +219,10 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   `toggle_special`, a minimized window moved back by id, focused and raised
   (as Omarchy's dock does). Several steps go as one Lua function
   (`chunk`). Every process runs under `timeout`.
-- **Settings** (`displayMode`: icons / names / full-colour / none, cycled
-  by right-click; `windowNameMaxWidth`) live in `~/.config/omarchy/kumiko.json`,
+- **Settings** (`Settings.js` SPEC: display mode, layout button side and
+  click, always-shown slots, special workspace chips, icon size and spacing,
+  icon click focuses its window, name width) are edited in the settings panel
+  (`SettingsPanel.qml`, right-click anywhere on Kumiko) and live in `~/.config/omarchy/kumiko.json`,
   through `SettingsStore.qml` (file I/O, one per widget instance) and
   `Settings.js` (pure: read, merge, the old bar entry). A file Kumiko can't
   read pauses saving and is notified once, by the first monitor's bar, and

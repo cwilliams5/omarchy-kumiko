@@ -8,16 +8,29 @@
 //   exactly as written: a save only replaces the keys it changes. A bad value
 //   reads as that key's default and is reported as a warning.
 
+// The order here is the settings panel's order.
 var SPEC = {
-  // Right-click on the bar cycles these.
+  // What each workspace shows for its windows: icons, app names, full-colour
+  // icons, or nothing.
   displayMode: { type: "enum", values: ["icons", "text", "original", "none"], fallback: "icons" },
+  // The layout button's side of the workspaces (U2).
+  layoutButtonSide: { type: "enum", values: ["left", "right"], fallback: "left" },
   // What a left-click on the layout button does: open the layout menu, or
   // cycle like Super+L (U3; the menu is Cody's default).
   layoutClick: { type: "enum", values: ["menu", "cycle"], fallback: "menu" },
   // Workspaces 1..slots of each monitor always show, empty or not, like
   // Omarchy's widget (0: only those with windows, and the active one).
   slots: { type: "int", min: 0, max: 10, fallback: 5 },
-  // How wide a window's name may get in "text" mode, in Omarchy's spacing units.
+  // Chips for special workspaces: the scratchpad, Quake console and others (U4).
+  showSpecialWorkspaces: { type: "bool", fallback: true },
+  // App icons: their size and the space between them, in Omarchy's spacing
+  // units (U5).
+  iconSize: { type: "int", min: 10, max: 32, fallback: 16 },
+  iconSpacing: { type: "int", min: 0, max: 24, fallback: 8 },
+  // A click on an app icon goes to its workspace and focuses that window,
+  // instead of acting like a click on the workspace (U6).
+  iconClickFocusesWindow: { type: "bool", fallback: false },
+  // How wide a window's name may get in "names" mode, in Omarchy's spacing units.
   windowNameMaxWidth: { type: "int", min: 40, max: 400, fallback: 100 }
 }
 
@@ -38,6 +51,7 @@ function valid(key, value) {
   var spec = SPEC[key]
   if (!spec) return undefined
   if (spec.type === "enum") return spec.values.indexOf(value) !== -1 ? value : undefined
+  if (spec.type === "bool") return typeof value === "boolean" ? value : undefined
   if (spec.type === "int") {
     return typeof value === "number" && Math.floor(value) === value && value >= spec.min && value <= spec.max
       ? value : undefined

@@ -67,7 +67,7 @@ printf '%s\\n' "\$out"
 case "\$out" in error*|*"Bad workspace"*|*"rror:"*) echo "REPLY-ERROR \$* -> \$out" >> "$dir/calls.txt" ;; esac
 exit \$code
 EOF
-for c in notify-send omarchy-notification-send omarchy-restart-hyprctl python3 python; do
+for c in notify-send omarchy-notification-send omarchy-restart-hyprctl omarchy python3 python; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
 done
 # omarchy-shell: logged; its refresh of the stock widget is passed on to the
@@ -119,6 +119,7 @@ cat > "$dir/cfg/shell.qml" <<EOF
 import QtQuick
 import Quickshell
 import qs.Commons
+import Quickshell.Hyprland
 import "file://$dir/repo" as K
 ShellRoot {
   // What Omarchy's bar hands a widget.
@@ -177,7 +178,30 @@ ShellRoot {
     }
     function minimizedCount(): int { return w.minimizedWindows.length }
     function refresh(): string { w.refresh(); return "refresh" }
-    function rightClick(): bool { return w.toggleDisplayMode() }
+    function cycleDisplay(): bool { return w.toggleDisplayMode() }
+    function rightClickChip(name: string): string { var g = chip(name); w.openSettings(null); return g ? "opened" : "no chip" }
+    function settingsPanel(): string {
+      var p = w.settingsPanel
+      return JSON.stringify({ open: p.open, cursor: p.cursor, rows: p.rows.map(function(r) { return r.key || r.type }) })
+    }
+    function panelMove(dy: int): int { w.settingsPanel.moveCursor(dy); return w.settingsPanel.cursor }
+    function panelCursor(key: string): int {
+      var rows = w.settingsPanel.rows
+      for (var i = 0; i < rows.length; i++) if ((rows[i].key || rows[i].type) === key) w.settingsPanel.cursor = i
+      return w.settingsPanel.cursor
+    }
+    function panelAdjust(step: int): string { w.settingsPanel.adjust(step); return "adjusted" }
+    function panelActivate(): string { w.settingsPanel.activate(); return "activated" }
+    function view(): string {
+      return JSON.stringify({ iconSize: w.iconSize, iconSpacing: w.iconSpacing, right: w.layoutButtonRight,
+        overlays: w.shownOverlays.length, iconClick: w.iconClickFocusesWindow })
+    }
+    function clickIcon(title: string): string {
+      if (!w.iconClickFocusesWindow) return "off"
+      var tops = Hyprland.toplevels.values
+      for (var i = 0; i < tops.length; i++) if (String(tops[i].title) === title) { w.focusWindow(tops[i]); return "clicked " + title }
+      return "no window " + title
+    }
     // Remove the widget and add it back, with an empty bar entry (Omarchy
     // deletes the entry when a widget is removed).
     function readd(): string { barEntry = ({ id: "io.github.cwilliams5.kumiko" }); widgetLoader.active = false; widgetLoader.active = true; return "readded" }
@@ -301,30 +325,30 @@ check "and without it, 4.5's file again" 0 "$(st | jq -r .block)"
 
 # --- 11. settings live in ~/.config/omarchy/kumiko.json (A5)
 cfgfile="$nested_home/.config/omarchy/kumiko.json"
-fileval() { jq -r ".$1 // \"-\"" "$cfgfile" 2>/dev/null; }
+fileval() { jq -r --arg p "$1" 'getpath($p | split(".")) | if . == null then "-" else . end' "$cfgfile" 2>/dev/null; }
 notes() { grep -c '^notify-send' "$dir/calls.txt"; }
 check "the bar entry's display mode was copied into kumiko.json" text "$(fileval displayMode)"
 check "and the widget uses it" text "$(st | jq -r .displayMode)"
-check "right-click saves the next mode" true "$(ipc rightClick)"
+check "cycling the display mode saves the next one" true "$(ipc cycleDisplay)"
 check "kumiko.json says original" original "$(fileval displayMode)"
 ipc readd >/dev/null; settle 1
 check "removed and added back, it remembers (no amnesia)" original "$(st | jq -r .displayMode)"
 check "and the empty bar entry changed nothing" original "$(fileval displayMode)"
 
 printf '{\n  "displayMode": "original",\n  "future": {"keep": true}\n}\n' > "$cfgfile"; settle
-ipc rightClick >/dev/null; settle
+ipc cycleDisplay >/dev/null; settle
 check "keys Kumiko doesn't know survive a save" true "$(fileval future.keep)"
 check "and the change landed" none "$(fileval displayMode)"
 
 n0=$(notes)
 printf '{ "displayMode": ' > "$cfgfile"; settle 1
 check "a broken file is reported" yes "$([[ -n $(st | jq -r .settingsProblem) ]] && echo yes || echo no)"
-check "a click saves nothing over it" false "$(ipc rightClick)"
+check "a click saves nothing over it" false "$(ipc cycleDisplay)"
 check "the broken file is untouched" '{ "displayMode": ' "$(cat "$cfgfile")"
 check "one notification" $((n0 + 1)) "$(notes)"
 printf '{\n  "displayMode": "icons"\n}\n' > "$cfgfile"; settle 1
 check "fixed, the problem clears" "" "$(st | jq -r .settingsProblem)"
-check "and saving works again" true "$(ipc rightClick)"
+check "and saving works again" true "$(ipc cycleDisplay)"
 n1=$(notes)
 : > "$cfgfile"; sleep 0.15; printf '{\n  "displayMode": "original"\n}\n' > "$cfgfile"; settle 1
 check "an editor's in-place save sends no notification" "$n1" "$(notes)"
@@ -337,7 +361,7 @@ printf '{\n  "displayMode": "none",\n  "fromB": 1\n}\n' > "$dir/dotfiles/b.json"
 ln -sfn "$dir/dotfiles/a.json" "$cfgfile"; ipc readd >/dev/null; settle 1
 check "a symlinked file is read" icons "$(st | jq -r .displayMode)"
 ln -sfn "$dir/dotfiles/b.json" "$cfgfile"
-ipc rightClick >/dev/null; settle
+ipc cycleDisplay >/dev/null; settle
 check "after the link is re-pointed, a save builds on the new target" icons "$(jq -r .displayMode "$dir/dotfiles/b.json")"
 check "and keeps what the new target had" 1 "$(jq -r .fromB "$dir/dotfiles/b.json")"
 check "the old target is left alone" icons "$(jq -r .displayMode "$dir/dotfiles/a.json")"
@@ -345,11 +369,11 @@ check "the old target is left alone" icons "$(jq -r .displayMode "$dir/dotfiles/
 # a save that can't be written
 rm -f "$cfgfile"; printf '{\n  "displayMode": "text"\n}\n' > "$cfgfile"; ipc readd >/dev/null; settle 1
 chmod 444 "$cfgfile"; chmod 555 "$(dirname "$cfgfile")"
-ipc rightClick >/dev/null; settle 1
+ipc cycleDisplay >/dev/null; settle 1
 check "a failed save is reported" yes "$([[ $(st | jq -r .settingsProblem) == *"couldn't be saved"* ]] && echo yes || echo no)"
 check "and the widget goes back to what's on disk" text "$(st | jq -r .displayMode)"
 chmod 755 "$(dirname "$cfgfile")"; chmod 644 "$cfgfile"
-ipc rightClick >/dev/null; settle 1
+ipc cycleDisplay >/dev/null; settle 1
 check "once writable, saving works and the problem clears" "original|" "$(fileval displayMode)|$(st | jq -r .settingsProblem)"
 
 # --- 12. layoutClick: cycle makes a left-click cycle, like Super+L (U3)
@@ -359,6 +383,38 @@ jq '.layoutClick = "cycle"' "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$c
 ipc press left >/dev/null; settle 1.5
 check "with layoutClick cycle, a click doesn't open the menu" false "$(ipc menu | jq -r .open)"
 check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before" ]] && echo yes || echo no)"
+
+# --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
+ipc press right >/dev/null
+check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
+check "it has a row for each option and the file" "displayMode layoutButtonSide layoutClick slots showSpecialWorkspaces iconSize iconSpacing iconClickFocusesWindow file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
+check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
+ipc panelAdjust 1 >/dev/null; settle
+check "U2: right puts the layout button after the workspaces" "right|true" "$(fileval layoutButtonSide)|$(ipc view | jq -r .right)"
+ipc panelCursor showSpecialWorkspaces >/dev/null
+check "U4: special workspace chips show by default" yes "$([[ $(ipc view | jq -r .overlays) -gt 0 ]] && echo yes || echo no)"
+ipc panelActivate >/dev/null; settle
+check "U4: switched off, they're gone" "false|0" "$(fileval showSpecialWorkspaces)|$(ipc view | jq -r .overlays)"
+size0=$(ipc view | jq -r .iconSize)
+ipc panelCursor iconSize >/dev/null; ipc panelAdjust 4 >/dev/null; settle
+check "U5: icon size saved" 20 "$(fileval iconSize)"
+check "U5: and the icons grow" yes "$(awk -v a="$(ipc view | jq -r .iconSize)" -v b="$size0" 'BEGIN { print (a > b) ? "yes" : "no" }')"
+ipc panelCursor iconSpacing >/dev/null; ipc panelAdjust -8 >/dev/null; settle
+check "U5: icon spacing saved" 0 "$(fileval iconSpacing)"
+ipc panelCursor iconSize >/dev/null; ipc panelAdjust 99 >/dev/null; settle
+check "a number can't go past its range" 32 "$(fileval iconSize)"
+check "U6: icon click off by default" off "$(ipc clickIcon w2)"
+ipc panelCursor iconClickFocusesWindow >/dev/null; ipc panelActivate >/dev/null; settle
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+check "U6: on, a click on w2's icon" "clicked w2" "$(ipc clickIcon w2)"; settle 1
+check "U6: focuses w2 itself, on its workspace" "w2|2" "$(nrun hyprctl activewindow -j | jq -r '"\(.title)|\(.workspace.id)"')"
+ipc panelCursor file >/dev/null; ipc panelActivate >/dev/null; settle
+check "the file row opens kumiko.json in Omarchy's editor launcher" yes "$(grep -q "^omarchy launch config editor $cfgfile" "$dir/calls.txt" && echo yes || echo no)"
+check "and closes the panel" false "$(ipc settingsPanel | jq -r .open)"
+ipc rightClickChip 1 >/dev/null
+check "right-click on a workspace opens the settings too" true "$(ipc settingsPanel | jq -r .open)"
+check "the display mode is in the panel (no longer a right-click cycle)" original "$(fileval displayMode)"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

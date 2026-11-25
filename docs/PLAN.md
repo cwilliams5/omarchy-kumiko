@@ -114,7 +114,8 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   *Done 2026-11-24:* `slots` in `Settings.js`, placeholders in `partition()`
   (unit tests: own block only, not shown twice, capped at 10); widget test
   checks empty 3-5 show and a click on empty 4 goes there (53 checks).
-- [ ] U2 **Layout button left or right** of the workspaces (setting).
+- [x] U2 **Layout button left or right** of the workspaces (setting).
+  *Done 2026-11-24:* `layoutButtonSide` (left/right), `LayoutButton.qml` twice, one shown.
 - [x] U3 **Layout button click:** a dropdown menu (the picker, C1) or cycle
   (Omarchy's toggle), a setting; both must exist. **Decided (Cody,
   2026-11-24): the menu is the default**; cycle is the setting
@@ -125,14 +126,17 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   follows Omarchy's toggle (o.workspace_mode, the mode file, or no file for
   the default; bar + dock refresh; title bars for floating) to a chosen mode.
   Glyphs: master U+F0BCC, monocle U+F0293. 17 widget checks.
-- [ ] U4 **Special workspace chips** (scratchpad, Quake console, others)
+- [x] U4 **Special workspace chips** (scratchpad, Quake console, others)
   on by default, with a setting to hide them. Cody likes them.
-- [ ] U5 **Icon spacing**, and icon size (settings).
-- [ ] U6 **Click on an app icon focuses that window** after switching to its
+  *Done:* `showSpecialWorkspaces` (on by default).
+- [x] U5 **Icon spacing**, and icon size (settings).
+  *Done:* `iconSize` 10-32 (16), `iconSpacing` 0-24 (8), Omarchy spacing units.
+- [x] U6 **Click on an app icon focuses that window** after switching to its
   workspace: a setting, off by default (today an icon click = a workspace
   click, which Cody wants as the default).
+  *Done:* `iconClickFocusesWindow` (off); a MouseArea per icon dispatches `Policy.focusWindow` (focus + raise, tested in real Lua).
 - [ ] U7 Cody's "lots of little tweaks": ask for the list, add items here.
-- [ ] U8 **A settings panel** for all of these, built from Omarchy's panel
+- [x] U8 **A settings panel** for all of these, built from Omarchy's panel
   kit (Transom's top-bar dropdown is the model: `BarWidget.qml`,
   `KeyboardPanel`, `ToggleSwitch`, `Dropdown`). **Decided (Cody,
   2026-11-24): right-click anywhere on Kumiko opens it**; the display mode
@@ -141,6 +145,7 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
 
 ### B. Names (goals 1 and 6)
 
+  *Done 2026-11-24:* `SettingsPanel.qml` (KeyboardPanel, ButtonGroup, ToggleSwitch, NumberField saved after 350 ms, a file row via `omarchy launch config editor`); right-click on the layout button or any workspace opens it; up/down rows, left/right values, Enter. Widget test: 87 checks.
 - [ ] B1 `names` in `kumiko.json`, by monitor-local slot (1-10). Apply with
   `hl.dsp.workspace.rename` at start and on `createworkspacev2`; validate
   against an allow-list before anything else (unique, not numeric or
@@ -234,6 +239,8 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: U2, U4, U5, U6, U8 done (the settings panel). Next: B (names), then
+  C3-C5, D, E. U7 waits for Cody's list.
 - 2026-11-24: Cody decided U3 (left-click = layout menu by default) and U8
   (right-click = settings panel). Build order: the layout menu (U3 + C1/C2,
   writing Omarchy's mode file), then the panel (U8), then U2, U4, U5, U6 as

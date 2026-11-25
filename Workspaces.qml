@@ -12,7 +12,16 @@ import "Settings.js" as SettingsModel
 BarWidget {
   id: root
   moduleName: "io.github.cwilliams5.kumiko"
-  readonly property real iconSize: Style.space(16)
+  readonly property real iconSize: Style.space(settingsStore.settings.iconSize)
+  readonly property real iconSpacing: Style.space(settingsStore.settings.iconSpacing)
+  readonly property bool iconClickFocusesWindow: settingsStore.settings.iconClickFocusesWindow
+  readonly property bool showSpecialWorkspaces: settingsStore.settings.showSpecialWorkspaces
+  readonly property bool layoutButtonRight: settingsStore.settings.layoutButtonSide === "right"
+  readonly property var shownOverlays: showSpecialWorkspaces ? groups.overlays : []
+  // For the settings panel.
+  readonly property var settingsValues: settingsStore.settings
+  readonly property string settingsProblem: settingsStore.problem
+  readonly property string settingsPath: settingsStore.path
   // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
   // in the bar entry, which Omarchy deletes when the widget is removed.
   readonly property string displayMode: settingsStore.settings.displayMode
@@ -56,6 +65,9 @@ BarWidget {
   property string lastMode: "dwindle"
   readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
   readonly property string layoutGlyph: Policy.layoutGlyph(activeMode)
+  readonly property string layoutTooltip: Policy.safeTooltip((activeSpecial ? strings.t("overlayLayout") : strings.t("layout"))
+      .arg(strings.t((Policy.layoutInfo(activeMode) || { key: "tiling" }).key))
+    + (settingsStore.problem ? "\n" + strings.t("settingsProblem").arg(settingsStore.path).arg(settingsStore.problem) : ""))
   readonly property string layoutScript: decodeURIComponent(Qt.resolvedUrl("bin/kumiko-layout").toString().replace(/^file:\/\//, ""))
   readonly property string activeWorkspaceLabel: {
     var current = workspaceSnapshot.find(function(w) { return w.id === root.activeWorkspaceId })
@@ -105,6 +117,25 @@ BarWidget {
     if (ws && ws.monitorName && ws.monitorName !== monitorName) label += " · " + ws.monitorName
     return strings.t("origin").arg(label)
   }
+  function saveSetting(key, value) {
+    var change = {}
+    change[key] = value
+    return settingsStore.save(change)
+  }
+  function openSettings(anchor) { settingsPanel.toggle(anchor) }
+  readonly property alias settingsPanel: settingsPanel
+  // Opens kumiko.json in the user's editor (Omarchy's own launcher), creating
+  // it first if there's none yet.
+  function openSettingsFile() {
+    if (!settingsStore.fileExists && !settingsStore.save({})) return
+    settingsPanel.close()
+    editorProcess.command = ["omarchy", "launch", "config", "editor", settingsStore.path]
+    editorProcess.running = true
+  }
+  // U6: a click on an app icon, with iconClickFocusesWindow on.
+  function focusWindow(window) {
+    if (window) dispatch(Policy.focusWindow(window.address, activeSpecial))
+  }
   function toggleDisplayMode() {
     return settingsStore.save(function(current) { return { displayMode: SettingsModel.nextDisplayMode(current.displayMode) } })
   }
@@ -149,11 +180,10 @@ BarWidget {
     }
   }
   // The layout button: left-click opens the layout menu, or cycles like
-  // Super+L (setting layoutClick); right-click cycles the display mode (until
-  // the settings panel, U8).
+  // Super+L (setting layoutClick); right-click opens the settings panel.
   readonly property alias layoutMenu: layoutMenu
-  function layoutButtonPressed(button) {
-    if (button === Qt.RightButton) toggleDisplayMode()
+  function layoutButtonPressed(button, anchor) {
+    if (button === Qt.RightButton) openSettings(anchor || null)
     else if (button === Qt.LeftButton) {
       if (settingsStore.settings.layoutClick === "cycle") cycleLayout()
       else layoutMenu.toggle()
@@ -275,6 +305,7 @@ BarWidget {
       if (workspace !== root.activeWorkspaceId || generation !== root.modeGeneration) modeRefresh.restart()
     }
   }
+  Process { id: editorProcess }
   Process {
     id: actionProcess
     // hyprctl answers errors on stdout with exit 0; anything but "ok" (or a
@@ -326,25 +357,11 @@ BarWidget {
   GridLayout {
     id: grid
     anchors.fill: parent
-    columns: root.vertical ? 1 : Math.max(1, 1 + root.groups.regular.length + root.groups.overlays.length
+    columns: root.vertical ? 1 : Math.max(1, 1 + root.groups.regular.length + root.shownOverlays.length
       + (!root.noIconsMode && root.minimizedWindows.length ? 1 : 0))
     columnSpacing: root.vertical ? 0 : Style.space(1)
     rowSpacing: root.vertical ? Style.space(2) : 0
-    WidgetButton {
-      id: layoutButton
-      bar: root.bar
-      text: root.layoutGlyph
-      keepSpace: true
-      horizontalMargin: 6
-      verticalPadding: 6
-      fixedWidth: root.vertical ? root.barSize : Style.space(20)
-      fixedHeight: root.barSize
-      opacity: root.activeSpecial || root.activeWorkspaceId <= 0 ? 0.4 : 1
-      tooltipText: Policy.safeTooltip((root.activeSpecial ? strings.t("overlayLayout") : strings.t("layout"))
-        .arg(strings.t((Policy.layoutInfo(root.activeMode) || { key: "tiling" }).key))
-        + (settingsStore.problem ? "\n" + strings.t("settingsProblem").arg(settingsStore.path).arg(settingsStore.problem) : ""))
-      onPressed: function(button) { root.layoutButtonPressed(button) }
-    }
+    LayoutButton { id: layoutButton; hostWidget: root; visible: !root.layoutButtonRight }
     Repeater {
       id: workspaceRepeater
       model: root.groups.regular
@@ -356,7 +373,7 @@ BarWidget {
       }
     }
     Repeater {
-      model: root.groups.overlays
+      model: root.shownOverlays
       WorkspaceChip {
         required property var modelData
         hostWidget: root
@@ -367,12 +384,18 @@ BarWidget {
     LayoutMenu {
       id: layoutMenu
       hostWidget: root
-      anchorItem: layoutButton
+      anchorItem: root.layoutButtonRight ? layoutButtonRight : layoutButton
+    }
+    SettingsPanel {
+      id: settingsPanel
+      hostWidget: root
     }
     MinimizedStrip {
       id: minimizedStrip
       hostWidget: root
       windows: root.noIconsMode ? [] : root.minimizedWindows
     }
+    LayoutButton { id: layoutButtonRight; hostWidget: root; visible: root.layoutButtonRight }
   }
+
 }

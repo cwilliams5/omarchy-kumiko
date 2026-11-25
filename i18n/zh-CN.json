@@ -21,5 +21,22 @@
   "settingsProblem": "设置文件 %1：%2。修复前不会保存更改。",
   "master": "主从",
   "monocle": "单窗口",
-  "layoutMenuTitle": "工作区 %1 的布局"
+  "layoutMenuTitle": "工作区 %1 的布局",
+  "setDisplayMode": "窗口显示为",
+  "optIcons": "图标",
+  "optNames": "名称",
+  "optColour": "彩色",
+  "optNothing": "不显示",
+  "setLayoutButtonSide": "布局按钮",
+  "optLeft": "左",
+  "optRight": "右",
+  "setLayoutClick": "点击布局按钮",
+  "optMenu": "菜单",
+  "optCycle": "循环",
+  "setSlots": "始终显示工作区 1 至",
+  "setShowSpecial": "暂存区和控制台",
+  "setIconSize": "图标大小",
+  "setIconSpacing": "图标间距",
+  "setIconClick": "点击图标聚焦其窗口",
+  "openSettingsFile": "打开设置文件"
 }
