@@ -7,16 +7,19 @@ import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "WorkspaceModel.js" as Policy
+import "Settings.js" as SettingsModel
 
 BarWidget {
   id: root
   moduleName: "io.github.cwilliams5.kumiko"
   readonly property real iconSize: Style.space(16)
-  readonly property string displayMode: setting("displayMode", "icons")
+  // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
+  // in the bar entry, which Omarchy deletes when the widget is removed.
+  readonly property string displayMode: settingsStore.settings.displayMode
   readonly property bool textMode: displayMode === "text"
   readonly property bool originalIconMode: displayMode === "original"
   readonly property bool noIconsMode: displayMode === "none"
-  readonly property real windowNameMaxWidth: Style.space(Math.max(40, Number(setting("windowNameMaxWidth", 100)) || 100))
+  readonly property real windowNameMaxWidth: Style.space(settingsStore.settings.windowNameMaxWidth)
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"
   readonly property var monitor: {
     var window = root.QsWindow.window
@@ -59,6 +62,12 @@ BarWidget {
   readonly property bool actionBusy: actionProcess.running
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  SettingsStore {
+    id: settingsStore
+    barEntry: root.settings
+    // One bar notifies about a broken file: the first monitor's by name.
+    notifier: root.monitorName !== "" && root.monitorName === Hyprland.monitors.values.map(function(m) { return m.name }).sort()[0]
+  }
   ApplicationResolver { id: applications }
   function translate(key) { return strings.t(key) }
   function resolveWindow(window) { return applications.resolveWindow(window) }
@@ -92,12 +101,7 @@ BarWidget {
     return strings.t("origin").arg(label)
   }
   function toggleDisplayMode() {
-    var entry = {id: moduleName}
-    for (var key in settings) if (key !== "id") entry[key] = settings[key]
-    var modes = ["icons", "text", "original", "none"]
-    entry.displayMode = modes[(modes.indexOf(displayMode) + 1) % modes.length]
-    settings = entry
-    if (bar && bar.shell) bar.shell.updateEntryInline(moduleName, entry)
+    return settingsStore.save(function(current) { return { displayMode: SettingsModel.nextDisplayMode(current.displayMode) } })
   }
   // Runs one command (argv, never a shell string) under a deadline; a click
   // while the last one is still running is dropped.
@@ -144,6 +148,8 @@ BarWidget {
     result.activeSpecial = activeSpecial
     result.layout = activeMode
     result.block = block
+    result.settings = settingsStore.settings
+    result.settingsProblem = settingsStore.problem
     result.layoutError = layoutError
     result.layoutQueryRunning = modeProcess.running
     result.regular = groups.regular.map(function(ws) { return {id: ws.id, name: ws.name, label: root.workspaceLabel(ws), viewed: Policy.isViewed(ws, root.activeWorkspaceId, root.activeSpecial)} })
@@ -308,7 +314,8 @@ BarWidget {
       fixedHeight: root.barSize
       opacity: root.activeSpecial || root.activeWorkspaceId <= 0 ? 0.4 : 1
       tooltipText: Policy.safeTooltip((root.activeSpecial ? strings.t("overlayLayout") : strings.t("layout"))
-        .arg(root.activeMode === "floating" ? strings.t("floating") : root.activeMode === "scrolling" ? strings.t("scrolling") : strings.t("tiling")))
+        .arg(root.activeMode === "floating" ? strings.t("floating") : root.activeMode === "scrolling" ? strings.t("scrolling") : strings.t("tiling"))
+        + (settingsStore.problem ? "\n" + strings.t("settingsProblem").arg(settingsStore.path).arg(settingsStore.problem) : ""))
       onPressed: function(button) {
         if (button === Qt.RightButton) root.toggleDisplayMode()
         else if (button === Qt.LeftButton) root.cycleLayout()

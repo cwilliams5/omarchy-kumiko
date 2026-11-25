@@ -72,11 +72,17 @@ for the marketplace (`go-public`).
   *Half done with A2:* the handler exists and the widget test proves the
   refresh path (a stand-in forwards it as Omarchy routes it). Left for the
   live bar (A8): the `clonedFrom` swap, and Omarchy's real routing.
-- [ ] A5 Settings to `~/.config/omarchy/kumiko.json` per the omarchy-plugin
+- [x] A5 Settings to `~/.config/omarchy/kumiko.json` per the omarchy-plugin
   skill's `settings.md`: read before save, never save over an unreadable
   file, keep unknown keys, migrate the bar entry's values once.
-- [ ] A6 Qt 6.12: the two bare `Color.foreground` fallbacks
+  *Done 2026-11-24:* `Settings.js` + `SettingsStore.qml` (adapted from
+  Transom); 23 widget checks (migration, no amnesia, unknown keys, broken
+  file, in-place save, re-pointed symlink, read-only). Found and fixed: a
+  toggle computed before the re-read cycled from stale state. Two mutants
+  (no re-read, no pause) killed.
+- [x] A6 Qt 6.12: the two bare `Color.foreground` fallbacks
   (`WorkspaceChip.qml:23`, `MinimizedStrip.qml:43`) to `Commons.Color`.
+  *Done; `test_static.js` now fails on any bare `Color.`.*
 - [x] A7 An offscreen widget test harness, from Transom's
   `tests/widget.test.sh` (omarchy-plugin skill, `testing.md`).
   *Done 2026-11-24, ahead of A2 so A2 has tests:* the real widget offscreen,
@@ -182,6 +188,8 @@ for the marketplace (`go-public`).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: A5 and A6 done (see their notes). Next: A8 with Cody (the
+  first deploy replaces his stock workspace widget).
 - 2026-11-24: A2 and A3 done, A4 half (see their notes). Planned with the
   marketplace in mind: one quoting function, an allow-list for typed names,
   `docs/review-notes.md` (the reviewer blocks untrusted text in Hyprland's

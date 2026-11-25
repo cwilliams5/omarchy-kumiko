@@ -1,0 +1,196 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "Settings.js" as Settings
+
+// Kumiko's settings file, ~/.config/omarchy/kumiko.json: one per widget
+// instance (one per bar), all on the same file. Adapted from Transom's
+// reviewed settings block (its Service.qml, rule 19); the omarchy-plugin
+// skill's settings.md has the reasons.
+//
+// - It lives outside the plugin folder (Omarchy reloads a plugin when its
+//   folder changes) and outside shell.json (Omarchy deletes a widget's bar
+//   entry when it's removed or disabled: the settings would be forgotten).
+// - A file Kumiko can't fully read pauses saving (`settingsError`); keys it
+//   doesn't know, and bad values, are kept as written.
+// - The file is read again right before every save (`refreshFromDisk`), so a
+//   change the watcher missed (a replaced symlink) is never saved over.
+// - A failed save rolls back to what's on disk and says so (`saveError`).
+// - The old bar entry's values are copied in once, if the file doesn't exist.
+Item {
+  id: store
+  visible: false
+
+  // Only one instance notifies (two monitors, two bars, one file).
+  property bool notifier: false
+  // The widget's bar entry (Konospaces kept its settings there): copied into
+  // the file once, if the file doesn't exist yet. Never written back.
+  property var barEntry: ({})
+
+  readonly property string path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/kumiko.json"
+  property var settings: Settings.defaults()
+  // The file's object as read: unknown keys and bad values kept.
+  property var raw: ({})
+  // The file's text as last read or saved.
+  property string diskText: ""
+  property bool fileExists: false
+  // A good file has been read this session.
+  property bool readGood: false
+  property string settingsError: ""
+  property string saveError: ""
+  readonly property string problem: settingsError !== "" ? settingsError : saveError
+
+  // Konospaces kept its settings in the bar entry: copied into the file once,
+  // by the notifying instance, while the file doesn't exist. Tried again when
+  // the bar entry or the notifier arrives (Quickshell may list monitors after
+  // the first read).
+  function migrate() {
+    if (store.fileExists || !store.notifier || store.settingsError !== "") return
+    var old = Settings.fromBarEntry(store.barEntry)
+    if (Object.keys(old).length === 0) return
+    console.log("Kumiko: bringing the bar entry's settings into " + store.path)
+    store.save(old)
+  }
+  onNotifierChanged: migrate()
+  onBarEntryChanged: migrate()
+
+  function apply(text) {
+    var read = Settings.read(text)
+    store.diskText = text
+    for (var i = 0; i < read.warnings.length; i++) console.warn("Kumiko: " + store.path + ": " + read.warnings[i])
+    if (read.problems.length > 0) {
+      store.settingsError = read.problems.join("; ")
+      // Nothing good read yet: the defaults. Otherwise the last good ones stay.
+      if (!store.readGood) store.settings = Settings.defaults()
+      return
+    }
+    store.settingsError = ""
+    store.readGood = true
+    store.raw = read.raw
+    store.settings = read.settings
+  }
+
+  // Reads the file again before a save; anything new is applied first.
+  function refreshFromDisk() {
+    diskCheck.path = store.path
+    diskCheck.reload()
+    var text = diskCheck.text()
+    if (text !== "" && text !== store.diskText) {
+      console.log("Kumiko: " + store.path + " changed on disk unseen; read it again before saving")
+      store.apply(text)
+      store.reattach()
+    }
+  }
+
+  // Points the watching FileView at the path afresh after a change it missed
+  // (it was watching a replaced symlink's old target).
+  property bool reattaching: false
+  function reattach() {
+    store.reattaching = true
+    userFile.path = ""
+    userFile.path = Qt.binding(function() { return store.path })
+    store.reattaching = false
+  }
+
+  // Applies `changes` and saves: { key: value } (undefined removes), or a
+  // function from the current settings to that, for a change that depends on
+  // them (a toggle): it's called after the file is read again, so it builds
+  // on what's really there. False, and nothing saved, while the file has a
+  // problem or for a change it can't take.
+  function save(changes) {
+    store.refreshFromDisk()
+    if (store.settingsError !== "") {
+      console.warn("Kumiko: not saved: " + store.path + ": " + store.settingsError)
+      return false
+    }
+    if (typeof changes === "function") changes = changes(store.settings)
+    var next = Settings.merge(store.fileExists ? store.raw : {}, changes)
+    if (next === null) {
+      console.warn("Kumiko: not saved: a change Kumiko can't take: " + JSON.stringify(changes))
+      return false
+    }
+    var text = Settings.serialize(next)
+    store.apply(text)
+    store.fileExists = true
+    userFile.setText(text)
+    return true
+  }
+
+  // blockAllReads: text() waits for the read (blockLoading alone doesn't make
+  // reload() wait).
+  FileView {
+    id: diskCheck
+    blockAllReads: true
+    printErrors: false
+  }
+
+  FileView {
+    id: userFile
+    path: store.path
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      store.fileExists = true
+      store.apply(text())
+    }
+    onLoadFailed: function(error) {
+      if (store.reattaching) return
+      // Only a missing file means "no settings yet". One that's there but
+      // can't be read is a problem: nothing is saved over it.
+      if (error !== FileViewError.FileNotFound) {
+        store.fileExists = true
+        store.diskText = ""
+        store.settingsError = "it couldn't be read (" + FileViewError.toString(error) + ")"
+        if (!store.readGood) store.settings = Settings.defaults()
+        return
+      }
+      store.fileExists = false
+      store.diskText = ""
+      store.settingsError = ""
+      store.raw = ({})
+      store.settings = Settings.defaults()
+      store.migrate()
+    }
+    onFileChanged: reload()
+    onSaved: store.saveError = ""
+    onSaveFailed: function(error) {
+      // Back to what's on disk (memory had moved on), then say so.
+      diskCheck.path = store.path
+      diskCheck.reload()
+      var disk = diskCheck.text()
+      if (disk !== "") store.apply(disk)
+      else { store.fileExists = false; store.raw = ({}); store.settings = Settings.defaults(); store.diskText = "" }
+      store.saveError = "it couldn't be saved (is it, or its folder, read-only?)"
+    }
+  }
+
+  // A problem is notified once it has lasted half a second (an editor saving
+  // in place empties the file for a moment), and a later one again once the
+  // first has cleared.
+  property string notifiedProblem: ""
+  onProblemChanged: {
+    if (store.problem === "") {
+      store.notifiedProblem = ""
+      problemNotice.stop()
+    } else {
+      problemNotice.restart()
+    }
+  }
+  Timer {
+    id: problemNotice
+    interval: 500
+    onTriggered: {
+      var problem = store.problem
+      if (problem === "" || problem === store.notifiedProblem) return
+      store.notifiedProblem = problem
+      console.warn("Kumiko: " + store.path + ": " + problem)
+      if (!store.notifier) return
+      var effect = store.settingsError !== "" ? "Kumiko won't save changes until it's fixed." : "Kumiko's changes can't be saved."
+      notify.command = ["notify-send", "-a", "Kumiko", "Kumiko's settings file has a problem",
+        store.path + ": " + problem + ". " + effect]
+      notify.running = true
+    }
+  }
+  Process { id: notify }
+}

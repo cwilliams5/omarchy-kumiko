@@ -10,12 +10,13 @@ Cody's work setup.
 
 ## Status (2026-11-24)
 
-In development, phase A of `docs/PLAN.md`: A1, A2, A3 and A7 done, A4 half
-done. The fork no longer uses Python: clicks dispatch by id through Omarchy's
-own commands, and nothing runs in the background. The tests are the JS unit
-tests and `tests/widget.test.sh` (27 checks against a nested Hyprland). Next:
-A5 (settings in `kumiko.json`), A6, then A8, the first deploy to Cody's bar
-(with Cody). Nothing is installed on Cody's machine yet; the repo is private.
+In development, phase A of `docs/PLAN.md`: A1, A2, A3, A5, A6 and A7 done,
+A4 half done. No Python, nothing running in the background, settings in
+`~/.config/omarchy/kumiko.json`. Tests: five JS unit suites and
+`tests/widget.test.sh` (50 checks against a nested Hyprland). Next: A8, the
+first deploy to Cody's bar (with Cody: it replaces the stock workspace
+widget), which also finishes A4. Nothing is installed on Cody's machine yet;
+the repo is private.
 
 ## What Kumiko is
 
@@ -86,6 +87,8 @@ or `shell.json`, and takes no keys away from Omarchy.
 manifest.json            plugin manifest (bar-widget; clonedFrom omarchy.workspaces)
 Workspaces.qml           the widget: layout button, workspace chips, events, actions
 WorkspaceChip.qml        one workspace: label, icons, hover
+SettingsStore.qml        kumiko.json: read, watch, re-read before save, problems
+Settings.js              pure settings: spec, read, merge, the old bar entry
 WorkspaceModel.js        pure policy: grouping, labels, block file, every
                          dispatch Kumiko sends and luaQuote (tested)
 ApplicationResolver.qml  window → desktop entry → icon
@@ -206,9 +209,16 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   `toggle_special`, a minimized window moved back by id, focused and raised
   (as Omarchy's dock does). Several steps go as one Lua function
   (`chunk`). Every process runs under `timeout`.
-- **Display mode** (icons / names / full-colour / none) is saved in the
-  widget's bar entry (`bar.shell.updateEntryInline`), so it's lost on
-  disable (phase A5).
+- **Settings** (`displayMode`: icons / names / full-colour / none, cycled
+  by right-click; `windowNameMaxWidth`) live in `~/.config/omarchy/kumiko.json`,
+  through `SettingsStore.qml` (file I/O, one per widget instance) and
+  `Settings.js` (pure: read, merge, the old bar entry). A file Kumiko can't
+  read pauses saving and is notified once, by the first monitor's bar, and
+  shown in the layout button's tooltip; unknown keys and bad values are kept;
+  the file is read again before every save, and a change that depends on the
+  settings (a toggle) is computed after that read; a failed save rolls back
+  and says so; a Konospaces-era bar entry is copied in once. Nothing is ever
+  written to `shell.json`.
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`
@@ -258,7 +268,8 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
 
 ## Working on it
 
-- **Unit tests** (all pass, 2026-11-24): `for t in test_*.js; do node "$t"; done`.
+- **Unit tests** (all pass, 2026-11-24): `for t in test_*.js; do node "$t"; done`
+  (`test_static.js` fails on a bare `Color.` or any Python in the QML).
   `test_dispatch.js` needs a `lua` binary (`/usr/bin/lua`) to check quoting
   against a real parser; without one it says SKIP.
 - **The shader:** after editing `shaders/monochrome.frag`, rebuild with

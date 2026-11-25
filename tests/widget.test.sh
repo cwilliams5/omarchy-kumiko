@@ -112,7 +112,10 @@ ShellRoot {
     function hideTooltip(item) {}
     function showTooltip(item, text) {}
   }
-  Loader { id: widgetLoader; active: true; sourceComponent: Component { K.Workspaces { bar: fakeBar } } }
+  // The widget's bar entry in shell.json, as Omarchy hands it over. It starts
+  // with a Konospaces-era setting, to be copied into kumiko.json once.
+  property var barEntry: ({ id: "io.github.cwilliams5.kumiko", displayMode: "text" })
+  Loader { id: widgetLoader; active: true; sourceComponent: Component { K.Workspaces { bar: fakeBar; settings: barEntry } } }
   readonly property var w: widgetLoader.item
   function chip(name) {
     var groups = w.groups.regular.concat(w.groups.overlays)
@@ -125,6 +128,7 @@ ShellRoot {
       if (!w) return JSON.stringify({ loaded: false })
       var d = w.diagnostics()
       return JSON.stringify({ loaded: true, monitor: d.monitor, block: d.block, active: d.activeWorkspace, layout: d.layout,
+        displayMode: w.displayMode, settingsProblem: d.settingsProblem,
         glyph: w.layoutGlyph, regular: d.regular, overlays: d.overlays, actionError: d.actionError })
     }
     function click(name: string): string {
@@ -141,6 +145,10 @@ ShellRoot {
     }
     function minimizedCount(): int { return w.minimizedWindows.length }
     function refresh(): string { w.refresh(); return "refresh" }
+    function rightClick(): bool { return w.toggleDisplayMode() }
+    // Remove the widget and add it back, with an empty bar entry (Omarchy
+    // deletes the entry when a widget is removed).
+    function readd(): string { barEntry = ({ id: "io.github.cwilliams5.kumiko" }); widgetLoader.active = false; widgetLoader.active = true; return "readded" }
   }
 }
 EOF
@@ -223,6 +231,59 @@ ipc refresh >/dev/null; settle
 check "the newer file wins once it exists" 1 "$(st | jq -r .block)"
 rm -f "$nested_home/.local/state/omarchy/monitors/workspaces"; ipc refresh >/dev/null; settle
 check "and without it, 4.5's file again" 0 "$(st | jq -r .block)"
+
+# --- 11. settings live in ~/.config/omarchy/kumiko.json (A5)
+cfgfile="$nested_home/.config/omarchy/kumiko.json"
+fileval() { jq -r ".$1 // \"-\"" "$cfgfile" 2>/dev/null; }
+notes() { grep -c '^notify-send' "$dir/calls.txt"; }
+check "the bar entry's display mode was copied into kumiko.json" text "$(fileval displayMode)"
+check "and the widget uses it" text "$(st | jq -r .displayMode)"
+check "right-click saves the next mode" true "$(ipc rightClick)"
+check "kumiko.json says original" original "$(fileval displayMode)"
+ipc readd >/dev/null; settle 1
+check "removed and added back, it remembers (no amnesia)" original "$(st | jq -r .displayMode)"
+check "and the empty bar entry changed nothing" original "$(fileval displayMode)"
+
+printf '{\n  "displayMode": "original",\n  "future": {"keep": true}\n}\n' > "$cfgfile"; settle
+ipc rightClick >/dev/null; settle
+check "keys Kumiko doesn't know survive a save" true "$(fileval future.keep)"
+check "and the change landed" none "$(fileval displayMode)"
+
+n0=$(notes)
+printf '{ "displayMode": ' > "$cfgfile"; settle 1
+check "a broken file is reported" yes "$([[ -n $(st | jq -r .settingsProblem) ]] && echo yes || echo no)"
+check "a click saves nothing over it" false "$(ipc rightClick)"
+check "the broken file is untouched" '{ "displayMode": ' "$(cat "$cfgfile")"
+check "one notification" $((n0 + 1)) "$(notes)"
+printf '{\n  "displayMode": "icons"\n}\n' > "$cfgfile"; settle 1
+check "fixed, the problem clears" "" "$(st | jq -r .settingsProblem)"
+check "and saving works again" true "$(ipc rightClick)"
+n1=$(notes)
+: > "$cfgfile"; sleep 0.15; printf '{\n  "displayMode": "original"\n}\n' > "$cfgfile"; settle 1
+check "an editor's in-place save sends no notification" "$n1" "$(notes)"
+check "and is read" original "$(st | jq -r .displayMode)"
+
+# a symlinked file, re-pointed behind the watcher's back
+mkdir -p "$dir/dotfiles"
+printf '{\n  "displayMode": "icons"\n}\n' > "$dir/dotfiles/a.json"
+printf '{\n  "displayMode": "none",\n  "fromB": 1\n}\n' > "$dir/dotfiles/b.json"
+ln -sfn "$dir/dotfiles/a.json" "$cfgfile"; ipc readd >/dev/null; settle 1
+check "a symlinked file is read" icons "$(st | jq -r .displayMode)"
+ln -sfn "$dir/dotfiles/b.json" "$cfgfile"
+ipc rightClick >/dev/null; settle
+check "after the link is re-pointed, a save builds on the new target" icons "$(jq -r .displayMode "$dir/dotfiles/b.json")"
+check "and keeps what the new target had" 1 "$(jq -r .fromB "$dir/dotfiles/b.json")"
+check "the old target is left alone" icons "$(jq -r .displayMode "$dir/dotfiles/a.json")"
+
+# a save that can't be written
+rm -f "$cfgfile"; printf '{\n  "displayMode": "text"\n}\n' > "$cfgfile"; ipc readd >/dev/null; settle 1
+chmod 444 "$cfgfile"; chmod 555 "$(dirname "$cfgfile")"
+ipc rightClick >/dev/null; settle 1
+check "a failed save is reported" yes "$([[ $(st | jq -r .settingsProblem) == *"couldn't be saved"* ]] && echo yes || echo no)"
+check "and the widget goes back to what's on disk" text "$(st | jq -r .displayMode)"
+chmod 755 "$(dirname "$cfgfile")"; chmod 644 "$cfgfile"
+ipc rightClick >/dev/null; settle 1
+check "once writable, saving works and the problem clears" "original|" "$(fileval displayMode)|$(st | jq -r .settingsProblem)"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

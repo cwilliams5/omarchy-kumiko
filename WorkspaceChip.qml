@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "WorkspaceModel.js" as Policy
 
@@ -20,7 +21,7 @@ WidgetButton {
   hasVisualContent: true
   labelVisible: false
   tooltipText: hostWidget.workspaceTooltip(group)
-  foreground: bar ? bar.barForeground : Color.foreground
+  foreground: bar ? bar.barForeground : Commons.Color.foreground
   horizontalMargin: 6
   verticalPadding: 6
   fixedWidth: hostWidget.vertical ? hostWidget.barSize : hostWidget.noIconsMode ? Style.space(20)

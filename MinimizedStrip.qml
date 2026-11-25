@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Item {
@@ -40,7 +41,7 @@ Item {
         fontFamily: strip.hostWidget.bar ? strip.hostWidget.bar.fontFamily : Style.font.family
         fontSize: Style.font.body
         paintedSize: Style.bar.iconSize
-        color: strip.hostWidget.bar ? strip.hostWidget.bar.barForeground : Color.foreground
+        color: strip.hostWidget.bar ? strip.hostWidget.bar.barForeground : Commons.Color.foreground
       }
     }
     GridLayout {

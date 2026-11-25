@@ -8,12 +8,16 @@
   "scrolling": "Scrolling",
   "floating": "Floating",
   "minimized": "Minimized windows",
-  "minimizedCount": { "one": "%1 minimized window", "other": "%1 minimized windows" },
+  "minimizedCount": {
+    "one": "%1 minimized window",
+    "other": "%1 minimized windows"
+  },
   "restoreHint": "Select a window to restore it to this display’s current workspace.",
   "origin": "From workspace %1",
   "unknownOrigin": "Unknown origin",
   "empty": "No minimized windows",
   "restore": "Restore",
   "restoreTo": "Click to restore to workspace %1",
-  "busy": "Restoring…"
+  "busy": "Restoring…",
+  "settingsProblem": "Settings file %1: %2. Changes aren't saved until it's fixed."
 }
