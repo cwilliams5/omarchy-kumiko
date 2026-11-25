@@ -177,9 +177,10 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   button, one chip per workspace, overlay chips (scratchpad, Quake console,
   other special workspaces) and the minimized windows inline.
 - **What shows:** `WorkspaceModel.js` `partition()` takes Quickshell's
-  `Hyprland.workspaces`: this monitor's *occupied* workspaces plus the active
-  one (empty ones are hidden, unlike the stock widget's fixed 1-5: phase B2),
-  and the special workspaces open here or occupied. `label()` prints the
+  `Hyprland.workspaces`: this monitor's occupied workspaces, the active one,
+  and slots 1..`slots` of its block even when empty (setting, default 5, like
+  Omarchy's widget; an empty one is a placeholder `{ empty: true }`), and the
+  special workspaces open here or occupied. `label()` prints the
   monitor-local slot (1-9, 0) for a numbered workspace still called by its
   number, and Hyprland's name otherwise.
 - **Monitors:** each monitor's active and special workspace come from

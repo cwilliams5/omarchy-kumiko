@@ -175,6 +175,13 @@ check "workspace 1 shows as 1" 1 "$(st | jq -r '.regular[] | select(.id == 1) | 
 check "workspace 2 shows as 2" 2 "$(st | jq -r '.regular[] | select(.id == 2) | .label')"
 check "workspace 1 is the viewed one" true "$(st | jq -r '.regular[] | select(.id == 1) | .viewed')"
 
+# --- 2b. empty workspaces show, 1-5 like Omarchy's widget (U1)
+check "empty workspaces 3, 4, 5 show" "3 4 5" "$(st | jq -r '[.regular[] | select(.id >= 3 and .id <= 5) | .label] | join(" ")')"
+ipc click 4 >/dev/null; settle 1
+check "clicking empty workspace 4 goes there" 4 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+check "and it shows as the viewed one" true "$(st | jq -r '.regular[] | select(.id == 4) | .viewed')"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+
 # --- 3. a Hyprland name shows on the bar (goal 1, 6)
 ndispatch 'hl.dsp.workspace.rename({ workspace = "2", name = "Media" })'; settle
 check "renamed workspace 2 shows as Media" Media "$(st | jq -r '.regular[] | select(.id == 2) | .label')"

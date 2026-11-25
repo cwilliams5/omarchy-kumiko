@@ -48,7 +48,7 @@ BarWidget {
   readonly property var workspaceSnapshot: Hyprland.workspaces.values.map(function(ws) {
     return {id: ws.id, name: ws.name, monitorName: ws.monitor ? ws.monitor.name : "", windows: ws.toplevels.values}
   })
-  readonly property var groups: Policy.partition(workspaceSnapshot, monitorName, block, activeWorkspaceId, monitors)
+  readonly property var groups: Policy.partition(workspaceSnapshot, monitorName, block, activeWorkspaceId, monitors, settingsStore.settings.slots)
   readonly property var minimizedWindows: Hyprland.toplevels.values.filter(function(window) {
     return window.workspace && Policy.kind(window.workspace.name) === "minimized"
   })

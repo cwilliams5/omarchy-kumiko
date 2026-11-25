@@ -11,6 +11,9 @@
 var SPEC = {
   // Right-click on the bar cycles these.
   displayMode: { type: "enum", values: ["icons", "text", "original", "none"], fallback: "icons" },
+  // Workspaces 1..slots of each monitor always show, empty or not, like
+  // Omarchy's widget (0: only those with windows, and the active one).
+  slots: { type: "int", min: 0, max: 10, fallback: 5 },
   // How wide a window's name may get in "text" mode, in Omarchy's spacing units.
   windowNameMaxWidth: { type: "int", min: 40, max: 400, fallback: 100 }
 }

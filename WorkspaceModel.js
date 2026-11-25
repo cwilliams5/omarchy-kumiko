@@ -37,7 +37,10 @@ function label(workspace, localBlock) {
   return String(workspace.name || workspace.id)
 }
 
-function partition(workspaces, monitorName, localBlock, activeId, monitors) {
+// `slots`: like Omarchy's widget, workspaces 1..slots of this monitor's block
+// always show, empty or not (0: only workspaces with windows, and the active
+// one). One that exists but sits on another monitor isn't shown twice.
+function partition(workspaces, monitorName, localBlock, activeId, monitors, slots) {
   var regular = [], overlays = []
   for (var i = 0; i < workspaces.length; i++) {
     var ws = workspaces[i], type = kind(ws.name)
@@ -56,6 +59,13 @@ function partition(workspaces, monitorName, localBlock, activeId, monitors) {
       }
       if (openHere || (occupied && !openElsewhere)) overlays.push(ws)
     }
+  }
+  var always = Math.max(0, Math.min(10, Number(slots) || 0))
+  for (var n = 1; n <= always; n++) {
+    var id = localBlock * 10 + n, existing = null
+    for (var k = 0; k < workspaces.length; k++) if (workspaces[k].id === id) existing = workspaces[k]
+    if (!existing) regular.push({ id: id, name: String(id), monitorName: monitorName, windows: [], empty: true })
+    else if ((!existing.monitorName || existing.monitorName === monitorName) && regular.indexOf(existing) === -1) regular.push(existing)
   }
   regular.sort(function(a, b) {
     if ((a.id > 0) !== (b.id > 0)) return a.id > 0 ? -1 : 1

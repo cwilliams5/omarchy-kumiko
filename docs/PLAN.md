@@ -65,13 +65,18 @@ for the marketplace (`go-public`).
   recording stand-in, four mutants killed); the widget test has 27 checks.
 - [x] A3 Read both per-monitor state paths (4.5 and the next release).
   *Done with A2:* the newer file wins; both re-read on refresh (tested).
-- [ ] A4 `clonedFrom`: verify enabling swaps Kumiko into the built-in's place
+- [x] A4 `clonedFrom`: verify enabling swaps Kumiko into the built-in's place
   and disabling restores it; add a second IPC handler, target
   `omarchy.workspaces`, so Super+L's `omarchy-shell -q omarchy.workspaces
   refresh` reaches Kumiko. Test with `omarchy-shell`.
   *Half done with A2:* the handler exists and the widget test proves the
   refresh path (a stand-in forwards it as Omarchy routes it). Left for the
   live bar (A8): the `clonedFrom` swap, and Omarchy's real routing.
+  *Done live 2026-11-24:* enabling put Kumiko in `omarchy.workspaces`' slot
+  and turned the stock widget off; Cody's Super+L presses updated Kumiko's
+  button (the refresh reaches it). Quickshell logged "handler ... will not be
+  used because another handler is registered for target omarchy.workspaces"
+  while the stock widget was being torn down; the target worked anyway.
 - [x] A5 Settings to `~/.config/omarchy/kumiko.json` per the omarchy-plugin
   skill's `settings.md`: read before save, never save over an unreadable
   file, keep unknown keys, migrate the bar entry's values once.
@@ -90,8 +95,41 @@ for the marketplace (`go-public`).
   checks: labels, a Hyprland name on the bar, click on a named workspace,
   the layout button through Omarchy's toggle and mode file, no call outside
   the nested instance, no QML errors). Add a check with every change.
-- [ ] A8 First deploy to Cody's bar (ask first; record and restore
+- [x] A8 First deploy to Cody's bar (ask first; record and restore
   `shell.json`; dotfiles entry; `chezmoi status` clean).
+  *Done 2026-11-24:* `omarchy plugin add <repo> --yes`, then `omarchy plugin
+  enable`; dotfiles b4413c6 (plugins.yaml, shell.json, kumiko.json, docs).
+  Cody checked: the separate button, Super+L, icons, right-click modes.
+
+### U. From Cody's first use (2026-11-24)
+
+Cody's feedback the first time Kumiko was on his bar. Each new option goes in
+`Settings.js` (and the settings panel, U8).
+
+- [x] U1 **Empty workspaces show** (workspace 4, with no windows, was missing;
+  Konospaces shows only occupied ones). Like Omarchy's widget: slots 1-N of
+  this monitor's block always (setting `slots`, default 5; 0 = only occupied),
+  plus any occupied one; clicking an empty one goes there. (Also the base for
+  B2's named empty workspaces.)
+  *Done 2026-11-24:* `slots` in `Settings.js`, placeholders in `partition()`
+  (unit tests: own block only, not shown twice, capped at 10); widget test
+  checks empty 3-5 show and a click on empty 4 goes there (53 checks).
+- [ ] U2 **Layout button left or right** of the workspaces (setting).
+- [ ] U3 **Layout button click:** a dropdown menu (the picker, C1) or cycle
+  (Omarchy's toggle), a setting; both must exist. Decide the default with
+  Cody (he asked for the menu "option"; cycle is today's behaviour).
+- [ ] U4 **Special workspace chips** (scratchpad, Quake console, others)
+  on by default, with a setting to hide them. Cody likes them.
+- [ ] U5 **Icon spacing**, and icon size (settings).
+- [ ] U6 **Click on an app icon focuses that window** after switching to its
+  workspace: a setting, off by default (today an icon click = a workspace
+  click, which Cody wants as the default).
+- [ ] U7 Cody's "lots of little tweaks": ask for the list, add items here.
+- [ ] U8 **A settings panel** for all of these, built from Omarchy's panel
+  kit (Transom's top-bar dropdown is the model: `BarWidget.qml`,
+  `KeyboardPanel`, `ToggleSwitch`, `Dropdown`). Where it opens from (the
+  layout menu, a right-click) to decide with Cody; right-click cycles the
+  display mode today.
 
 ### B. Names (goals 1 and 6)
 
@@ -188,6 +226,8 @@ for the marketplace (`go-public`).
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-24: A8 and A4 done: Kumiko is on Cody's bar (dotfiles b4413c6).
+  His first-use feedback is phase U. Next: U1 (empty workspaces).
 - 2026-11-24: A5 and A6 done (see their notes). Next: A8 with Cody (the
   first deploy replaces his stock workspace widget).
 - 2026-11-24: A2 and A3 done, A4 half (see their notes). Planned with the
