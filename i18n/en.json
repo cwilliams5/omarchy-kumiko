@@ -173,7 +173,7 @@
   "help.assign": "Left and right choose the pattern this workspace opens (when, is up to the pattern: see its page).",
   "help.editPattern": "This pattern's page: when it opens, what it does, its apps.",
   "help.patternItem": "Enter: edit this pattern. x: delete it (press twice).",
-  "help.oneWindow": "Apps that only ever have one window (Signal, say): starting them again just shows that window, so a pattern moves it instead. Kumiko learns them the first time. Enter twice forgets them.",
+  "help.oneWindow": "Apps a pattern moves rather than starts again, because they only have one window. Enter to manage them.",
   "help.rename": "Enter to rename. The workspaces it's assigned to keep it.",
   "help.opens": "When it opens on its workspace: the first time you go there in a session, every time you go there, when you log in, or only when you ask (layout menu or a key), to keep it for saving without preloading.",
   "help.ifNotEmpty": "When it opens by itself on a workspace that already has windows: fill in the apps that are missing, go ahead only if the windows there are its own apps, or only on an empty workspace. Opening it by hand always fills in.",
@@ -194,5 +194,17 @@
   "help.workspacesShown": "Only the workspaces in use (with windows, or in view), or also the unused ones from 1 to N (named ones show their name).",
   "help.showInMenu": "List this pattern in the layout menu's \"Open … here\". Off: it still opens by itself (Opens) or by command.",
   "setPillPadding": "Pill padding (sides)",
-  "help.pillPadding": "How far the pill (and fill, outline, hover) reaches past the workspace's sides, into the gap between workspaces: a roomier pill, nothing moves, no height lost. If it touches a neighbour, raise Workspace spacing."
+  "help.pillPadding": "How far the pill (and fill, outline, hover) reaches past the workspace's sides, into the gap between workspaces: a roomier pill, nothing moves, no height lost. If it touches a neighbour, raise Workspace spacing.",
+  "setOneWindowDetect": "Find out by trying",
+  "setOneWindowSeconds": "Seconds to wait for a new window",
+  "setOneWindowRemember": "Remember what it finds",
+  "optAuto": "Auto",
+  "optOneWindow": "One window",
+  "optSeveral": "Several",
+  "learnedOne": "learned: one window",
+  "help.pageOneWindow": "Apps that can only have one window (Signal) can't start another, so a pattern moves them instead. Esc goes back.",
+  "help.oneWindowDetect": "When a pattern starts another copy of an app that's open elsewhere and no new window comes, Kumiko moves the open one in. Off: it only goes by the lists below.",
+  "help.oneWindowSeconds": "How long to wait for that new window before deciding the app has only one. Slow apps need longer.",
+  "help.oneWindowRemember": "Remember an app found to have one window, so next time it's moved straight away (shown below as learned).",
+  "help.oneWindowApp": "Auto: Kumiko finds out (and x forgets what it learned). One window: always moved, never started again. Several: always started again, never moved."
 }

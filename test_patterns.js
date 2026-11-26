@@ -74,6 +74,22 @@ assert.deepEqual(clean(P.arrange([{ x: 0.1, y: 0.1 }, { x: 0.1, y: 0.1 }], { 0: 
 assert.deepEqual(clean(P.arrange([{ x: 0.5, y: 0.5 }], { 0: 'gone' }, [box('A', 0, 0, 50, 50), box('B', 50, 0, 50, 50)])), [], 'a place whose window is gone: skipped');
 assert.deepEqual(clean(P.arrange([{ x: 0.5, y: 0.5 }], { 0: 'A' }, [box('A', 0, 0, 50, 50)])), [], 'one window: nothing to arrange');
 
+// --- one-window apps under the user's control (P11)
+const ow = (o) => clean(P.plan(Object.assign({}, music, { alreadyOpen: 'new' }), windows, 2, o));
+assert.equal(ow({ single: ['Spotify'] })[0].action, 'bring', 'always (or learned): moved');
+assert.equal(ow({ single: ['Spotify'], never: ['Spotify'] })[0].action + ':' + (ow({ single: ['Spotify'], never: ['Spotify'] })[0].probe || ''), 'launch:',
+  'never wins: started again, and not tested');
+assert.equal(ow({ detect: false })[0].probe, undefined, 'detection off: started again, not tested');
+assert.equal(ow({})[0].probe, 's1', 'detection on (the default): tested');
+assert.equal(P.oneWindowMode('a', { oneWindowNever: ['a'], oneWindowAlways: ['a'] }), 'several');
+assert.equal(P.oneWindowMode('a', { oneWindowAlways: ['a'] }), 'one');
+assert.equal(P.oneWindowMode('a', { oneWindowApps: ['a'] }), 'auto', 'learned is still auto');
+const lists = { oneWindowAlways: ['x'], oneWindowNever: ['a'], oneWindowApps: ['a', 'b'] };
+assert.deepEqual(clean(P.withOneWindowMode('a', 'one', lists)), { oneWindowAlways: ['x', 'a'], oneWindowNever: [], oneWindowApps: ['b'] }, 'one window: into always, out of never and learned');
+assert.deepEqual(clean(P.withOneWindowMode('b', 'several', lists)), { oneWindowAlways: ['x'], oneWindowNever: ['a', 'b'], oneWindowApps: ['a'] }, 'several: into never');
+assert.deepEqual(clean(P.withOneWindowMode('a', 'auto', lists)), { oneWindowAlways: ['x'], oneWindowNever: [], oneWindowApps: ['a', 'b'] }, 'auto: out of the user lists, learned kept');
+assert.deepEqual(clean(lists), { oneWindowAlways: ['x'], oneWindowNever: ['a'], oneWindowApps: ['a', 'b'] }, 'the input is left alone');
+
 // --- an automatic opening on a workspace with windows (P6)
 const own = { ifNotEmpty: 'ownOnly', places: [{ class: 'foot' }, { class: 'Spotify' }] };
 assert.equal(P.skipReason({ places: [] }, [{ class: 'x' }]), '', 'fill (the default): goes ahead');

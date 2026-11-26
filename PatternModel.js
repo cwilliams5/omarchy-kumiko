@@ -62,11 +62,18 @@ function round(n) { return Math.round(n * 1000) / 1000 }
 // elsewhere, by the pattern's alreadyOpen: another started ("launch", the
 // default; `probe` is the open one, moved here if no new window comes, since
 // then it's a one-window app), brought ("bring"), or left there
-// ("elsewhere"). An app known to have one window (`oneWindow`, classes) or
-// with no app to start is always brought under "new". With none open: its
-// app started ("launch"), or nothing it can do ("missing"). Each window
-// serves one place. Never closes or touches anything else.
+// ("elsewhere"). An app known to have one window or with no app to start is
+// always brought under "new". `oneWindow`: { single: classes (the user's
+// "always" and the learned), never: classes (always started again, never
+// tested), detect: whether to test the others } (a plain list = single).
+// With none open: its app started ("launch"), or nothing it can do
+// ("missing"). Each window serves one place. Never closes or touches
+// anything else.
 function plan(pattern, windows, workspaceId, oneWindow) {
+  var ow = oneWindow || {}
+  var singles = Array.isArray(ow) ? ow : (ow.single || [])
+  var never = Array.isArray(ow) ? [] : (ow.never || [])
+  var detect = Array.isArray(ow) || ow.detect !== false
   var used = {}, steps = []
   var places = (pattern && pattern.places) || []
   var all = windows || []
@@ -78,11 +85,13 @@ function plan(pattern, windows, workspaceId, oneWindow) {
     if (steps[j].action) continue
     var place = places[j]
     var mode = pattern.alreadyOpen || "new"
-    var single = (oneWindow || []).indexOf(place["class"]) !== -1
+    var neverSingle = never.indexOf(place["class"]) !== -1
+    var single = singles.indexOf(place["class"]) !== -1 && !neverSingle
     var other = pick(all, place["class"], used, function(w) { return (w.workspace !== workspaceId && w.workspace >= 1) || w.minimized === true })
     if (other && (mode === "bring" || (mode === "new" && (single || !place.app)))) steps[j] = { place: j, action: "bring", address: other.address }
     else if (other && mode === "leave") steps[j] = { place: j, action: "elsewhere", address: other.address }
-    else if (other) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"], probe: other.address }
+    else if (other && detect && !neverSingle) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"], probe: other.address }
+    else if (other) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"] }
     else if (place.app) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"] }
     else steps[j] = { place: j, action: "missing" }
   }
@@ -137,6 +146,24 @@ function at(list, x, y) {
     if (d < bestD) { bestD = d; best = w }
   }
   return best
+}
+
+// How an app is treated (P11): "one" (the user's always list), "several"
+// (never), "auto" (Kumiko decides; `learned` says if it has).
+function oneWindowMode(cls, settings) {
+  if ((settings.oneWindowNever || []).indexOf(cls) !== -1) return "several"
+  if ((settings.oneWindowAlways || []).indexOf(cls) !== -1) return "one"
+  return "auto"
+}
+// The three lists after setting an app's mode: { oneWindowAlways,
+// oneWindowNever, oneWindowApps }. Choosing one or several drops it from
+// the learned list; auto keeps what was learned.
+function withOneWindowMode(cls, mode, settings) {
+  var drop = function(list) { return (list || []).filter(function(c) { return c !== cls }) }
+  var out = { oneWindowAlways: drop(settings.oneWindowAlways), oneWindowNever: drop(settings.oneWindowNever), oneWindowApps: (settings.oneWindowApps || []).slice() }
+  if (mode === "one") { out.oneWindowAlways.push(cls); out.oneWindowApps = drop(out.oneWindowApps) }
+  if (mode === "several") { out.oneWindowNever.push(cls); out.oneWindowApps = drop(out.oneWindowApps) }
+  return out
 }
 
 // Whether an automatic opening goes ahead on a workspace with these windows

@@ -227,7 +227,7 @@ ShellRoot {
     function panelTab(): string { w.settingsPanel.jumpToPattern(); return w.settingsPanel.page }
     // Rows on every page whose explanation is missing (it would show its key).
     function panelHelpMissing(): string {
-      var p = w.settingsPanel, missing = [], pages = ["main", "patterns"]
+      var p = w.settingsPanel, missing = [], pages = ["main", "patterns", "oneWindow"]
       for (var i = 0; i < w.patternNames.length; i++) pages.push("pattern:" + w.patternNames[i])
       pages.push("ws:1")
       var start = p.page
@@ -460,7 +460,7 @@ check "P7: the main page: the bar, one row per workspace, Patterns, the look, wi
 ipc panelCursor ws:2 >/dev/null; ipc panelActivate >/dev/null
 check "P7: Enter on a workspace opens its page: name and pattern" "ws:2|name:2 assign:2" "$(ipc settingsPanel | jq -r '"\(.page)|\(.rows | join(" "))"')"
 check "P7: Esc goes back to the main page, the panel still open" "main|true" "$(ipc panelBack)"
-check "P7: the patterns page (none yet: a hint, and the learned list)" "patternsHint oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the patterns page (none yet: a hint, and the one-window apps)" "patternsHint nav:oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelBack >/dev/null
 check "P7: Esc on the main page closes the panel" "main|false" "$(ipc panelBack)"
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
@@ -805,7 +805,7 @@ editcfg '.patterns.Solo.opens = "firstVisit"'
 # The settings panel (E6).
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
 check "P7: a pattern's page: name, when it opens, what it does, its apps, open, delete" "rename:Duo field:Duo:opens field:Duo:ifNotEmpty field:Duo:alreadyOpen menu:Duo keep:Duo:0 keep:Duo:1 open:Duo delete:Duo" "$(ipc panelGo pattern:Duo >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
-check "P7: the patterns page lists them, then the learned one-window apps" "pattern:Duo pattern:Solo oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the patterns page lists them, then the one-window apps" "pattern:Duo pattern:Solo nav:oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelGo main >/dev/null
 ipc panelCursor ws:4 >/dev/null
 check "P7: Tab on workspace 4 goes straight to its pattern" pattern:Solo "$(ipc panelTab)"
@@ -835,6 +835,19 @@ nrun hyprctl dispatch 'hl.dsp.window.move({ workspace = "3", follow = false, win
 n=$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")
 ipc openPattern Uno >/dev/null; waitidle; settle
 check "E4: next time it's moved straight away, not started" "2|$n" "$(wsof solo)|$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")"
+# P11: the one-window page, and the user's own say per app.
+ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
+check "P11: the one-window page: detection, wait, remember, then each app" "oneWindowDetect oneWindowSeconds oneWindowRemember" "$(ipc panelGo oneWindow >/dev/null; ipc settingsPanel | jq -r '.rows[0:3] | join(" ")')"
+check "P11: the learned app is listed" yes "$(ipc settingsPanel | jq -r '.rows | if index("app:test-solo") != null then "yes" else "no" end')"
+ipc panelCursor app:test-solo >/dev/null; ipc panelAdjust -1 >/dev/null; settle
+check "P11: Several windows: on the never list, no longer learned" '["test-solo"]|[]' "$(jq -c .oneWindowNever "$cfgfile")|$(jq -c .oneWindowApps "$cfgfile")"
+ipc panelAdjust -1 >/dev/null; settle
+check "P11: One window: on the always list" '["test-solo"]|[]' "$(jq -c .oneWindowAlways "$cfgfile")|$(jq -c .oneWindowNever "$cfgfile")"
+nrun hyprctl dispatch 'hl.dsp.window.move({ workspace = "3", follow = false, window = "title:solo" })' >/dev/null; settle
+n=$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")
+ipc panelBack >/dev/null; ipc panelBack >/dev/null
+ndispatch 'hl.dsp.focus({ workspace = "2" })'; ipc openPattern Uno >/dev/null; waitidle; settle
+check "P11: always one window: moved, never started" "2|$n" "$(wsof solo)|$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")"
 check "E7: patterns reported no error" "" "$(engine .lastError)"
 ipc readd >/dev/null; settle 1.5
 check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"

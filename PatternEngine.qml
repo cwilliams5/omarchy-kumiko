@@ -184,7 +184,9 @@ Item {
         return
       }
     }
-    job.steps = Patterns.plan(pattern, wins, ws, settings.oneWindowApps || [])
+    job.steps = Patterns.plan(pattern, wins, ws, {
+      single: (settings.oneWindowAlways || []).concat(settings.oneWindowApps || []),
+      never: settings.oneWindowNever || [], detect: settings.oneWindowDetect !== false })
     job.viewing = host.activeWorkspaceId
     // Its layout, through Omarchy's own mode (rule 3); its sizes.
     if (pattern.layout) run([host.layoutScript, String(ws), pattern.layout])
@@ -259,7 +261,7 @@ Item {
   // showed the one it has, maybe taking the user there). The open one is moved
   // here, the user brought back, and the app remembered (oneWindowApps), so
   // next time it's moved without being started.
-  readonly property int probeSeconds: 6
+  readonly property int probeSeconds: settings.oneWindowSeconds || 6
   Timer { id: probeTimer; interval: engine.probeSeconds * 1000; onTriggered: engine.probe() }
   function probe() {
     if (!job || job.finishing) return
@@ -294,7 +296,7 @@ Item {
       // The app may have pulled the user to its workspace: back to where
       // they were when the pattern started opening.
       if (j.viewing >= 1 && host.activeWorkspaceId !== j.viewing) engine.dispatch([Policy.focusWorkspaceId(j.viewing)])
-      host.savePatterns(function(current) {
+      if (settings.oneWindowRemember !== false) host.savePatterns(function(current) {
         var list = (current.oneWindowApps || []).slice()
         for (var n = 0; n < learned.length; n++) if (list.indexOf(learned[n]) === -1) list.push(learned[n])
         return { oneWindowApps: list.slice(-64) }

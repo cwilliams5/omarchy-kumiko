@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Settings.js" as SettingsModel
+import "PatternModel.js" as Patterns
 
 // Kumiko's settings (U8, P7): right-click anywhere on Kumiko, or
 // `omarchy-shell kumiko settings`. Every row saves to ~/.config/omarchy/
@@ -68,9 +69,9 @@ Item {
   }
   readonly property string patternPage: page.indexOf("pattern:") === 0 ? page.slice(8) : ""
   readonly property int workspacePage: page.indexOf("ws:") === 0 ? Number(page.slice(3)) : 0
-  readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns")
+  readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns") : page === "oneWindow" ? t("oneWindowApps")
     : workspacePage ? workspaceTitle(workspacePage) : patternPage
-  readonly property string pageHelp: help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : workspacePage ? "pageWorkspace" : "pagePattern")
+  readonly property string pageHelp: help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : page === "oneWindow" ? "pageOneWindow" : workspacePage ? "pageWorkspace" : "pagePattern")
 
   // --- What the rows show.
   readonly property var patternNames: hostWidget.patternNames
@@ -78,6 +79,7 @@ Item {
   readonly property var assign: settings.assign || ({})
   readonly property var rows: page === "main" ? mainRows
     : page === "patterns" ? patternListRows
+    : page === "oneWindow" ? oneWindowRows
     : workspacePage ? workspaceRows(workspacePage)
     : patternPage ? patternRows(patternPage) : []
 
@@ -153,9 +155,30 @@ Item {
     for (var i = 0; i < patternNames.length; i++)
       out.push({ key: "pattern:" + patternNames[i], type: "patternItem", name: patternNames[i], label: patternNames[i], help: help("patternItem"),
         value: whereAssigned(patternNames[i]) })
-    var learned = settings.oneWindowApps || []
-    out.push({ key: "oneWindow", type: "oneWindow", label: t("oneWindowApps"), help: help("oneWindow"), section: t("sectionLearned"),
-      value: learned.length ? learned.map(appLabelForClass).join(", ") : t("noneYet") })
+    var known = (settings.oneWindowAlways || []).concat(settings.oneWindowApps || [])
+    out.push({ key: "nav:oneWindow", type: "nav", target: "oneWindow", label: t("oneWindowApps"), help: help("oneWindow"), section: " ",
+      value: known.length ? known.map(appLabelForClass).join(", ") : t("noneYet") })
+    return out
+  }
+  // P11: the detection, then every app the patterns have (or the lists
+  // name): Auto | One window | Several windows.
+  readonly property var oneWindowRows: {
+    var out = [
+      { key: "oneWindowDetect", type: "toggle", label: t("setOneWindowDetect"), help: help("oneWindowDetect") },
+      { key: "oneWindowSeconds", type: "number", label: t("setOneWindowSeconds"), help: help("oneWindowSeconds"), from: 2, to: 60 },
+      { key: "oneWindowRemember", type: "toggle", label: t("setOneWindowRemember"), help: help("oneWindowRemember") }
+    ]
+    var classes = []
+    var add = function(c) { if (c && classes.indexOf(c) === -1) classes.push(c) }
+    for (var name in patterns) for (var i = 0; i < patterns[name].places.length; i++) add(patterns[name].places[i]["class"])
+    var lists = [settings.oneWindowAlways || [], settings.oneWindowNever || [], settings.oneWindowApps || []]
+    for (var l = 0; l < lists.length; l++) for (var k = 0; k < lists[l].length; k++) add(lists[l][k])
+    for (var j = 0; j < classes.length; j++) {
+      var learned = (settings.oneWindowApps || []).indexOf(classes[j]) !== -1
+      out.push({ key: "app:" + classes[j], type: "oneWindowApp", cls: classes[j], help: help("oneWindowApp"), section: j === 0 ? t("sectionApps") : "",
+        label: appLabelForClass(classes[j]) + (learned ? " \u00b7 " + t("learnedOne") : ""),
+        options: [{ value: "auto", label: t("optAuto") }, { value: "one", label: t("optOneWindow") }, { value: "several", label: t("optSeveral") }] })
+    }
     return out
   }
   function whereAssigned(name) {
@@ -203,12 +226,14 @@ Item {
     if (!row) return undefined
     if (row.type === "assign") return assign[String(row.id)] || ""
     if (row.type === "patternField" || row.type === "patternSwitch") return patterns[row.name] ? patterns[row.name][row.field] : ""
+    if (row.type === "oneWindowApp") return Patterns.oneWindowMode(row.cls, settings)
     if (row.type === "keep") return patterns[row.name] && patterns[row.name].places[row.place] ? patterns[row.name].places[row.place].keep : "off"
     return settings[row.key]
   }
   function setRow(row, value) {
     if (row.type === "assign") return hostWidget.assignPattern(row.id, value)
     if (row.type === "patternField" || row.type === "patternSwitch") return hostWidget.changePattern(row.name, function(p) { p[row.field] = value })
+    if (row.type === "oneWindowApp") return hostWidget.setOneWindowMode(row.cls, value)
     if (row.type === "keep") return hostWidget.changePattern(row.name, function(p) { if (p.places[row.place]) p.places[row.place].keep = value })
     return save(row.key, value)
   }
@@ -324,7 +349,7 @@ Item {
     if (row.type === "toggle") save(row.key, !value)
     else if (row.type === "patternSwitch") setRow(row, !value)
     else if (row.type === "number") save(row.key, Math.max(row.from, Math.min(row.to, value + step)))
-    else if (["choice", "patternField", "keep", "assign"].indexOf(row.type) !== -1) {
+    else if (["choice", "patternField", "keep", "assign", "oneWindowApp"].indexOf(row.type) !== -1) {
       var values = row.type === "assign" ? [""].concat(patternNames) : row.options.map(function(o) { return o.value })
       var index = values.indexOf(value)
       setRow(row, values[(index + step + values.length) % values.length])
@@ -379,7 +404,7 @@ Item {
       onDeleteRequested: {
         var row = panelOwner.rows[panelOwner.cursor]
         if (row && (row.type === "patternItem" || row.type === "delete")) panelOwner.pressDelete(row.name)
-        else if (row && row.type === "oneWindow") panelOwner.pressForget()
+        else if (row && row.type === "oneWindowApp") panelOwner.hostWidget.forgetOneWindow(row.cls)
       }
       onTabRequested: function(direction) { panelOwner.jumpToPattern() }
 
@@ -515,7 +540,7 @@ Item {
 
                 // Choices: Omarchy's ButtonGroup.
                 ButtonGroup {
-                  visible: ["choice", "patternField", "keep"].indexOf(rowItem.type) !== -1
+                  visible: ["choice", "patternField", "keep", "oneWindowApp"].indexOf(rowItem.type) !== -1
                   anchors.right: parent.right
                   anchors.bottom: rowItem.stacked ? parent.bottom : undefined
                   anchors.verticalCenter: rowItem.stacked ? undefined : parent.verticalCenter

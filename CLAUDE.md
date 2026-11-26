@@ -25,7 +25,7 @@ marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (243, about 5 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (248, about 5 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is

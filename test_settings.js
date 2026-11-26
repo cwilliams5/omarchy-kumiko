@@ -14,7 +14,8 @@ assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutButtonSh
   iconsShown: 'unminimized', iconsOn: 'all', iconSort: 'launch', iconColour: 'activeWindow', colourType: 'true',
   focusedTrueColour: false, dimIcons: 'allButActive', iconSize: 16, iconClickFocusesWindow: false, iconSpacing: 4,
   workspaceSpacing: 2, chipPadding: 5, pillPadding: 0, labelGap: 4, windowNameMaxWidth: 100, names: {}, patterns: {}, assign: {},
-  patternsAtLogin: false, oneWindowApps: [] });
+  patternsAtLogin: false, oneWindowApps: [], oneWindowAlways: [], oneWindowNever: [], oneWindowDetect: true, oneWindowSeconds: 6,
+  oneWindowRemember: true });
 
 // names (B1): the allow-list, by workspace number, unique ignoring case
 for (const ok of ['Main', 'Media', 'RDP', 'Game', '研发', '🦉 owl', 'emptiness', 'x'.repeat(32)]) assert.equal(S.nameProblem(ok), '', ok);

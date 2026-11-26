@@ -496,10 +496,15 @@ and should have been). Setting names are his drafts, "not golden tablets".
 
 - [x] P10 Per pattern "Show in the layout menu" (default on; Cody will hide
   the ones that open by themselves).
-- [ ] P11 One-window detection under the user's control (Cody): on/off, how
+- [x] P11 One-window detection under the user's control (Cody): on/off, how
   long to wait, remember or not; and a page per app: Auto | One window |
   Several windows (his Always / Never lists; Auto shows what was learned,
   which can be forgotten).
+  *Done:* `oneWindowDetect`, `oneWindowSeconds` (2-60, 6), `oneWindowRemember`,
+  `oneWindowAlways`, `oneWindowNever` (+ the learned `oneWindowApps`); a
+  "One-window apps" page from the patterns list: the three settings, then
+  every app the patterns have: Auto | One window | Several (x forgets what
+  was learned). Never wins over always and learned.
 - [x] P12 Pill padding: room between a workspace's name/icons and the pill's
   sides, without spreading the bar or losing height (Cody).
   *Done:* `pillPadding` (0-12): the highlight reaches past the workspace's

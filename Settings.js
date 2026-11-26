@@ -99,8 +99,16 @@ var SPEC = {
   patternsAtLogin: { type: "bool", fallback: false },
   // Window classes of apps that only ever have one window (Signal, say):
   // starting one again just shows its window, so a pattern moves it instead.
-  // Kumiko adds an app here the first time it sees that happen.
-  oneWindowApps: { type: "classes", fallback: [] }
+  // Kumiko adds an app here the first time it sees that happen (learned).
+  oneWindowApps: { type: "classes", fallback: [] },
+  // P11 (Cody): the user's own lists (always one window; never, so always
+  // started again), and the detection: on or off, how long to wait for a new
+  // window before deciding, and whether to remember what it learns.
+  oneWindowAlways: { type: "classes", fallback: [] },
+  oneWindowNever: { type: "classes", fallback: [] },
+  oneWindowDetect: { type: "bool", fallback: true },
+  oneWindowSeconds: { type: "int", min: 2, max: 60, fallback: 6 },
+  oneWindowRemember: { type: "bool", fallback: true }
 }
 
 // Before U7, one key, displayMode, chose icons, app names, full-colour icons
@@ -271,11 +279,11 @@ function readPattern(value) {
 // A list of window classes ([] and a warning for anything else).
 function readClasses(value) {
   if (value === undefined) return { classes: [], warnings: [] }
-  if (!Array.isArray(value) || value.length > 64) return { classes: [], warnings: ["oneWindowApps isn't a list of up to 64 window classes"] }
+  if (!Array.isArray(value) || value.length > 64) return { classes: [], warnings: ["a one-window list isn't a list of up to 64 window classes"] }
   var out = [], warnings = []
   for (var i = 0; i < value.length; i++) {
     var problem = classProblem(value[i])
-    if (problem) { warnings.push("oneWindowApps: entry " + (i + 1) + " " + problem); continue }
+    if (problem) { warnings.push("a one-window list: entry " + (i + 1) + " " + problem); continue }
     if (out.indexOf(value[i]) === -1) out.push(value[i])
   }
   return { classes: out, warnings: warnings }

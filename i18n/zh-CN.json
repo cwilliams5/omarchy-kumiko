@@ -147,5 +147,12 @@
   "optInUse": "仅使用中",
   "optUpTo": "1 到 N",
   "setShowInMenu": "在布局菜单中显示",
-  "setPillPadding": "胶囊内边距（左右）"
+  "setPillPadding": "胶囊内边距（左右）",
+  "setOneWindowDetect": "尝试判断",
+  "setOneWindowSeconds": "等待新窗口的秒数",
+  "setOneWindowRemember": "记住结果",
+  "optAuto": "自动",
+  "optOneWindow": "单窗口",
+  "optSeveral": "多窗口",
+  "learnedOne": "已记住：单窗口"
 }

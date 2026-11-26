@@ -8,6 +8,7 @@ import qs.Commons
 import qs.Ui
 import "WorkspaceModel.js" as Policy
 import "Settings.js" as SettingsModel
+import "PatternModel.js" as Patterns
 
 BarWidget {
   id: root
@@ -189,6 +190,14 @@ BarWidget {
       patterns[name] = copy
       return { patterns: patterns }
     })
+  }
+  // P11: how an app is treated (one window, several, or Kumiko decides);
+  // forgetting what Kumiko learned about it.
+  function setOneWindowMode(cls, mode) {
+    return settingsStore.save(function(current) { return Patterns.withOneWindowMode(cls, mode, current) })
+  }
+  function forgetOneWindow(cls) {
+    return settingsStore.save(function(current) { return { oneWindowApps: (current.oneWindowApps || []).filter(function(c) { return c !== cls }) } })
   }
   // The pattern renamed, its assignments with it.
   function renamePattern(old, name) {
