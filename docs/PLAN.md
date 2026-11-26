@@ -445,7 +445,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   them: what the user asked for (Cody).
 - [x] P3 The layout button shows its icon, the layout's name, or both
   (`layoutButtonShows`).
-- [ ] P4 **Tiles move around while a pattern opens** (and Signal was slow
+- [ ] P4 **Tiles move around while a pattern opens** (Cody picked A, 2026-11-25) (and Signal was slow
   enough that he thought it broke). Options for Cody: (A, recommended)
   reserved places in Kumiko's layouts: while a pattern opens, Grid/Columns/
   Rows lay out the whole pattern with empty spots, so each app lands in its
@@ -480,14 +480,31 @@ and should have been). Setting names are his drafts, "not golden tablets".
   the pattern) from a workspace's row to its pattern, x deletes from the
   list (twice). `omarchy-shell kumiko settingsAt <page>`. Explanations are in
   English only (zh-CN falls back).
-- [ ] P8 An option to show empty workspaces' names on the bar (default yes):
+- [x] P8 An option to show empty workspaces' names on the bar (default yes):
   to clarify with Cody (today: `slots` shows 1..N empty or not; a hidden
   name, or hidden empty workspaces?).
-- [ ] P9 **A moved Ghostty didn't fill its tile** (a strip of wallpaper at its
+  *Done (Cody: "in case a user wants to only see workspaces with items on
+  them"):* `workspacesShown` In use only | 1 to N (`slots` keeps N; a file
+  with slots 0 reads as In use only).
+- [x] P9 **A moved Ghostty didn't fill its tile** (a strip of wallpaper at its
   right); started fresh, it did. Looks like Hyprland 0.56.2's
   content-smaller-than-tile bug (D6, fixed for 0.57). With "start another"
   as the default, moves are rarer; look for a nudge that makes the client
   take its new size.
+  *Cody: no workaround for a minor bug fixed upstream; a README known issue
+  (done).*
+
+- [x] P10 Per pattern "Show in the layout menu" (default on; Cody will hide
+  the ones that open by themselves).
+- [ ] P11 One-window detection under the user's control (Cody): on/off, how
+  long to wait, remember or not; and a page per app: Auto | One window |
+  Several windows (his Always / Never lists; Auto shows what was learned,
+  which can be forgotten).
+- [ ] P12 Pill padding: room between a workspace's name/icons and the pill's
+  sides, without spreading the bar or losing height (Cody).
+- [ ] P13 (Design, Cody's idea) Super keys for patterns: open this
+  workspace's pattern, save the workspace in view to it, open pattern 1-5;
+  off by default. Needs his call on how (see the log).
 
 ### F. Hardening
 

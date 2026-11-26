@@ -33,6 +33,13 @@ o.bind("SUPER + ALT + O", "Open the Music pattern here", "omarchy-shell kumiko o
 `omarchy-shell kumiko savePattern <name>` saves the workspace in view, and
 `omarchy-shell kumiko settings` opens Kumiko's settings.
 
+## Known issues
+
+- **A window moved into a pattern may not fill its tile** (a strip of the
+  wallpaper beside it) until it's resized. That's a Hyprland 0.56.2 bug,
+  fixed for Hyprland 0.57. By default a pattern starts a fresh window rather
+  than moving one, so it rarely shows.
+
 ## Optional: Grid, Columns and Rows
 
 The bar widget works on its own. Kumiko's extra layouts run inside Hyprland,

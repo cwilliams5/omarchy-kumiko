@@ -99,7 +99,8 @@ Item {
       choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]], "sectionBar"),
       choice("layoutButtonShows", "setLayoutButtonShows", [["icon", "optIcon"], ["text", "optText"], ["both", "optBoth"]]),
       choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
-      numberRow("slots", "setSlots", 0, 10),
+      choice("workspacesShown", "setWorkspacesShown", [["inUse", "optInUse"], ["upTo", "optUpTo"]]),
+      Object.assign(numberRow("slots", "setSlots", 1, 10), { dim: settings.workspacesShown === "inUse" }),
       choice("specialWorkspaces", "setShowSpecial", [["both", "optBoth"], ["icons", "optIcons"], ["none", "optOff"]])
     ]
     // One row per workspace: its name and its pattern (P7).
@@ -184,7 +185,8 @@ Item {
       { key: "rename:" + name, type: "rename", name: name, label: t("setName"), help: help("rename") },
       field(name, "opens", "setOpens", [["firstVisit", "optFirstVisit"], ["everyVisit", "optEveryVisit"], ["login", "optLogin"], ["manual", "optManual"]]),
       field(name, "ifNotEmpty", "setIfNotEmpty", [["fill", "optFillIn"], ["ownOnly", "optOwnOnly"], ["empty", "optOnlyEmpty"]]),
-      field(name, "alreadyOpen", "setAlreadyOpen", [["new", "optNew"], ["bring", "optBring"], ["leave", "optLeave"]])
+      field(name, "alreadyOpen", "setAlreadyOpen", [["new", "optNew"], ["bring", "optBring"], ["leave", "optLeave"]]),
+      { key: "menu:" + name, type: "patternSwitch", name: name, field: "showInMenu", label: t("setShowInMenu"), help: help("showInMenu") }
     ]
     for (var j = 0; j < pattern.places.length; j++) {
       out.push({ key: "keep:" + name + ":" + j, type: "keep", name: name, place: j, label: t("placeKeep").arg(appLabel(pattern.places[j])),
@@ -199,13 +201,13 @@ Item {
   function rowValue(row) {
     if (!row) return undefined
     if (row.type === "assign") return assign[String(row.id)] || ""
-    if (row.type === "patternField") return patterns[row.name] ? patterns[row.name][row.field] : ""
+    if (row.type === "patternField" || row.type === "patternSwitch") return patterns[row.name] ? patterns[row.name][row.field] : ""
     if (row.type === "keep") return patterns[row.name] && patterns[row.name].places[row.place] ? patterns[row.name].places[row.place].keep : "off"
     return settings[row.key]
   }
   function setRow(row, value) {
     if (row.type === "assign") return hostWidget.assignPattern(row.id, value)
-    if (row.type === "patternField") return hostWidget.changePattern(row.name, function(p) { p[row.field] = value })
+    if (row.type === "patternField" || row.type === "patternSwitch") return hostWidget.changePattern(row.name, function(p) { p[row.field] = value })
     if (row.type === "keep") return hostWidget.changePattern(row.name, function(p) { if (p.places[row.place]) p.places[row.place].keep = value })
     return save(row.key, value)
   }
@@ -319,6 +321,7 @@ Item {
     if (drillable(row)) { if (step > 0) activate(); else if (page !== "main") back(); return }
     var value = rowValue(row)
     if (row.type === "toggle") save(row.key, !value)
+    else if (row.type === "patternSwitch") setRow(row, !value)
     else if (row.type === "number") save(row.key, Math.max(row.from, Math.min(row.to, value + step)))
     else if (["choice", "patternField", "keep", "assign"].indexOf(row.type) !== -1) {
       var values = row.type === "assign" ? [""].concat(patternNames) : row.options.map(function(o) { return o.value })
@@ -474,6 +477,7 @@ Item {
                 readonly property bool editing: (type === "name" && panelOwner.editingId === modelData.id)
                   || (type === "rename" && panelOwner.renaming === modelData.name)
                 width: column.width
+                opacity: modelData.dim === true ? 0.45 : 1
                 height: stacked ? label.implicitHeight + Style.space(4) + Style.spacing.controlHeight
                   : Math.max(Style.spacing.controlHeight, label.implicitHeight)
 
@@ -525,13 +529,13 @@ Item {
                 }
 
                 ToggleSwitch {
-                  visible: rowItem.type === "toggle"
+                  visible: rowItem.type === "toggle" || rowItem.type === "patternSwitch"
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
-                  checked: panelOwner.settings[rowItem.modelData.key] === true
+                  checked: panelOwner.rowValue(rowItem.modelData) === true
                   hasCursor: rowItem.cursored
                   foreground: panelOwner.foreground
-                  onToggled: panelOwner.save(rowItem.modelData.key, !checked)
+                  onToggled: rowItem.type === "toggle" ? panelOwner.save(rowItem.modelData.key, !checked) : panelOwner.setRow(rowItem.modelData, !checked)
                 }
 
                 NumberField {

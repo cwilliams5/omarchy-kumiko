@@ -10,7 +10,7 @@ const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
 assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutButtonShows: 'icon', layoutClick: 'menu', chipShows: 'both', windowsAs: 'icons',
-  showNumber: false, slots: 5, specialWorkspaces: 'none', activeStyle: 'pill', hoverHighlight: true, tooltips: true,
+  showNumber: false, workspacesShown: 'upTo', slots: 5, specialWorkspaces: 'none', activeStyle: 'pill', hoverHighlight: true, tooltips: true,
   iconsShown: 'unminimized', iconsOn: 'all', iconSort: 'launch', iconColour: 'activeWindow', colourType: 'true',
   focusedTrueColour: false, dimIcons: 'allButActive', iconSize: 16, iconClickFocusesWindow: false, iconSpacing: 4,
   workspaceSpacing: 2, chipPadding: 5, labelGap: 4, windowNameMaxWidth: 100, names: {}, patterns: {}, assign: {},
@@ -116,12 +116,16 @@ const music = { layout: 'lua:kumiko-columns', weights: { cols: [1.2, 0.8] }, alr
 let rp = S.read(JSON.stringify({ patterns: { Music: music }, assign: { 2: 'Music' }, patternsAtLogin: true }));
 assert.deepEqual(clean(rp.warnings), []);
 assert.deepEqual(clean(rp.settings.patterns.Music), { layout: 'lua:kumiko-columns', weights: { cols: [1.2, 0.8] }, alreadyOpen: 'new',
-  opens: 'login', ifNotEmpty: 'fill',
+  opens: 'login', ifNotEmpty: 'fill', showInMenu: true,
   places: [{ app: 'spotify', class: 'Spotify', x: 0.25, y: 0.5, keep: 'follow' }, { app: '', class: 'foot', x: 0.5, y: 0.5, keep: 'off' }] },
   'defaults filled in: no app (bring only), the middle, keep off');
 assert.deepEqual(clean(rp.settings.assign), { 2: 'Music' });
 assert.equal(rp.settings.patternsAtLogin, true);
-assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'new', opens: 'firstVisit', ifNotEmpty: 'fill', places: [] },
+assert.equal(S.read('{"slots": 0}').settings.workspacesShown, 'inUse', 'P8: slots 0 (before P8) reads as in use only');
+assert.equal(S.read('{"slots": 0, "workspacesShown": "upTo"}').settings.workspacesShown, 'upTo', 'the new key wins');
+assert.equal(S.readPattern({ showInMenu: false }).pattern.showInMenu, false);
+assert.ok(S.readPattern({ showInMenu: 'no' }).problem, 'showInMenu: true or false only');
+assert.deepEqual(clean(S.readPattern({}).pattern), { layout: '', weights: {}, alreadyOpen: 'new', opens: 'firstVisit', ifNotEmpty: 'fill', showInMenu: true, places: [] },
   'an empty pattern: start another (Cody), first visit, fill in, no layout');
 for (const v of ['firstVisit', 'everyVisit', 'login', 'manual']) assert.equal(S.readPattern({ opens: v }).pattern.opens, v);
 for (const v of ['fill', 'ownOnly', 'empty']) assert.equal(S.readPattern({ ifNotEmpty: v }).pattern.ifNotEmpty, v);

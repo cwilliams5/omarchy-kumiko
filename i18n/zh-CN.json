@@ -30,7 +30,7 @@
   "setLayoutClick": "点击布局按钮",
   "optMenu": "菜单",
   "optCycle": "循环",
-  "setSlots": "始终显示工作区 1 至",
+  "setSlots": "N（未使用的显示到）",
   "setShowSpecial": "暂存区和控制台",
   "setIconSize": "图标大小",
   "setIconSpacing": "图标间距",
@@ -142,5 +142,9 @@
   "osdMoving": "正在把 %1 移到这里",
   "osdReady": "%1 已就绪",
   "osdIncomplete": "%1：%2 未打开",
-  "osdProgress": "%1 / %2"
+  "osdProgress": "%1 / %2",
+  "setWorkspacesShown": "显示的工作区",
+  "optInUse": "仅使用中",
+  "optUpTo": "1 到 N",
+  "setShowInMenu": "在布局菜单中显示"
 }

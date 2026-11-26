@@ -26,6 +26,10 @@ var SPEC = {
   windowsAs: { type: "enum", values: ["icons", "names"], fallback: "icons" },
   // A named workspace's number before its name: "1 Main" (U7).
   showNumber: { type: "bool", fallback: false },
+  // Which workspaces show (P8): only those in use (with windows, or in
+  // view), or also the unused ones from 1 to `slots` (like Omarchy's widget).
+  // A file from before P8 with slots 0 reads as "inUse".
+  workspacesShown: { type: "enum", values: ["upTo", "inUse"], fallback: "upTo" },
   // Workspaces 1..slots of each monitor always show, empty or not, like
   // Omarchy's widget (0: only those with windows, and the active one).
   slots: { type: "int", min: 0, max: 10, fallback: 5 },
@@ -113,6 +117,7 @@ function legacy(parsed) {
     for (var key in mapped) out[key] = mapped[key]
   }
   if (typeof parsed.showSpecialWorkspaces === "boolean") out.specialWorkspaces = parsed.showSpecialWorkspaces ? "both" : "none"
+  if (parsed.slots === 0) out.workspacesShown = "inUse"
   return out
 }
 
@@ -173,6 +178,7 @@ function readNames(value) {
 //     ifNotEmpty: what an automatic opening does on a workspace with windows:
 //            "fill" (fill in what's missing, the default) | "ownOnly" (only
 //            if they're all its own apps) | "empty" (only on an empty one),
+//     showInMenu: true (the default) | false: listed in the layout menu,
 //     places: [ { app: desktop entry id ("" for none), class: the window
 //                 class, x, y: its centre (0..1 of the arrangement),
 //                 keep: "off" | "follow" | "quiet" } ] } }
@@ -217,6 +223,11 @@ function readPattern(value) {
   if (!isPlainObject(value)) return { problem: "isn't an object" }
   var out = { layout: "", weights: {}, alreadyOpen: "new", opens: "firstVisit", ifNotEmpty: "fill", places: [] }
   var choices = { opens: ["firstVisit", "everyVisit", "login", "manual"], ifNotEmpty: ["fill", "ownOnly", "empty"] }
+  out.showInMenu = true
+  if (has(value, "showInMenu")) {
+    if (typeof value.showInMenu !== "boolean") return { problem: "showInMenu isn't true or false" }
+    out.showInMenu = value.showInMenu
+  }
   for (var field in choices) {
     if (!has(value, field)) continue
     if (choices[field].indexOf(value[field]) === -1) return { problem: field + " isn't one of " + choices[field].join(", ") }

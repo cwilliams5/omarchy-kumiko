@@ -31,7 +31,7 @@
   "setLayoutClick": "Layout button click",
   "optMenu": "Menu",
   "optCycle": "Cycle",
-  "setSlots": "Always show workspaces 1 to",
+  "setSlots": "N (unused ones up to)",
   "setShowSpecial": "Scratchpad and console",
   "setIconSize": "Icon size",
   "setIconSpacing": "Icon spacing",
@@ -145,7 +145,7 @@
   "help.layoutButtonSide": "Which side of the workspaces the layout button sits on.",
   "help.layoutButtonShows": "The layout button shows the layout's icon, its name (\"Floating\"), or both.",
   "help.layoutClick": "Clicking the layout button opens the layout menu (layouts and patterns), or steps to the next layout as Super+L does.",
-  "help.slots": "Workspaces 1 to this number always show, even with no windows (named ones show their name). 0 shows only those with windows, and the one in view.",
+  "help.slots": "With \"1 to N\": workspaces 1 to this number show even when empty.",
   "help.specialWorkspaces": "Chips for the scratchpad, the Quake console and other special workspaces: their icon and the windows in them, the windows only, or no chip.",
   "help.workspaceRow": "Enter: this workspace's name and pattern. Tab, or a click on the pattern: that pattern's page.",
   "help.patternsRow": "Patterns save a workspace's arrangement (its layout, sizes and the app in each place) to open again.",
@@ -186,5 +186,11 @@
   "osdMoving": "Moving %1 here",
   "osdReady": "%1 is ready",
   "osdIncomplete": "%1: %2 didn't open",
-  "osdProgress": "%1 of %2"
+  "osdProgress": "%1 of %2",
+  "setWorkspacesShown": "Workspaces shown",
+  "optInUse": "In use only",
+  "optUpTo": "1 to N",
+  "setShowInMenu": "Show in the layout menu",
+  "help.workspacesShown": "Only the workspaces in use (with windows, or in view), or also the unused ones from 1 to N (named ones show their name).",
+  "help.showInMenu": "List this pattern in the layout menu's \"Open … here\". Off: it still opens by itself (Opens) or by command."
 }

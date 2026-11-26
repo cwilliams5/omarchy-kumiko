@@ -67,7 +67,7 @@ BarWidget {
     return {id: ws.id, name: ws.name, monitorName: ws.monitor ? ws.monitor.name : "", windows: ws.toplevels.values}
   })
   readonly property var groups: Policy.partition(workspaceSnapshot, monitorName, block, activeWorkspaceId, monitors,
-    settingsStore.settings.slots, settingsStore.settings.names)
+    settingsStore.settings.workspacesShown === "inUse" ? 0 : settingsStore.settings.slots, settingsStore.settings.names)
   readonly property var minimizedWindows: Hyprland.toplevels.values.filter(function(window) {
     return window.workspace && Policy.kind(window.workspace.name) === "minimized"
   })
@@ -154,6 +154,8 @@ BarWidget {
   PatternEngine { id: patternEngine; host: root; notifier: settingsStore.notifier }
   readonly property alias patternEngine: patternEngine
   readonly property var patternNames: Object.keys(settingsStore.settings.patterns || {}).sort(function(a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1 })
+  // The layout menu lists those that ask to be (showInMenu).
+  readonly property var menuPatternNames: patternNames.filter(function(n) { return settingsStore.settings.patterns[n].showInMenu !== false })
   // The layout of a workspace as last read (the one in view: its button's).
   function modeOf(workspaceId) { return workspaceId === activeWorkspaceId ? activeMode : (modeCache[workspaceId] || "") }
   function savePatterns(change) { return settingsStore.save(change) }

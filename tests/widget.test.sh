@@ -297,6 +297,10 @@ check "workspace 1 is the viewed one" true "$(st | jq -r '.regular[] | select(.i
 
 # --- 2b. empty workspaces show, 1-5 like Omarchy's widget (U1)
 check "empty workspaces 3, 4, 5 show" "3 4 5" "$(st | jq -r '[.regular[] | select(.id >= 3 and .id <= 5) | .label] | join(" ")')"
+kj="$nested_home/.config/omarchy/kumiko.json"
+jq '.workspacesShown = "inUse"' "$kj" > "$kj.tmp" && mv "$kj.tmp" "$kj"; settle 1
+check "P8: in use only: just 1 and 2 (windows) show" "1 2" "$(st | jq -r '[.regular[] | select(.id > 0) | .label] | join(" ")')"
+jq 'del(.workspacesShown)' "$kj" > "$kj.tmp" && mv "$kj.tmp" "$kj"; settle 1
 ipc click 4 >/dev/null; settle 1
 check "clicking empty workspace 4 goes there" 4 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
 check "and it shows as the viewed one" true "$(st | jq -r '.regular[] | select(.id == 4) | .viewed')"
@@ -452,7 +456,7 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "P7: the main page: the bar, one row per workspace, Patterns, the look, windows, colour, spacing, the file" "layoutButtonSide layoutButtonShows layoutClick slots specialWorkspaces ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the main page: the bar, one row per workspace, Patterns, the look, windows, colour, spacing, the file" "layoutButtonSide layoutButtonShows layoutClick workspacesShown slots specialWorkspaces ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelCursor ws:2 >/dev/null; ipc panelActivate >/dev/null
 check "P7: Enter on a workspace opens its page: name and pattern" "ws:2|name:2 assign:2" "$(ipc settingsPanel | jq -r '"\(.page)|\(.rows | join(" "))"')"
 check "P7: Esc goes back to the main page, the panel still open" "main|true" "$(ipc panelBack)"
@@ -713,6 +717,9 @@ check "E2: a new pattern starts another when an app is open elsewhere (Cody)" ne
 editcfg '.patterns.Duo.alreadyOpen = "bring"'
 check "E2: a name Hyprland could misread is refused" yes "$([[ $(ipc savePattern 'e+1') == *selector* ]] && echo yes || echo no)"
 check "E6: the menu lists it" '["open:Duo","save"]' "$(ipc menuItems | jq -c '[.[] | select(startswith("layout") | not)]')"
+editcfg '.patterns.Duo.showInMenu = false'
+check "per pattern: Show in the layout menu off, it's not listed" '["save"]' "$(ipc menuItems | jq -c '[.[] | select(startswith("layout") | not)]')"
+editcfg '.patterns.Duo.showInMenu = true'
 # Open on workspace 9, where beta already is: alpha is brought from 8, and
 # the two are put in the pattern's order (alpha arrives second, goes left).
 nrun hyprctl dispatch 'hl.dsp.window.move({ workspace = "9", follow = false, window = "title:beta" })' >/dev/null
@@ -793,7 +800,7 @@ nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:stranger" })' >/dev
 editcfg '.patterns.Solo.opens = "firstVisit"'
 # The settings panel (E6).
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
-check "P7: a pattern's page: name, when it opens, what it does, its apps, open, delete" "rename:Duo field:Duo:opens field:Duo:ifNotEmpty field:Duo:alreadyOpen keep:Duo:0 keep:Duo:1 open:Duo delete:Duo" "$(ipc panelGo pattern:Duo >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: a pattern's page: name, when it opens, what it does, its apps, open, delete" "rename:Duo field:Duo:opens field:Duo:ifNotEmpty field:Duo:alreadyOpen menu:Duo keep:Duo:0 keep:Duo:1 open:Duo delete:Duo" "$(ipc panelGo pattern:Duo >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
 check "P7: the patterns page lists them, then the learned one-window apps" "pattern:Duo pattern:Solo oneWindow" "$(ipc panelGo patterns >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelGo main >/dev/null
 ipc panelCursor ws:4 >/dev/null

@@ -27,7 +27,7 @@ Item {
   readonly property var layouts: Policy.layoutChoices(hostWidget.luaLayouts)
   // Every row the cursor moves over: the layouts, then the patterns.
   readonly property var items: layouts.map(function(l) { return { type: "layout", mode: l.mode, glyph: l.glyph, key: l.key } })
-    .concat(hostWidget.patternNames.map(function(n) { return { type: "open", name: n } }))
+    .concat(hostWidget.menuPatternNames.map(function(n) { return { type: "open", name: n } }))
     .concat([{ type: "save" }])
   property bool naming: false
   property string nameError: ""
