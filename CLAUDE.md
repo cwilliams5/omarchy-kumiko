@@ -17,11 +17,13 @@ YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
 his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
 installed with `install.sh`, resizing confirmed with Cody's real keys).
 D3 (focus and swap checked), D5 (layout sizes survive a config reload).
-C3 (the real layout read back), and phase E, patterns (built 2026-11-25:
-save, open, arrange, keep here, first visit; `docs/PATTERNS.md` "As built").
-**Next: Cody tries patterns** (none saved on his machine yet), then F
-(strict review).
-marketplace comes after F, through `go-public`.
+C3 (the real layout read back), phase E, patterns (built 2026-11-25:
+save, open, arrange, keep here, first visit; `docs/PATTERNS.md` "As built"),
+and phase P, Cody's first pattern test (P1-P13, 2026-11-25: reserved places,
+per-pattern opening, one-window apps under his control, the settings panel
+in pages, key hooks). **Cody's manual tests of all of it passed
+(2026-11-25).** **Next: F (strict review), then `go-public`.** The repo is
+private; the marketplace comes after F.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (126), `tests/install.sh` (20),
@@ -270,18 +272,23 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   `toggle_special`, a minimized window moved back by id, focused and raised
   (as Omarchy's dock does). Several steps go as one Lua function
   (`chunk`). Every process runs under `timeout`.
-- **Settings** (`Settings.js` SPEC: layout button side and click, what a
-  workspace shows, the number with the name, always-shown slots, special
-  workspace chips (both, icons, none: off by default), the highlight, hover, tooltips, U7's icon options, icon
-  size, icon click focuses its window, four spacings, name width) are edited
-  in the settings panel (`SettingsPanel.qml`: right-click anywhere on Kumiko,
-  or `omarchy-shell kumiko settings`; sections, scrolls with the cursor) and
-  live in `~/.config/omarchy/kumiko.json`,
+- **Settings** (`Settings.js` SPEC: the layout button's side, look and
+  click; which workspaces show (in use only, or 1 to N); special workspace
+  chips (off by default); what a workspace shows, the number with the name,
+  the highlight, pill padding, hover, tooltips; U7's icon options; spacings;
+  names; patterns, their assignments and the one-window lists and
+  detection) are edited in the settings panel (`SettingsPanel.qml`:
+  right-click anywhere on Kumiko, or `omarchy-shell kumiko settings` /
+  `settingsAt <page>`). It has pages (main: one row per workspace; a
+  workspace's; the patterns list; a pattern's; one-window apps), explains the
+  row under the cursor at the bottom, scrolls with the cursor, and goes back
+  on Esc. They live in `~/.config/omarchy/kumiko.json`,
   through `SettingsStore.qml` (file I/O, one per widget instance) and
   `Settings.js` (pure: read, merge, the old bar entry). A file Kumiko can't
   read pauses saving and is notified once, by the first monitor's bar, and
   shown in the layout button's tooltip; unknown keys and bad values are kept;
-  the file is read again before every save, and a change that depends on the
+  the file is read again before every save (except while a write of its own
+  is still landing: two quick saves once lost the first), and a change that depends on the
   settings (a toggle) is computed after that read; a failed save rolls back
   and says so; a Konospaces-era bar entry is copied in once. `displayMode`
   (one key before U7) still reads as what it meant, for keys the file doesn't
@@ -300,14 +307,20 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
 - **Patterns** (phase E, `docs/PATTERNS.md`): `PatternEngine.qml`, one per
   bar (the notifying bar does the automatic part), runs one command at a
   time. Save: the workspace in view's layout, sizes and windows (app and
-  class, centre as a fraction) into `patterns` in kumiko.json. Open: plan
+  class, centre as a fraction) into `patterns` in kumiko.json. Each pattern
+  says when it opens by itself (first visit, every visit, at login, by
+  hand), what that does on a workspace with windows, whether the layout menu
+  lists it, and what to do with an app open elsewhere. Open: plan
   (`PatternModel.plan`: here, bring, start, leave, missing; an app open
   elsewhere is started again by default, except a one-window app, which is
   moved: learned when no new window comes and kept in `oneWindowApps`), the layout through
   `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
   app to start, the launches (Omarchy's way, argv), then once every place is
-  filled (or 30 s) the claims off and a few swaps by geometry
-  (`PatternModel.arrange`). Keep here: named rules per kept app of each
+  filled (or 30 s) the claims off. In Kumiko's own layouts the places are
+  held open meanwhile (`kumiko.reserve`/`release`, P4), so each app lands in
+  its tile; in Hyprland's, a few swaps by geometry (`PatternModel.arrange`)
+  at the end. Omarchy's on-screen display shows the progress while something
+  is coming (P5). Keep here: named rules per kept app of each
   assigned pattern, re-added after every reload. First visit: `workspacev2`
   to an assigned workspace not opened this session. State in the Hyprland
   instance's runtime folder: `kumiko-rules`, `kumiko-opened`.
@@ -369,7 +382,27 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   written on each resize, read when the module loads, gone with the session.
   Hyprland's Lua has `io` and `os`, and sees its own instance signature.
 - Hyprland 0.56.2 can leave a window's content smaller than its tile after a
-  resize (any layout; fixed upstream for 0.57). Watch for it in phase D.
+  resize (any layout; fixed upstream for 0.57). Seen with a Ghostty moved
+  into a pattern; a README known issue (Cody: no workaround).
+- **Omarchy's bar lays its own press handler over every widget** (to drag
+  them) and only calls the widget button's `triggerPress(button)`: a
+  MouseArea inside a widget never gets a click on the real bar. Hover still
+  arrives (HoverHandler), so per-item clicks are "the item under the pointer"
+  plus the button's press (WorkspaceChip `pointerIcon`). Test clicks that
+  way, never by calling the action directly (U6 passed its test for a day
+  without ever working).
+- `hl.dsp.window.swap({ window = A, target = B })` swaps two named windows,
+  in any tiled layout (Lua ones too); it reorders Hyprland's own target list,
+  which a reload keeps.
+- `misc.focus_on_activate` is global (Omarchy sets it); there's no
+  per-window version, and `suppress_event` rules apply only when a window
+  opens. So a one-window app started again pulls the user to its window.
+  Desktop entries almost never set `SingleMainWindow` (Signal doesn't).
+- Omarchy's on-screen display takes `omarchy-shell osd show '<json>'`
+  (icon, message, value, max, progressText, duration) and never takes clicks.
+- Omarchy starts apps with `uwsm-app -- gtk-launch <id>.desktop`, terminal
+  ones with `omarchy-launch-tui` (its `services/AppLibrary.qml`); a rule tied
+  to the launch's process can't follow the window, a rule by class can.
 
 ## Working on it
 
@@ -387,6 +420,11 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   widget share a scratch HOME, so mode files are scratch files. `hyprctl`
   is a stand-in that refuses anything but the nested instance;
   `omarchy-shell` and notifications are logging stand-ins.
+  The harness pins HOME and every XDG folder to the scratch HOME,
+  `XDG_DATA_HOME` included (Cody's environment sets it to his real one, so
+  DesktopEntries would read his real apps). Apps a pattern starts go through
+  a `uwsm-app` stand-in that opens a window in the nested Hyprland only.
+  Offscreen nothing can take focus: test focus wiring by its flag.
   `KEEP=1 tests/widget.test.sh` leaves the temp folder (`qs.log`,
   `calls.txt`) and the nested Hyprland running (`tests/nested.sh stop`).
 - **Hyprland behavior by hand:** `tests/nested.sh start|run|eval|window|stop`

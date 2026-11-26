@@ -18,10 +18,14 @@ A pattern is a workspace's arrangement, saved to open again: its layout, its
 sizes, and the app in each place. Arrange a workspace, then choose **Save as
 a pattern…** in the layout menu (click the layout button). Open one from the
 same menu, or assign it to a workspace in Kumiko's settings (right-click
-Kumiko): it then opens the first time you go to that workspace in a session
-(or at login, a setting). Apps already open elsewhere are brought over,
-missing ones are started, and nothing is ever closed. An app can also be
-kept on its pattern's workspace: its new windows open there.
+Kumiko). Each pattern opens by itself the first time you go to its
+workspace in a session, every time, at login, or only when you ask. Missing
+apps are started and land straight in their places; an app already open on
+another workspace gets a fresh window (or is moved, or left: your choice),
+except apps that only ever have one window, like Signal, which are moved;
+Kumiko learns which those are. Nothing is ever closed. An app can also be
+kept on its pattern's workspace: its new windows open there. Omarchy's
+on-screen display shows the progress.
 
 ## Keys
 

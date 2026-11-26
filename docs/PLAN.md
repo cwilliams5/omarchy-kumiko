@@ -562,6 +562,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: Cody's manual tests of phase P all passed ("This thing is working so great"). Next: F.
 - 2026-11-25: P13 done (key hooks, Cody: augment Omarchy, never fight it); a SettingsStore race fixed. Phase P complete. Next: F (strict review).
 - 2026-11-25: P4 (reserved places), P8, P10, P11, P12 done; P9 a README known issue. Left: P13 (keys, a design question for Cody), then F.
 - 2026-11-25: P5, P6, P7 done (OSD progress; when a pattern opens; settings in pages). Left: P4 (his pick), P8 (clarify), P9 (Ghostty).

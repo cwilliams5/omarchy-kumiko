@@ -116,6 +116,15 @@ E1-E7 has the details):
   none of its own to record.
 - **Rename** is a row per pattern in the settings panel; its workspace
   assignments follow it.
+- **After Cody's first test (plan phase P, 2026-11-25):** each pattern says
+  when it opens by itself (first visit, every visit, at login, by hand: for
+  patterns kept only to save), what an automatic opening does on a workspace
+  that has windows (fill in, only its own apps, only if empty), and whether
+  the layout menu lists it. One-window detection is the user's to control
+  (on or off, how long to wait, remember or not; per app Auto, One window,
+  Several). Omarchy's on-screen display shows the progress. Keys are the
+  user's: Kumiko gives commands to bind (`openAssigned`, `saveAssigned`,
+  `openPattern <name>`), never keys of its own.
 - **"Save as a pattern…" is in the layout menu**, since right-click opens
   the settings panel.
 
