@@ -531,6 +531,14 @@ and should have been). Setting names are his drafts, "not golden tablets".
   before the first write landed and took it for an outside edit);
   SettingsStore now skips the re-read while a write of its own is pending.
 
+- [x] P14 A shorter settings panel (Cody: "it mixes items likely to be
+  edited often with ones likely to be set and forgotten"). Chosen with him:
+  subpages, not accordions. Main page: how many workspaces show, one row per
+  workspace (name, pattern), Patterns, then one row per set-and-forget group
+  with a summary of its values (Bar and layout button, Look, Icons, Size and
+  spacing) leading to its page; the file. About 13 rows instead of 35.
+  Going to the main page clears the way back (it's the root).
+
 ### F. Hardening
 
 - [ ] F1 strict-review rounds until clean (land all planned work first).

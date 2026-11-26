@@ -27,7 +27,7 @@ private; the marketplace comes after F.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (126), `tests/install.sh` (20),
-`tests/widget.test.sh` (254, about 5 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (256, about 5 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -279,8 +279,10 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   names; patterns, their assignments and the one-window lists and
   detection) are edited in the settings panel (`SettingsPanel.qml`:
   right-click anywhere on Kumiko, or `omarchy-shell kumiko settings` /
-  `settingsAt <page>`). It has pages (main: one row per workspace; a
-  workspace's; the patterns list; a pattern's; one-window apps), explains the
+  `settingsAt <page>`). It has pages (main: how many workspaces show, one
+  row per workspace, Patterns, and a summary row per set-and-forget group;
+  the groups' pages: bar, look, icons, spacing; a workspace's; the patterns
+  list; a pattern's; one-window apps), explains the
   row under the cursor at the bottom, scrolls with the cursor, and goes back
   on Esc. They live in `~/.config/omarchy/kumiko.json`,
   through `SettingsStore.qml` (file I/O, one per widget instance) and

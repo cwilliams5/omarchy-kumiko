@@ -207,5 +207,15 @@
   "help.oneWindowSeconds": "How long to wait for that new window before deciding the app has only one. Slow apps need longer.",
   "help.oneWindowRemember": "Remember an app found to have one window, so next time it's moved straight away (shown below as learned).",
   "help.oneWindowApp": "Auto: Kumiko finds out (and x forgets what it learned). One window: always moved, never started again. Several: always started again, never moved.",
-  "patternKeyHint": "For a key of your own: omarchy-shell kumiko openPattern %1"
+  "patternKeyHint": "For a key of your own: omarchy-shell kumiko openPattern %1",
+  "sectionAppearance": "Appearance",
+  "pageBar": "Bar and layout button",
+  "pageLook": "Look",
+  "pageIcons": "Icons",
+  "pageSpacing": "Size and spacing",
+  "help.pageBar": "The layout button (its side, what it shows, what a click does) and the scratchpad and console chips.",
+  "help.pageLook": "What each workspace shows, how the one in view stands out, hover and tooltips.",
+  "help.pageIcons": "Which windows show as icons, in what order, what a click does, and their colours.",
+  "help.pageSpacing": "Icon size, and the space between and around icons and workspaces, in order: icon size, icon spacing, workspace spacing, padding, pill padding, name to icons.",
+  "help.pageGroup": "Set once, mostly. Esc goes back."
 }

@@ -155,5 +155,10 @@
   "optOneWindow": "单窗口",
   "optSeveral": "多窗口",
   "learnedOne": "已记住：单窗口",
-  "patternKeyHint": "自定义快捷键：omarchy-shell kumiko openPattern %1"
+  "patternKeyHint": "自定义快捷键：omarchy-shell kumiko openPattern %1",
+  "sectionAppearance": "外观",
+  "pageBar": "栏与布局按钮",
+  "pageLook": "样式",
+  "pageIcons": "图标",
+  "pageSpacing": "大小与间距"
 }

@@ -45,6 +45,8 @@ Item {
   property var history: []
   function go(to) {
     if (!to || to === page) return
+    // The main page is the root: going there leaves no way "back".
+    if (to === "main") { history = []; page = "main"; resetPage(); return }
     history = history.concat([page])
     page = to
     resetPage()
@@ -70,8 +72,10 @@ Item {
   readonly property string patternPage: page.indexOf("pattern:") === 0 ? page.slice(8) : ""
   readonly property int workspacePage: page.indexOf("ws:") === 0 ? Number(page.slice(3)) : 0
   readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns") : page === "oneWindow" ? t("oneWindowApps")
+    : groupTitles[page] ? t(groupTitles[page])
     : workspacePage ? workspaceTitle(workspacePage) : patternPage
   readonly property string pageHelp: patternPage ? help("pagePattern") + " " + t("patternKeyHint").arg(patternPage)
+    : groupTitles[page] ? help("pageGroup")
     : help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : page === "oneWindow" ? "pageOneWindow" : "pageWorkspace")
 
   // --- What the rows show.
@@ -81,6 +85,7 @@ Item {
   readonly property var rows: page === "main" ? mainRows
     : page === "patterns" ? patternListRows
     : page === "oneWindow" ? oneWindowRows
+    : groupRows[page] ? groupRows[page]
     : workspacePage ? workspaceRows(workspacePage)
     : patternPage ? patternRows(patternPage) : []
 
@@ -97,30 +102,26 @@ Item {
   }
   readonly property int workspaceCount: Math.max(5, Number(settings.slots) || 0)
 
-  readonly property var mainRows: {
-    var out = [
-      choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]], "sectionBar"),
+  // The main page holds what's changed often (the workspaces, how many show,
+  // patterns); each set-and-forget group is one row with a summary of its
+  // values, leading to its own page (Cody, after P7: "it mixes items likely
+  // to be edited often with ones likely to be set and forgotten").
+  readonly property var groupRows: ({
+    bar: [
+      choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]]),
       choice("layoutButtonShows", "setLayoutButtonShows", [["icon", "optIcon"], ["text", "optText"], ["both", "optBoth"]]),
       choice("layoutClick", "setLayoutClick", [["menu", "optMenu"], ["cycle", "optCycle"]]),
-      choice("workspacesShown", "setWorkspacesShown", [["inUse", "optInUse"], ["upTo", "optUpTo"]]),
-      Object.assign(numberRow("slots", "setSlots", 1, 10), { dim: settings.workspacesShown === "inUse" }),
       choice("specialWorkspaces", "setShowSpecial", [["both", "optBoth"], ["icons", "optIcons"], ["none", "optOff"]])
-    ]
-    // One row per workspace: its name and its pattern (P7).
-    for (var n = 1; n <= workspaceCount; n++) {
-      var id = hostWidget.block * 10 + n
-      out.push({ key: "ws:" + id, type: "workspace", id: id, label: slotOf(id), help: help("workspaceRow"),
-        section: n === 1 ? t("sectionWorkspaces") : "" })
-    }
-    out.push({ key: "nav:patterns", type: "nav", target: "patterns", label: t("patternsRow"), help: help("patternsRow"),
-      value: patternNames.length ? String(patternNames.length) : t("noneYet") })
-    out = out.concat([
-      choice("chipShows", "setChipShows", [["both", "optBoth"], ["name", "optName"], ["windows", "optWindows"]], "sectionLook"),
+    ],
+    look: [
+      choice("chipShows", "setChipShows", [["both", "optBoth"], ["name", "optName"], ["windows", "optWindows"]]),
       switchRow("showNumber", "setShowNumber"),
       choice("activeStyle", "setActiveStyle", [["pill", "optPill"], ["fill", "optFill"], ["outline", "optOutline"], ["bold", "optBold"]]),
       switchRow("hoverHighlight", "setHover"),
-      switchRow("tooltips", "setTooltips"),
-      choice("windowsAs", "setWindowsAs", [["icons", "optIcons"], ["names", "optNames"]], "sectionWindows"),
+      switchRow("tooltips", "setTooltips")
+    ],
+    icons: [
+      choice("windowsAs", "setWindowsAs", [["icons", "optIcons"], ["names", "optNames"]]),
       choice("iconsShown", "setIconsShown", [["all", "optAll"], ["unminimized", "optUnminimized"], ["active", "optActive"]]),
       choice("iconsOn", "setIconsOn", [["all", "optAll"], ["active", "optActive"], ["inactive", "optInactive"]]),
       choice("iconSort", "setIconSort", [["launch", "optLaunch"], ["alpha", "optAlpha"], ["recent", "optRecent"]]),
@@ -128,15 +129,52 @@ Item {
       choice("iconColour", "setIconColour", [["activeWindow", "optFocusedWindow"], ["activeWorkspace", "optActiveWorkspace"], ["all", "optAll"]], "sectionColour"),
       choice("colourType", "setColourType", [["true", "optTrue"], ["grayscale", "optGrayscale"], ["theme", "optTheme"]]),
       switchRow("focusedTrueColour", "setFocusedTrue"),
-      choice("dimIcons", "setDimIcons", [["allButActive", "optUnfocused"], ["inactiveWorkspaces", "optInactive"], ["none", "optNone"]]),
-      numberRow("iconSize", "setIconSize", 10, 32, "sectionSpacing"),
+      choice("dimIcons", "setDimIcons", [["allButActive", "optUnfocused"], ["inactiveWorkspaces", "optInactive"], ["none", "optNone"]])
+    ],
+    spacing: [
+      numberRow("iconSize", "setIconSize", 10, 32),
       numberRow("iconSpacing", "setIconSpacing", 0, 24),
       numberRow("workspaceSpacing", "setWorkspaceSpacing", 0, 24),
       numberRow("chipPadding", "setChipPadding", 0, 16),
       numberRow("pillPadding", "setPillPadding", 0, 12),
-      numberRow("labelGap", "setLabelGap", 0, 16),
-      { key: "file", type: "file", label: t("openSettingsFile"), help: help("file"), section: "" }
-    ])
+      numberRow("labelGap", "setLabelGap", 0, 16)
+    ]
+  })
+  readonly property var groupTitles: ({ bar: "pageBar", look: "pageLook", icons: "pageIcons", spacing: "pageSpacing" })
+  // A choice's current value, as its button reads.
+  function shown(group, key) {
+    var rows = groupRows[group]
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].key !== key) continue
+      var opts = rows[i].options || []
+      for (var j = 0; j < opts.length; j++) if (opts[j].value === settings[key]) return opts[j].label
+      return String(settings[key])
+    }
+    return ""
+  }
+  function summary(group) {
+    if (group === "bar") return [shown("bar", "layoutButtonSide"), shown("bar", "layoutButtonShows"), shown("bar", "layoutClick")].join(" \u00b7 ")
+    if (group === "look") return [shown("look", "chipShows"), shown("look", "activeStyle")].join(" \u00b7 ")
+    if (group === "icons") return [shown("icons", "iconsShown"), shown("icons", "colourType"), shown("icons", "iconSort")].join(" \u00b7 ")
+    return [settings.iconSize, settings.iconSpacing, settings.workspaceSpacing, settings.chipPadding, settings.pillPadding, settings.labelGap].join(" \u00b7 ")
+  }
+  readonly property var mainRows: {
+    var out = [
+      choice("workspacesShown", "setWorkspacesShown", [["inUse", "optInUse"], ["upTo", "optUpTo"]], "sectionWorkspaces"),
+      Object.assign(numberRow("slots", "setSlots", 1, 10), { dim: settings.workspacesShown === "inUse" })
+    ]
+    // One row per workspace: its name and its pattern (P7).
+    for (var n = 1; n <= workspaceCount; n++) {
+      var id = hostWidget.block * 10 + n
+      out.push({ key: "ws:" + id, type: "workspace", id: id, label: slotOf(id), help: help("workspaceRow"), section: "" })
+    }
+    out.push({ key: "nav:patterns", type: "nav", target: "patterns", label: t("patternsRow"), help: help("patternsRow"),
+      value: patternNames.length ? String(patternNames.length) : t("noneYet") })
+    var groups = ["bar", "look", "icons", "spacing"]
+    for (var g = 0; g < groups.length; g++)
+      out.push({ key: "nav:" + groups[g], type: "nav", target: groups[g], label: t(groupTitles[groups[g]]), help: help(groupTitles[groups[g]]),
+        value: summary(groups[g]), section: g === 0 ? t("sectionAppearance") : "" })
+    out.push({ key: "file", type: "file", label: t("openSettingsFile"), help: help("file"), section: " " })
     return out
   }
 

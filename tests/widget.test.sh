@@ -225,10 +225,15 @@ ShellRoot {
     function panelGo(page: string): string { w.settingsPanel.go(page); return w.settingsPanel.page }
     function panelBack(): string { w.settingsPanel.back(); return w.settingsPanel.page + "|" + w.settingsPanel.open }
     function panelTab(): string { w.settingsPanel.jumpToPattern(); return w.settingsPanel.page }
+    function panelRowValue(key: string): string {
+      var rows = w.settingsPanel.rows
+      for (var i = 0; i < rows.length; i++) if (rows[i].key === key) return String(rows[i].value || "")
+      return ""
+    }
     function panelHelpText(): string { return w.settingsPanel.helpText }
     // Rows on every page whose explanation is missing (it would show its key).
     function panelHelpMissing(): string {
-      var p = w.settingsPanel, missing = [], pages = ["main", "patterns", "oneWindow"]
+      var p = w.settingsPanel, missing = [], pages = ["main", "patterns", "oneWindow", "bar", "look", "icons", "spacing"]
       for (var i = 0; i < w.patternNames.length; i++) pages.push("pattern:" + w.patternNames[i])
       pages.push("ws:1")
       var start = p.page
@@ -457,7 +462,9 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "P7: the main page: the bar, one row per workspace, Patterns, the look, windows, colour, spacing, the file" "layoutButtonSide layoutButtonShows layoutClick workspacesShown slots specialWorkspaces ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding pillPadding labelGap file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the main page: workspaces (how many show, each one), Patterns, then a row per set-and-forget group, the file" "workspacesShown slots ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns nav:bar nav:look nav:icons nav:spacing file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "the groups' pages hold every other option" "layoutButtonSide layoutButtonShows layoutClick specialWorkspaces|chipShows showNumber activeStyle hoverHighlight tooltips|windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons|iconSize iconSpacing workspaceSpacing chipPadding pillPadding labelGap" "$(for g in bar look icons spacing; do ipc panelGo $g >/dev/null; ipc settingsPanel | jq -r '.rows | join(" ")'; done | paste -sd'|')"
+check "a group's row sums up its values" yes "$(ipc panelGo main >/dev/null; ipc settingsPanel >/dev/null; [[ $(ipc panelRowValue nav:bar) == *"·"* ]] && echo yes || echo no)"
 ipc panelCursor ws:2 >/dev/null; ipc panelActivate >/dev/null
 check "P7: Enter on a workspace opens its page: name and pattern" "ws:2|name:2 assign:2" "$(ipc settingsPanel | jq -r '"\(.page)|\(.rows | join(" "))"')"
 check "P7: Esc goes back to the main page, the panel still open" "main|true" "$(ipc panelBack)"
@@ -467,14 +474,14 @@ check "P7: Esc on the main page closes the panel" "main|false" "$(ipc panelBack)
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
 ipc panelMove 1 >/dev/null; ipc panelMove 1 >/dev/null
 check "down moves between rows" 1 "$(ipc settingsPanel | jq -r .cursor)"
-ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
+ipc panelGo bar >/dev/null; ipc panelCursor layoutButtonSide >/dev/null; ipc panelAdjust 1 >/dev/null; settle
 check "U2: right puts the layout button after the workspaces" "right|true" "$(fileval layoutButtonSide)|$(ipc view | jq -r .right)"
 ipc panelCursor specialWorkspaces >/dev/null
 check "U4/U7: special workspace chips are off by default" 0 "$(ipc view | jq -r .overlays)"
 ipc panelActivate >/dev/null; settle
 check "U4: turned on (glyph and icons), they show" "both|yes" "$(fileval specialWorkspaces)|$([[ $(ipc view | jq -r .overlays) -gt 0 ]] && echo yes || echo no)"
 size0=$(ipc view | jq -r .iconSize)
-ipc panelCursor iconSize >/dev/null; ipc panelAdjust 4 >/dev/null; settle
+ipc panelGo spacing >/dev/null; ipc panelCursor iconSize >/dev/null; ipc panelAdjust 4 >/dev/null; settle
 check "U5: icon size saved" 20 "$(fileval iconSize)"
 check "U5: and the icons grow" yes "$(awk -v a="$(ipc view | jq -r .iconSize)" -v b="$size0" 'BEGIN { print (a > b) ? "yes" : "no" }')"
 ipc panelCursor iconSpacing >/dev/null; ipc panelAdjust -8 >/dev/null; settle
@@ -486,16 +493,16 @@ ipc clickIcon Media w2 >/dev/null; settle 1
 lastdispatch() { grep '^hyprctl dispatch' "$dir/calls.txt" | tail -1; }
 check "U6: off (the default), a click on w2's icon is a click on its workspace" yes "$([[ $(lastdispatch) == *o.workspaces.focus* ]] && echo yes || echo no)"
 ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
-ipc panelCursor iconClickFocusesWindow >/dev/null; ipc panelActivate >/dev/null; settle
+ipc panelGo icons >/dev/null; ipc panelCursor iconClickFocusesWindow >/dev/null; ipc panelActivate >/dev/null; settle
 check "U6: on, a click on w2's icon (as Omarchy's bar delivers it)" "clicked w2" "$(ipc clickIcon Media w2)"; settle 1
 check "U6: focuses that window itself (focus + raise)" yes "$([[ $(lastdispatch) == *alter_zorder* ]] && echo yes || echo no)"
 check "U6: focuses w2 itself, on its workspace" "w2|2" "$(nrun hyprctl activewindow -j | jq -r '"\(.title)|\(.workspace.id)"')"
-ipc panelCursor file >/dev/null; ipc panelActivate >/dev/null; settle
+ipc panelGo main >/dev/null; ipc panelCursor file >/dev/null; ipc panelActivate >/dev/null; settle
 check "the file row opens kumiko.json in Omarchy's editor launcher" yes "$(grep -q "^omarchy launch config editor $cfgfile" "$dir/calls.txt" && echo yes || echo no)"
 check "and closes the panel" false "$(ipc settingsPanel | jq -r .open)"
 ipc rightClickChip 1 >/dev/null
 check "right-click on a workspace opens the settings too" true "$(ipc settingsPanel | jq -r .open)"
-check "what a workspace shows is in the panel (no longer a right-click cycle)" yes "$(ipc settingsPanel | jq -r '.rows | index("chipShows") != null | if . then "yes" else "no" end')"
+check "what a workspace shows is in the panel, on the Look page (no longer a right-click cycle)" yes "$(ipc panelGo look >/dev/null; ipc settingsPanel | jq -r '.rows | index("chipShows") != null | if . then "yes" else "no" end')"
 
 # --- 14. names (B1, B2): Hyprland's own names, from kumiko.json
 hname() { nrun hyprctl workspaces -j | jq -r --argjson id "$1" '.[] | select(.id == $id) | .name'; }
