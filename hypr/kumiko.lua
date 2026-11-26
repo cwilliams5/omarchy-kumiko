@@ -258,6 +258,88 @@ function K.set_weights(id, kind, weights)
   return true
 end
 
+-- Reserved places (P4, Cody's pick): while a pattern opens on a workspace
+-- in one of these layouts, the layout lays out the whole pattern, a slot per
+-- place, empty ones too, and each window goes straight into the first free
+-- slot of its class; windows that aren't the pattern's come after. Nothing
+-- moves as the apps arrive. `release` then makes Hyprland's own window order
+-- match the slots (swaps that change nothing on screen) and lets go, so the
+-- layout is a plain one again and the user's own swaps work.
+K.reserved = {}
+K.order = {}
+
+-- The targets in slot order: a list where each slot holds a target or false
+-- (still empty), then the targets that aren't the pattern's. Assignments are
+-- kept in `res.slot` (address -> slot) for as long as the window is there.
+function K.slotted(res, targets)
+  local n = #res.classes
+  local order, taken, present = {}, {}, {}
+  for i = 1, n do order[i] = false end
+  for _, t in ipairs(targets) do
+    local a = t.window and t.window.address
+    if a then present[a] = t end
+  end
+  for a, s in pairs(res.slot) do
+    if present[a] and s <= n and not order[s] then order[s] = present[a]; taken[a] = true
+    else res.slot[a] = nil end
+  end
+  for _, t in ipairs(targets) do
+    local a = t.window and t.window.address
+    if a and not taken[a] then
+      local cls = t.window.class
+      for s = 1, n do
+        if not order[s] and res.classes[s] == cls then order[s] = t; res.slot[a] = s; taken[a] = true; break end
+      end
+    end
+  end
+  for _, t in ipairs(targets) do
+    local a = t.window and t.window.address
+    if not (a and taken[a]) then order[#order + 1] = t end
+  end
+  return order
+end
+
+function K.reserve(id, classes)
+  id = tonumber(id)
+  if not id or id < 1 or id ~= math.floor(id) or type(classes) ~= "table" or #classes == 0 or #classes > 16 then return false end
+  local list = {}
+  for i, c in ipairs(classes) do
+    if type(c) ~= "string" or c == "" or #c > 256 then return false end
+    list[i] = c
+  end
+  K.reserved[tostring(id)] = { classes = list, slot = {} }
+  return true
+end
+
+function K.release(id)
+  local key = tostring(math.floor(tonumber(id) or 0))
+  local res = K.reserved[key]
+  if not res then return false end
+  -- The order Hyprland has, and the one the slots show: swap until they agree.
+  local current, desired, seen = {}, {}, {}
+  for i, a in ipairs(K.order[key] or {}) do current[i] = a end
+  local bySlot = {}
+  for a, s in pairs(res.slot) do bySlot[#bySlot + 1] = { a = a, s = s } end
+  table.sort(bySlot, function(x, y) return x.s < y.s end)
+  for _, e in ipairs(bySlot) do
+    for _, a in ipairs(current) do if a == e.a then desired[#desired + 1] = a; seen[a] = true; break end end
+  end
+  for _, a in ipairs(current) do if not seen[a] then desired[#desired + 1] = a end end
+  for i = 1, #desired do
+    if current[i] ~= desired[i] then
+      local j
+      for k = i + 1, #current do if current[k] == desired[i] then j = k; break end end
+      if j then
+        local ok, err = pcall(hl.dispatch, hl.dsp.window.swap({ window = "address:" .. desired[i], target = "address:" .. current[i] }))
+        if not ok then note(err) end
+        current[i], current[j] = current[j], current[i]
+      end
+    end
+  end
+  K.reserved[key] = nil
+  return true
+end
+
 -- ------------------------------------------------------------ inside Hyprland
 
 local function workspace_key(ctx)
@@ -275,8 +357,21 @@ local function state_for(key, kind)
 end
 
 local function recalculate(kind, ctx)
+  local key = workspace_key(ctx)
+  if key then
+    local order = {}
+    for i, t in ipairs(ctx.targets) do order[i] = t.window and t.window.address or false end
+    K.order[key] = order
+  end
+  local res = key and K.reserved[key]
+  if res then
+    local slots = K.slotted(res, ctx.targets)
+    local boxes = K.boxes(kind, ctx.area, #slots, state_for(key, kind))
+    for i, t in ipairs(slots) do if t then t:place(boxes[i]) end end
+    return
+  end
   local n = #ctx.targets
-  local boxes = K.boxes(kind, ctx.area, n, state_for(workspace_key(ctx), kind))
+  local boxes = K.boxes(kind, ctx.area, n, state_for(key, kind))
   for i, t in ipairs(ctx.targets) do t:place(boxes[i]) end
 end
 

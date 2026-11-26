@@ -24,8 +24,8 @@ save, open, arrange, keep here, first visit; `docs/PATTERNS.md` "As built").
 marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
-`lua tests/layouts.test.lua` (94), `tests/install.sh` (20),
-`tests/widget.test.sh` (248, about 5 minutes), `tests/layouts.nested.sh`
+`lua tests/layouts.test.lua` (126), `tests/install.sh` (20),
+`tests/widget.test.sh` (250, about 5 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -187,7 +187,9 @@ Omarchy facts behind each answer.
    hostile input in `test_dispatch.js`), names the user types are checked
    against an allow-list first (B1), titles never go in at all, and a
    window class only inside a rule's `match`, regex-escaped then quoted
-   (patterns, `windowRule`; tested in `test_patterns.js`). Sizes go in as
+   (patterns, `windowRule`), or as a quoted plain string the Lua module
+   compares with `==` (reserved places, `reserveCall`); both tested in
+   `test_patterns.js`. Sizes go in as
    checked numbers. Commands run as argv, never a shell string; an app a
    pattern starts is an installed desktop entry id that passed
    `appProblem`. `docs/review-notes.md` is the explanation for the

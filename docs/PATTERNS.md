@@ -95,11 +95,13 @@ or deleting a pattern.
 The design above, with these changes found while building (`docs/PLAN.md`
 E1-E7 has the details):
 
-- **Placement by swaps.** Hyprland can swap two named windows in any layout,
-  so once a pattern's windows have arrived Kumiko sends a few swaps, worked
-  out from each place's captured position. It works in every tiled layout,
-  needs no class strings in Lua, and leaves the user's own swaps alone
-  afterwards. (Planned: sorting windows inside Kumiko's Lua layouts.)
+- **Placement.** In Kumiko's own layouts (Grid, Columns, Rows) the places
+  are held open while a pattern opens: a slot per place, empty ones too, and
+  each app lands straight in its own, so nothing moves as they arrive (Cody's
+  pick after his first test). At the end Kumiko lines Hyprland's window
+  order up with the slots and lets go, so the user's own swaps work. In
+  Hyprland's layouts, once the windows have arrived, a few swaps worked out
+  from each place's captured position put them in order.
 - **One choice per app for "keep here":** off, yes (follow), quietly.
 - **An app open elsewhere: start another, by default** (Cody, after his first
   test: being moved surprised him), or move it here, or leave it. **The

@@ -125,6 +125,10 @@ for (const bad of [{ cols: [0] }, { cols: [NaN] }, { cols: [Infinity] }, { cols:
   assert.equal(W.setWeights(3, 'grid', bad), '', JSON.stringify(bad));
 assert.equal(W.setWeights(3, 'spiral', { cols: [1] }), '');
 assert.equal(W.weightsQuery(3), "return kumiko and kumiko.workspace_weights and kumiko.workspace_weights(3) or 'none'");
+assert.equal(W.reserveCall(4, ['Spotify', 'a"b']), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "Spotify", "a\\"b" }) end');
+for (const bad of [[0, ['a']], [4, []], [4, ['']], [4, ['a\nb']], [4, [3]], [4, Array(17).fill('a')]]) assert.equal(W.reserveCall(bad[0], bad[1]), '', JSON.stringify(bad));
+assert.equal(W.releaseCall(4), 'if kumiko and kumiko.release then kumiko.release(4) end');
+assert.equal(W.releaseCall('4) os.exit('), '');
 assert.equal(W.weightsQuery('3; os.exit()'), '');
 
 // Hostile classes through a real Lua parser: the rule's match is exactly the

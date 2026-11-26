@@ -445,13 +445,20 @@ and should have been). Setting names are his drafts, "not golden tablets".
   them: what the user asked for (Cody).
 - [x] P3 The layout button shows its icon, the layout's name, or both
   (`layoutButtonShows`).
-- [ ] P4 **Tiles move around while a pattern opens** (Cody picked A, 2026-11-25) (and Signal was slow
+- [x] P4 **Tiles move around while a pattern opens** (Cody picked A, 2026-11-25) (and Signal was slow
   enough that he thought it broke). Options for Cody: (A, recommended)
   reserved places in Kumiko's layouts: while a pattern opens, Grid/Columns/
   Rows lay out the whole pattern with empty spots, so each app lands in its
   final tile and nothing else moves (Hyprland's own layouts keep the swaps);
   (B) the original sort-in-the-layout design (still moves: the shape changes
   with each arrival); (C) as now. Waiting on his pick.
+  *Done (A):* `kumiko.reserve(ws, classes)` / `kumiko.release(ws)` in
+  `hypr/kumiko.lua`: while held, the layout lays out a slot per place (empty
+  ones too), each window goes to the first free slot of its class
+  (`K.slotted`), others after; release swaps Hyprland's own order into slot
+  order (nothing moves on screen) and lets go. The engine holds the places
+  for Kumiko's layouts (with the module loaded) and releases at the end;
+  Hyprland's own layouts keep the geometry swaps. 18 Lua checks, 3 widget.
 - [x] P5 **Show that Kumiko is working:** something on screen while a
   pattern opens (which apps are starting, which arrived, how long left).
   *Done:* Omarchy's own on-screen display (`omarchy-shell osd show`, what its
@@ -546,6 +553,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: P4 (reserved places), P8, P10, P11, P12 done; P9 a README known issue. Left: P13 (keys, a design question for Cody), then F.
 - 2026-11-25: P5, P6, P7 done (OSD progress; when a pattern opens; settings in pages). Left: P4 (his pick), P8 (clarify), P9 (Ghostty).
 - 2026-11-25: Cody's first pattern test: phase P. P1-P3 done (icon clicks fixed, start another + one-window exception, layout button text). Next: P6, P7 (UI), P5; P4 waits on his pick.
 - 2026-11-25: Overnight run done (Cody's /goal): U7, D5, D3, C3, E1-E6, E7 tests; all deployed. Next: show Cody patterns (none saved on his machine yet), confirm U7 interpretations, then F.

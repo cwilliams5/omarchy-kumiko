@@ -33,7 +33,8 @@ hl = {
   bind = function(keys, fn, opts) binds[#binds + 1] = { keys = keys, fn = fn, opts = opts } end,
   get_active_window = function() return active end,
   dispatch = function(d) dispatched[#dispatched + 1] = d end,
-  dsp = { layout = function(msg) return "layout:" .. msg end },
+  dsp = { layout = function(msg) return "layout:" .. msg end,
+          window = { swap = function(spec) return "swap " .. spec.window .. " " .. spec.target end } },
 }
 kumiko = nil
 local K = dofile(here .. "/hypr/kumiko.lua")
@@ -166,6 +167,40 @@ for _, bad in ipairs({ { 5, "spiral", { rows = { 1 } } }, { 0, "rows", { rows = 
   check("set_weights refuses " .. tostring(bad[2]) .. " " .. tostring(bad[1]), K2.set_weights(bad[1], bad[2], bad[3]) == false)
 end
 check("a refused set changes nothing", close(K2.weights["5"].rows.rows[2], 3))
+-- P4: reserved places while a pattern opens
+check("reserve takes a workspace and classes", K2.reserve(7, { "Spotify", "foot", "chrome" }) == true)
+for _, bad in ipairs({ { 0, { "a" } }, { 7, {} }, { 7, { "" } }, { 7, { 3 } }, { 7, "foot" }, { 1.5, { "a" } } }) do
+  check("reserve refuses " .. tostring(bad[1]) .. " " .. tostring(bad[2]), K2.reserve(bad[1], bad[2]) == false)
+end
+K2.reserve(7, { "Spotify", "foot", "chrome" })
+local boxesAt = {}
+local function rtarget(addr, cls) return { window = { address = addr, class = cls, workspace = { id = 7 } }, place = function(self, box) boxesAt[addr] = box end } end
+local rctx = { area = { x = 0, y = 0, w = 1200, h = 600 }, targets = { rtarget("0xf", "foot"), rtarget("0xo", "other") } }
+registered["kumiko-columns"].recalculate(rctx)
+check("held: foot in its place (the second of three), the others empty, a stranger after them",
+  boxesAt["0xf"] and close(boxesAt["0xf"].x, 300) and close(boxesAt["0xf"].w, 300) and close(boxesAt["0xo"].x, 900))
+local footBefore = boxesAt["0xf"].x
+rctx.targets[3] = rtarget("0xs", "Spotify")
+registered["kumiko-columns"].recalculate(rctx)
+check("Spotify arrives: straight into the first place", close(boxesAt["0xs"].x, 0))
+check("and nothing else moved", close(boxesAt["0xf"].x, footBefore) and close(boxesAt["0xo"].x, 900))
+dispatched = {}
+check("release", K2.release(7) == true)
+check("lines Hyprland's order up with the places, by swaps", #dispatched == 2 and dispatched[1] == "swap address:0xs address:0xf" and dispatched[2] == "swap address:0xf address:0xo")
+check("and lets go", K2.reserved["7"] == nil)
+rctx.targets = { rctx.targets[3], rctx.targets[1], rctx.targets[2] }
+boxesAt = {}
+registered["kumiko-columns"].recalculate(rctx)
+check("after it, a plain layout in that order (the empty place closes up)", close(boxesAt["0xs"].x, 0) and close(boxesAt["0xf"].x, 400) and close(boxesAt["0xo"].x, 800))
+check("release with nothing held: nothing", K2.release(7) == false)
+local res = { classes = { "a", "a" }, slot = {} }
+local o = K2.slotted(res, { rtarget("0x1", "a"), rtarget("0x2", "a"), rtarget("0x3", "a") })
+check("two places of one app: filled in turn; a third window goes after", o[1].window.address == "0x1" and o[2].window.address == "0x2" and o[3].window.address == "0x3")
+o = K2.slotted(res, { rtarget("0x2", "a"), rtarget("0x1", "a") })
+check("a window keeps its place whatever Hyprland's order", o[1].window.address == "0x1" and o[2].window.address == "0x2")
+o = K2.slotted(res, { rtarget("0x2", "a") })
+check("a window gone leaves its place empty", o[1] == false and o[2].window.address == "0x2" and res.slot["0x1"] == nil)
+
 local real = os.getenv
 os.getenv = function(name) if name == "HYPRLAND_INSTANCE_SIGNATURE" then return nil end return real(name) end
 check("outside Hyprland (no instance): no file, nothing saved", K2.weights_path() == nil and K2.save() == false and K2.load() == false)

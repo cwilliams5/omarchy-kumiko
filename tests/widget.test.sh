@@ -732,7 +732,9 @@ check "E4: open Duo here" true "$(ipc openPattern Duo)"; waitidle; settle
 check "E4: alpha was brought from 8" 9 "$(wsof alpha)"
 check "E4: beta, already here, stayed" 9 "$(wsof beta)"
 check "E3: Columns, from the pattern" lua:kumiko-columns "$(neval 'return hl.get_workspace("9").tiled_layout')"
-check "E3: alpha on the left (it arrived second; a swap put it there)" yes "$([[ $(xof alpha) -lt $(xof beta) ]] && echo yes || echo no)"
+check "P4: alpha on the left (it arrived second, into its held place)" yes "$([[ $(xof alpha) -lt $(xof beta) ]] && echo yes || echo no)"
+check "P4: the places were held, then let go" "yes yes" "$(grep -q 'kumiko.reserve(9, { "test-alpha", "test-beta" })' "$dir/calls.txt" && echo yes || echo no) $(grep -q 'kumiko.release(9)' "$dir/calls.txt" && echo yes || echo no)"
+check "P4: no swap was needed to put them in order" 0 "$(grep -c '^hyprctl dispatch hl.dsp.window.swap' "$dir/calls.txt")"
 check "E3: the pattern's sizes (alpha wider)" yes "$(nrun hyprctl clients -j | jq -r '[.[] | select(.title == "alpha" or .title == "beta")] | sort_by(.at[0]) | if .[0].size[0] > .[1].size[0] then "yes" else "no" end')"
 check "E4: what it did" "here 1, brought 1, started 0" "$(engine .lastResult | sed -E 's/.*: ([0-9]+) here, ([0-9]+) brought, ([0-9]+) started.*/here \1, brought \2, started \3/')"
 # A missing app is started; its claim sends it here; then the claim ends.

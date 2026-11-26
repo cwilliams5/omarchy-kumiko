@@ -192,6 +192,17 @@ Item {
     if (pattern.layout) run([host.layoutScript, String(ws), pattern.layout])
     var kind = Patterns.kumikoKind(pattern.layout)
     if (kind && host.luaLayouts && Object.keys(pattern.weights || {}).length) evalLua(Policy.setWeights(ws, kind, pattern.weights))
+    // P4: in Kumiko's layouts, the places are held open while it opens, so
+    // each app lands in its own and nothing moves as they arrive.
+    if (kind && host.luaLayouts) {
+      var classes = []
+      for (var r = 0; r < job.steps.length; r++) {
+        var a = job.steps[r].action
+        if (a === "here" || a === "bring" || a === "launch") classes.push(pattern.places[job.steps[r].place]["class"])
+      }
+      var reserve = classes.length ? Policy.reserveCall(ws, classes) : ""
+      if (reserve) { evalLua(reserve); job.reserved = true }
+    }
     // Windows from elsewhere, moved here without following them.
     dispatch(job.steps.filter(function(s) { return s.action === "bring" }).map(function(s) { return Policy.moveWindow(s.address, ws) }))
     // Missing apps: a claim for each first, then the app.
@@ -336,7 +347,10 @@ Item {
       // An automatic opening that changed nothing leaves the windows as the
       // user arranged them (Every visit would otherwise undo their swaps).
       var changed = j.steps.some(function(s) { return s.action === "bring" || s.action === "launch" })
-      var swaps = j.auto && !changed ? [] : Patterns.arrange(j.pattern.places, owner, here)
+      // Held places (P4) are already right: the module lines its window order
+      // up with them and lets go. Otherwise, swaps by geometry.
+      if (j.reserved) engine.evalLua(Policy.releaseCall(j.ws))
+      var swaps = j.reserved || (j.auto && !changed) ? [] : Patterns.arrange(j.pattern.places, owner, here)
       engine.dispatch(swaps.map(function(s) { return Policy.swapWindows(s[0], s[1]) }))
       var count = function(action) { return j.steps.filter(function(s) { return s.action === action }).length }
       var learnedCount = j.steps.filter(function(s) { return s.learned }).length
