@@ -542,6 +542,70 @@ and should have been). Setting names are his drafts, "not golden tablets".
 ### F. Hardening
 
 - [ ] F1 strict-review rounds until clean (land all planned work first).
+  Round 1 (2026-11-25, at a4e5f9b): `~/Work/kumiko-review/kumiko-review1-safety.md`
+  and `-fit.md` (S = safety report, F = fit report). Every item below was
+  checked against the code (and Hyprland 0.56.2's source) before it was
+  written here. Mutations: S 11/11 killed; F 25/32 killed (survivors M18,
+  M21, M27, Q2-Q5).
+  - [ ] R1 **critical** (S C1, F L1) `/` in a name or class reroutes
+    `hyprctl` (it matches `/--batch`, `/hyprsunset`... anywhere in the request,
+    `main.cpp:524`), so `x/--batch;eval ...` runs any Lua: from a shared
+    kumiko.json, or a class an app picks. `luaQuote` writes `/` as `\047`;
+    a test through the real hyprctl.
+  - [ ] R2 high (S H1, F M1) Reserved places outlive the widget (shell
+    restart, plugin reload, disable mid-open): blank tiles until a config
+    reload. An expiry in the module, a release at teardown and at start.
+  - [ ] R3 high (S H2, F M1/L3, S L4) No teardown: keep rules and an
+    opening's claims keep steering windows after Kumiko is off; a duration-0
+    OSD can stay up. Teardown on destruction; progress OSDs time out.
+  - [ ] R4 high (S H3, F M3) A save deletes names/patterns/assignments the
+    reader refused, and unknown fields inside a pattern; warnings only reach
+    the journal. Keep them as written; show warnings in the panel.
+  - [ ] R5 high (S H4, read) `sessionStart` is never cleared: a second bar
+    that becomes the notifier (undocking) runs the login openings again.
+  - [ ] R6 high (F H1, S M2, F M4/M5) Kumiko empties `hyprctl configerrors`:
+    `repl` on every workspace switch (the layout reader, which also costs a
+    process chain per switch) and after every reload (module probe), keep
+    rules re-sent after each reload and on every settings save (Hyprland's
+    `eval`, and in Lua mode every `dispatch`, clears the list:
+    `ConfigManager.cpp:884`, `HyprCtl.cpp:1131`). Layout from the workspace
+    list + Omarchy's mode files (no process), the module seen in `hyprctl
+    binds`, keep rules only when they change; with the module loaded, it
+    re-adds them itself at each reload.
+  - [ ] R7 high, release (F H2) Native `TextField`s (layout menu, settings
+    panel): the marketplace reviewer blocks them. A typed-only field.
+  - [ ] R8 medium (F M2, S L1) No k*1023-byte padding: a Kumiko-built eval
+    froze the nested Hyprland 5.3 s. One send path that pads.
+  - [ ] R9 medium (S M1) Saving over a pattern resets opens/ifNotEmpty/
+    showInMenu; saving with other letter case drops its assignment.
+  - [ ] R10 medium (S M3, F Q2) Two bars: the notifier's keep refresh turns
+    off the other bar's live claims; two engines can open the same workspace.
+  - [ ] R11 medium (S M4) The one-window probe takes the user back even when
+    they moved on themselves. (Its learning rule is P2's, agreed with Cody:
+    a stricter one is a question for him, not a fix.)
+  - [ ] R12 medium (S M5) An opening swaps the user's own windows; every
+    visit re-runs the layout script even when nothing changed.
+  - [ ] R13 medium (F M4) Every focus change rebuilds every icon and re-runs
+    the app lookup uncached.
+  - [ ] R14 medium (F M6, S claims) Docs overclaim: review-notes "never a
+    shell" (`sh -c` at two places), install.sh's writes left out, rules 5-7,
+    the cost line, "bad values kept", PATTERNS.md (never touches other
+    windows, 20 s, the event, one at a time), drag-off, README "binds no keys".
+  - [ ] R15 low (S L2) install.sh/uninstall.sh reload past Omarchy's reload guard.
+  - [ ] R16 low (S L3, F L3) Names stay after Kumiko is off: document.
+  - [ ] R17 low (S L6) The cycle click trusts a possibly stale `focused`.
+  - [ ] R18 low (F L2) Mouse-wheel switching (the stock widget has it).
+  - [ ] R19 low (F L4) A held arrow key saves on every step.
+  - [ ] R20 low (F L5) Release hygiene: manifest text, Konospaces' preview,
+    CHANGELOG, TESTING.md, shaders/README, dead i18n keys, zh-CN gaps.
+  - [ ] R21 low (F L7) `tests/nested.sh` can pick another run's compositor.
+  - [ ] R22 tests (F) Survivors M18, M21, M27, Q2-Q5: the harness sets
+    `pointerIcon` itself, the save race has no test, one widget instance,
+    `bin/kumiko-layout`'s guard untested.
+  - [ ] R23 privacy (F L6) Cody's own setup in tracked docs (his workspace
+    names, `~/Work` paths beyond the accepted "On Cody's laptop" line):
+    scrub the tree now; history is go-public's call. (Commit author email:
+    accepted by Cody, no action.)
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)
