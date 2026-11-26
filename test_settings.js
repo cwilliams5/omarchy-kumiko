@@ -13,7 +13,7 @@ assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutButtonSh
   showNumber: false, workspacesShown: 'upTo', slots: 5, specialWorkspaces: 'none', activeStyle: 'pill', hoverHighlight: true, tooltips: true,
   iconsShown: 'unminimized', iconsOn: 'all', iconSort: 'launch', iconColour: 'activeWindow', colourType: 'true',
   focusedTrueColour: false, dimIcons: 'allButActive', iconSize: 16, iconClickFocusesWindow: false, iconSpacing: 4,
-  workspaceSpacing: 2, chipPadding: 5, labelGap: 4, windowNameMaxWidth: 100, names: {}, patterns: {}, assign: {},
+  workspaceSpacing: 2, chipPadding: 5, pillPadding: 0, labelGap: 4, windowNameMaxWidth: 100, names: {}, patterns: {}, assign: {},
   patternsAtLogin: false, oneWindowApps: [] });
 
 // names (B1): the allow-list, by workspace number, unique ignoring case

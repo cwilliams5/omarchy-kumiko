@@ -146,5 +146,6 @@
   "setWorkspacesShown": "显示的工作区",
   "optInUse": "仅使用中",
   "optUpTo": "1 到 N",
-  "setShowInMenu": "在布局菜单中显示"
+  "setShowInMenu": "在布局菜单中显示",
+  "setPillPadding": "胶囊内边距（左右）"
 }

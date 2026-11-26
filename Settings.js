@@ -78,6 +78,10 @@ var SPEC = {
   iconSpacing: { type: "int", min: 0, max: 24, fallback: 4 },
   workspaceSpacing: { type: "int", min: 0, max: 24, fallback: 2 },
   chipPadding: { type: "int", min: 0, max: 16, fallback: 5 },
+  // How far the highlight (pill, fill, outline, hover) reaches past a
+  // workspace's own sides, into the gap beside it (P12): a roomier pill
+  // without spreading the bar or making it taller.
+  pillPadding: { type: "int", min: 0, max: 12, fallback: 0 },
   labelGap: { type: "int", min: 0, max: 16, fallback: 4 },
   // How wide a window's name may get with windowsAs "names", in Omarchy's
   // spacing units.

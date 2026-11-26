@@ -500,8 +500,12 @@ and should have been). Setting names are his drafts, "not golden tablets".
   long to wait, remember or not; and a page per app: Auto | One window |
   Several windows (his Always / Never lists; Auto shows what was learned,
   which can be forgotten).
-- [ ] P12 Pill padding: room between a workspace's name/icons and the pill's
+- [x] P12 Pill padding: room between a workspace's name/icons and the pill's
   sides, without spreading the bar or losing height (Cody).
+  *Done:* `pillPadding` (0-12): the highlight reaches past the workspace's
+  sides into the gap (drawn under the neighbours, so it never covers their
+  names); nothing moves, no height lost. `chipPadding` stays the room inside
+  every workspace.
 - [ ] P13 (Design, Cody's idea) Super keys for patterns: open this
   workspace's pattern, save the workspace in view to it, open pattern 1-5;
   off by default. Needs his call on how (see the log).

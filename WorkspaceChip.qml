@@ -74,8 +74,10 @@ WidgetButton {
     anchors.fill: parent
     anchors.topMargin: chip.vertical ? 0 : inset
     anchors.bottomMargin: chip.vertical ? 0 : inset
-    anchors.leftMargin: chip.vertical ? inset : 0
-    anchors.rightMargin: chip.vertical ? inset : 0
+    // P12: the highlight reaches into the gap beside the workspace (drawn
+    // under its neighbours, so it never covers their names).
+    anchors.leftMargin: chip.vertical ? inset : -chip.hostWidget.pillPadding
+    anchors.rightMargin: chip.vertical ? inset : -chip.hostWidget.pillPadding
     readonly property bool active: chip.shown && !chip.group.minimized && chip.activeStyle !== "bold"
     readonly property bool hover: !chip.shown && chip.hovered && chip.hostWidget.hoverHighlight
     visible: active || hover
@@ -101,6 +103,7 @@ WidgetButton {
       indicatorWidth: indicator.width, windowsX: windowContent.x, nameShown: nameShown,
       contentWidth: content.implicitWidth, layoutGlyph: workspaceGlyph, label: text,
       highlight: highlight.visible ? (highlight.active ? activeStyle : "hover") : "none",
+      highlightWidth: highlight.width,
       tooltip: tooltipText !== "",
       icons: entries.map(function(e) { return e.window ? String(e.window.address) : "" })}
   }

@@ -456,7 +456,7 @@ check "it cycles the layout instead" yes "$([[ $(st | jq -r .layout) != "$before
 # --- 13. the settings panel (U8) and its options (U2, U4, U5, U6)
 ipc press right >/dev/null
 check "right-click on the layout button opens Kumiko's settings" true "$(ipc settingsPanel | jq -r .open)"
-check "P7: the main page: the bar, one row per workspace, Patterns, the look, windows, colour, spacing, the file" "layoutButtonSide layoutButtonShows layoutClick workspacesShown slots specialWorkspaces ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding labelGap file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
+check "P7: the main page: the bar, one row per workspace, Patterns, the look, windows, colour, spacing, the file" "layoutButtonSide layoutButtonShows layoutClick workspacesShown slots specialWorkspaces ws:1 ws:2 ws:3 ws:4 ws:5 nav:patterns chipShows showNumber activeStyle hoverHighlight tooltips windowsAs iconsShown iconsOn iconSort iconClickFocusesWindow iconColour colourType focusedTrueColour dimIcons iconSize iconSpacing workspaceSpacing chipPadding pillPadding labelGap file" "$(ipc settingsPanel | jq -r '.rows | join(" ")')"
 ipc panelCursor ws:2 >/dev/null; ipc panelActivate >/dev/null
 check "P7: Enter on a workspace opens its page: name and pattern" "ws:2|name:2 assign:2" "$(ipc settingsPanel | jq -r '"\(.page)|\(.rows | join(" "))"')"
 check "P7: Esc goes back to the main page, the panel still open" "main|true" "$(ipc panelBack)"
@@ -651,6 +651,10 @@ setcfg '.chipShows = "name"'
 check "U7: name only: no icons" 0 "$(chip Seven | jq '.icons | length')"
 setcfg '.chipShows = "both" | .activeStyle = "outline"'
 check "U7: an outline" outline "$(chip Seven | jq -r .highlight)"
+w0=$(chip Seven | jq -r '"\(.width) \(.highlightWidth)"')
+setcfg '.pillPadding = 4'
+check "P12: pill padding widens the pill, not the workspace" yes "$(chip Seven | jq -r --arg w0 "$w0" '($w0 | split(" ") | map(tonumber)) as $b | if .width == $b[0] and .highlightWidth > $b[1] then "yes" else "no" end')"
+setcfg 'del(.pillPadding)'
 setcfg '.activeStyle = "bold"'
 check "U7: bold only: no box" none "$(chip Seven | jq -r .highlight)"
 setcfg '.specialWorkspaces = "both"'

@@ -130,6 +130,7 @@ Item {
       numberRow("iconSpacing", "setIconSpacing", 0, 24),
       numberRow("workspaceSpacing", "setWorkspaceSpacing", 0, 24),
       numberRow("chipPadding", "setChipPadding", 0, 16),
+      numberRow("pillPadding", "setPillPadding", 0, 12),
       numberRow("labelGap", "setLabelGap", 0, 16),
       { key: "file", type: "file", label: t("openSettingsFile"), help: help("file"), section: "" }
     ])

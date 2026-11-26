@@ -166,7 +166,7 @@
   "help.iconSize": "The size of the app icons.",
   "help.iconSpacing": "Space between one app icon and the next.",
   "help.workspaceSpacing": "Space between one workspace and the next.",
-  "help.chipPadding": "Space inside each workspace, around its name and icons (the pill's padding).",
+  "help.chipPadding": "Space inside each workspace, around its name and icons. It widens every workspace; for room inside the pill alone, use Pill padding.",
   "help.labelGap": "Space between a workspace's name and its icons.",
   "help.file": "Open kumiko.json in your editor: every setting is there, and changes show at once.",
   "help.name": "Enter to edit. Hyprland's own name for the workspace, so the bar, Alt+Tab and other apps all show it. Empty: back to its number.",
@@ -192,5 +192,7 @@
   "optUpTo": "1 to N",
   "setShowInMenu": "Show in the layout menu",
   "help.workspacesShown": "Only the workspaces in use (with windows, or in view), or also the unused ones from 1 to N (named ones show their name).",
-  "help.showInMenu": "List this pattern in the layout menu's \"Open … here\". Off: it still opens by itself (Opens) or by command."
+  "help.showInMenu": "List this pattern in the layout menu's \"Open … here\". Off: it still opens by itself (Opens) or by command.",
+  "setPillPadding": "Pill padding (sides)",
+  "help.pillPadding": "How far the pill (and fill, outline, hover) reaches past the workspace's sides, into the gap between workspaces: a roomier pill, nothing moves, no height lost. If it touches a neighbour, raise Workspace spacing."
 }

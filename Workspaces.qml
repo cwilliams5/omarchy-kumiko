@@ -35,6 +35,7 @@ BarWidget {
   readonly property bool hoverHighlight: settingsStore.settings.hoverHighlight
   readonly property bool tooltips: settingsStore.settings.tooltips
   readonly property real chipPadding: settingsStore.settings.chipPadding
+  readonly property real pillPadding: Style.space(settingsStore.settings.pillPadding)
   readonly property real labelGap: settingsStore.settings.labelGap
   readonly property real workspaceSpacing: Style.space(settingsStore.settings.workspaceSpacing)
   readonly property real windowNameMaxWidth: Style.space(settingsStore.settings.windowNameMaxWidth)
