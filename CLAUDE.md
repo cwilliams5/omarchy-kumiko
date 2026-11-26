@@ -414,7 +414,7 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   against a real parser; without one it says SKIP.
 - **The shaders:** after editing `shaders/<name>.frag`, rebuild with
   `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/<name>.frag.qsb shaders/<name>.frag`.
-- **The widget test** (`tests/widget.test.sh`, about 3 minutes): the real
+- **The widget test** (`tests/widget.test.sh`, about 5 minutes): the real
   `Workspaces.qml` on Qt's offscreen platform, connected to a hidden nested
   Hyprland (`tests/nested.sh`, NESTED_OMARCHY=1) that runs Omarchy's own
   workspace modules: per-monitor blocks (TEST-A has 1-10, TEST-B 11-20),
