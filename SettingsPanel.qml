@@ -71,7 +71,8 @@ Item {
   readonly property int workspacePage: page.indexOf("ws:") === 0 ? Number(page.slice(3)) : 0
   readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns") : page === "oneWindow" ? t("oneWindowApps")
     : workspacePage ? workspaceTitle(workspacePage) : patternPage
-  readonly property string pageHelp: help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : page === "oneWindow" ? "pageOneWindow" : workspacePage ? "pageWorkspace" : "pagePattern")
+  readonly property string pageHelp: patternPage ? help("pagePattern") + " " + t("patternKeyHint").arg(patternPage)
+    : help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : page === "oneWindow" ? "pageOneWindow" : "pageWorkspace")
 
   // --- What the rows show.
   readonly property var patternNames: hostWidget.patternNames

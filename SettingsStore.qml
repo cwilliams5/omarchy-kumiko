@@ -71,7 +71,15 @@ Item {
   }
 
   // Reads the file again before a save; anything new is applied first.
+  // While Kumiko's own write is still landing, the file on disk is the one
+  // from before it: reading it then would take it for someone else's edit and
+  // save over the write (two saves in a row lost the first: a pattern saved,
+  // then assigned). So the re-read waits for no write of ours to be pending.
+  property int writesPending: 0
+  // In case a write's signal never comes: never stop re-reading for long.
+  Timer { id: pendingReset; interval: 2000; onTriggered: store.writesPending = 0 }
   function refreshFromDisk() {
+    if (store.writesPending > 0) return
     diskCheck.path = store.path
     diskCheck.reload()
     var text = diskCheck.text()
@@ -112,6 +120,8 @@ Item {
     var text = Settings.serialize(next)
     store.apply(text)
     store.fileExists = true
+    store.writesPending++
+    pendingReset.restart()
     userFile.setText(text)
     return true
   }
@@ -153,8 +163,9 @@ Item {
       store.migrate()
     }
     onFileChanged: reload()
-    onSaved: store.saveError = ""
+    onSaved: { store.writesPending = Math.max(0, store.writesPending - 1); store.saveError = "" }
     onSaveFailed: function(error) {
+      store.writesPending = Math.max(0, store.writesPending - 1)
       // Back to what's on disk (memory had moved on), then say so.
       diskCheck.path = store.path
       diskCheck.reload()

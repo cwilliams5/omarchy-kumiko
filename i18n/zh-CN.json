@@ -154,5 +154,6 @@
   "optAuto": "自动",
   "optOneWindow": "单窗口",
   "optSeveral": "多窗口",
-  "learnedOne": "已记住：单窗口"
+  "learnedOne": "已记住：单窗口",
+  "patternKeyHint": "自定义快捷键：omarchy-shell kumiko openPattern %1"
 }

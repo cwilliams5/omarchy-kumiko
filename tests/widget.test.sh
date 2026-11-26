@@ -225,6 +225,7 @@ ShellRoot {
     function panelGo(page: string): string { w.settingsPanel.go(page); return w.settingsPanel.page }
     function panelBack(): string { w.settingsPanel.back(); return w.settingsPanel.page + "|" + w.settingsPanel.open }
     function panelTab(): string { w.settingsPanel.jumpToPattern(); return w.settingsPanel.page }
+    function panelHelpText(): string { return w.settingsPanel.helpText }
     // Rows on every page whose explanation is missing (it would show its key).
     function panelHelpMissing(): string {
       var p = w.settingsPanel, missing = [], pages = ["main", "patterns", "oneWindow"]
@@ -850,6 +851,13 @@ n=$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")
 ipc panelBack >/dev/null; ipc panelBack >/dev/null
 ndispatch 'hl.dsp.focus({ workspace = "2" })'; ipc openPattern Uno >/dev/null; waitidle; settle
 check "P11: always one window: moved, never started" "2|$n" "$(wsof solo)|$(grep -c '^uwsm-app -- gtk-launch test-solo.desktop' "$dir/calls.txt")"
+# P13: hooks for keys of the user's own (Kumiko binds none).
+ndispatch 'hl.dsp.focus({ workspace = "6" })'; settle
+check "P13: openAssigned with no pattern says so" "this workspace has no pattern" "$(qs ipc -p "$dir/cfg" call kumiko openAssigned 2>/dev/null)"
+qs ipc -p "$dir/cfg" call kumiko saveAssigned >/dev/null 2>&1; waitidle; settle 1
+check "P13: saveAssigned with no pattern: one named after the workspace, assigned to it" "Workspace 6|yes" "$(pat assign.6)|$(jq -r 'if .patterns["Workspace 6"].places | length > 0 then "yes" else "no" end' "$cfgfile")"
+check "P13: openAssigned opens it" "opening Workspace 6" "$(qs ipc -p "$dir/cfg" call kumiko openAssigned 2>/dev/null)"; waitidle
+check "P13: a pattern's page shows the command for a key" yes "$(ipc panelGo 'pattern:Workspace 6' >/dev/null; [[ $(ipc panelHelpText) == *"openPattern Workspace 6"* ]] && echo yes || echo no)"
 check "E7: patterns reported no error" "" "$(engine .lastError)"
 ipc readd >/dev/null; settle 1.5
 check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"

@@ -518,9 +518,18 @@ and should have been). Setting names are his drafts, "not golden tablets".
   sides into the gap (drawn under the neighbours, so it never covers their
   names); nothing moves, no height lost. `chipPadding` stays the room inside
   every workspace.
-- [ ] P13 (Design, Cody's idea) Super keys for patterns: open this
+- [x] P13 (Design, Cody's idea) Super keys for patterns: open this
   workspace's pattern, save the workspace in view to it, open pattern 1-5;
   off by default. Needs his call on how (see the log).
+  *Decided (Cody): hooks only, "we don't want to fight Omarchy, we want to
+  augment it"; never Kumiko-managed keys.* Commands `openAssigned`,
+  `saveAssigned` (no pattern: a new one named after the workspace, assigned),
+  beside `openPattern <name>` (a key per pattern replaces "pattern N": names
+  don't shift), `savePattern`, `layoutMenu`, `settings`; README "Keys" with
+  `o.bind` lines; each pattern's page shows its command. Found on the way:
+  two settings saves in a row lost the first (the second re-read the file
+  before the first write landed and took it for an outside edit);
+  SettingsStore now skips the re-read while a write of its own is pending.
 
 ### F. Hardening
 
@@ -553,6 +562,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-25: P13 done (key hooks, Cody: augment Omarchy, never fight it); a SettingsStore race fixed. Phase P complete. Next: F (strict review).
 - 2026-11-25: P4 (reserved places), P8, P10, P11, P12 done; P9 a README known issue. Left: P13 (keys, a design question for Cody), then F.
 - 2026-11-25: P5, P6, P7 done (OSD progress; when a pattern opens; settings in pages). Left: P4 (his pick), P8 (clarify), P9 (Ghostty).
 - 2026-11-25: Cody's first pattern test: phase P. P1-P3 done (icon clicks fixed, start another + one-window exception, layout button text). Next: P6, P7 (UI), P5; P4 waits on his pick.

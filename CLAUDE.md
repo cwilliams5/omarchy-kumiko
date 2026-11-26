@@ -25,7 +25,7 @@ marketplace comes after F, through `go-public`.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (126), `tests/install.sh` (20),
-`tests/widget.test.sh` (250, about 5 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (254, about 5 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 
 ## What Kumiko is
@@ -171,9 +171,12 @@ Omarchy facts behind each answer.
    `o.workspace_mode({ workspace = "N", mode = "..." })`). Never a parallel
    store, never re-asserting rules. Two reviewed plugins wiped or clobbered
    these files, undoing every Super+L choice.
-4. **No global key takeovers.** Add binds beside Omarchy's, acting only where
-   Kumiko applies (a Kumiko layout). A reviewed layout plugin unbound Omarchy's
-   lock key and Latch's Alt+Tab.
+4. **No global key takeovers, and no keys of Kumiko's own** (Cody: augment
+   Omarchy, never fight it). Kumiko gives commands for the user to bind
+   (README "Keys"); it never registers keys from its settings. The one
+   exception is the optional Lua module's resize binds: they sit beside
+   Omarchy's own resize keys and act only on a Kumiko layout. A reviewed
+   layout plugin unbound Omarchy's lock key and Latch's Alt+Tab.
 5. **Never write the user's Hyprland config or `shell.json`.** The Lua
    module loads only through a `require` line the user adds. Reviewed
    plugins that edited `hyprland.lua` left lines behind that outlive an
@@ -310,7 +313,8 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   instance's runtime folder: `kumiko-rules`, `kumiko-opened`.
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`;
   `settings`, the panel on the focused monitor's bar; `layoutMenu`, the
-  layout menu there; `openPattern <name>`
+  layout menu there; `openAssigned`, `saveAssigned` (the workspace in
+  view's pattern); `openPattern <name>`
   and `savePattern <name>`, on the focused monitor's workspace in view),
   and `omarchy.workspaces` (`refresh`).
 - **Cost:** nothing resident; per workspace switch, one `refreshMonitors`

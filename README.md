@@ -23,15 +23,30 @@ Kumiko): it then opens the first time you go to that workspace in a session
 missing ones are started, and nothing is ever closed. An app can also be
 kept on its pattern's workspace: its new windows open there.
 
-For keys of your own, in `~/.config/hypr/bindings.lua`:
+## Keys
+
+Kumiko binds no keys: Omarchy's are yours. It gives commands to bind the
+keys you like, in `~/.config/hypr/bindings.lua`, the way Omarchy adds user
+keys. For example:
 
 ```lua
 o.bind("SUPER + ALT + M", "Layouts and patterns", "omarchy-shell kumiko layoutMenu")
-o.bind("SUPER + ALT + O", "Open the Music pattern here", "omarchy-shell kumiko openPattern Music")
+o.bind("SUPER + ALT + O", "Open this workspace's pattern", "omarchy-shell kumiko openAssigned")
+o.bind("SUPER + ALT + SHIFT + O", "Save this workspace's pattern", "omarchy-shell kumiko saveAssigned")
+o.bind("SUPER + ALT + 1", "Open the Music pattern here", "omarchy-shell kumiko openPattern Music")
 ```
 
-`omarchy-shell kumiko savePattern <name>` saves the workspace in view, and
-`omarchy-shell kumiko settings` opens Kumiko's settings.
+| Command | What it does |
+|---|---|
+| `omarchy-shell kumiko layoutMenu` | Opens the layout menu: layouts, and patterns to open or save |
+| `omarchy-shell kumiko settings` | Opens Kumiko's settings |
+| `omarchy-shell kumiko openAssigned` | Opens the pattern of the workspace in view |
+| `omarchy-shell kumiko saveAssigned` | Saves the workspace in view into its pattern (with none, a new one named after the workspace, assigned to it) |
+| `omarchy-shell kumiko openPattern <name>` | Opens that pattern on the workspace in view |
+| `omarchy-shell kumiko savePattern <name>` | Saves the workspace in view as that pattern |
+
+Each acts on the focused monitor. A pattern's page in the settings shows the
+command for it.
 
 ## Known issues
 

@@ -102,7 +102,8 @@ Item {
   // sizes (Kumiko's layouts), and each window's app and class, in reading
   // order. Saving over a pattern of that name keeps its choices (already
   // open, keep here) for the apps it still has. Returns "" or why not.
-  function capture(name, workspaceId) {
+  // `done` (optional) runs once it's saved.
+  function capture(name, workspaceId, done) {
     var problem = SettingsModel.nameProblem(name)
     if (problem) return host.translate("patternNameProblem").arg(problem)
     if (!(workspaceId >= 1)) return host.translate("patternNoWorkspace")
@@ -117,9 +118,9 @@ Item {
       var kind = Patterns.kumikoKind(layout)
       if (kind && host.luaLayouts) {
         engine.run(["hyprctl", "repl", Policy.weightsQuery(workspaceId)], function(text) {
-          engine.store(name, Patterns.capture(wins, layout, Patterns.weightsFromLines(text, workspaceId, kind)))
+          if (engine.store(name, Patterns.capture(wins, layout, Patterns.weightsFromLines(text, workspaceId, kind))) && done) done()
         })
-      } else engine.store(name, Patterns.capture(wins, layout, {}))
+      } else if (engine.store(name, Patterns.capture(wins, layout, {})) && done) done()
     })
     return ""
   }
@@ -151,6 +152,7 @@ Item {
     })
     lastResult = ok ? "saved " + name + " (" + pattern.places.length + " places)" : ""
     if (!ok) lastError = host.translate("patternNotSaved")
+    return ok
   }
 
   // --- Opening (E3, E4).

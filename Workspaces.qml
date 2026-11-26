@@ -170,6 +170,24 @@ BarWidget {
     if (activeSpecial || activeWorkspaceId <= 0) return false
     return patternEngine.open(name, activeWorkspaceId)
   }
+  // P13, hooks for keys of the user's own (Kumiko binds none): the pattern
+  // of the workspace in view, opened; and the workspace in view saved into
+  // its pattern, or, with none, into a new one named after the workspace
+  // and assigned to it.
+  function assignedPattern() { return (settingsStore.settings.assign || {})[String(activeWorkspaceId)] || "" }
+  function openAssigned() {
+    var name = assignedPattern()
+    return name ? openPattern(name) : false
+  }
+  function saveAssigned() {
+    if (activeSpecial || activeWorkspaceId <= 0) return strings.t("patternNoWorkspace")
+    var name = assignedPattern()
+    if (name) return patternEngine.capture(name, activeWorkspaceId)
+    var own = (settingsStore.settings.names || {})[String(activeWorkspaceId)] || ""
+    name = own && !SettingsModel.nameProblem(own) ? own : strings.t("workspace").arg(Policy.slot(activeWorkspaceId) === 10 ? 0 : Policy.slot(activeWorkspaceId))
+    var id = activeWorkspaceId
+    return patternEngine.capture(name, id, function() { root.assignPattern(id, name) })
+  }
   // E6: assigning, the per-pattern choices, deleting: saved like any setting.
   function assignPattern(workspaceId, name) {
     return settingsStore.save(function(current) {
@@ -421,6 +439,8 @@ BarWidget {
     // workspace in view.
     function openPattern(name: string): string { return root.focusedInstance().openPattern(name) ? "opening " + name : "no pattern " + name + " (or no workspace)" }
     function savePattern(name: string): string { var problem = root.focusedInstance().savePattern(name); return problem || "saving " + name }
+    function openAssigned(): string { var w = root.focusedInstance(); return w.openAssigned() ? "opening " + w.assignedPattern() : "this workspace has no pattern" }
+    function saveAssigned(): string { var problem = root.focusedInstance().saveAssigned(); return problem || "saving" }
   }
   function focusedInstance() {
     var focused = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""

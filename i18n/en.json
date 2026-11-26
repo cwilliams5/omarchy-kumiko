@@ -206,5 +206,6 @@
   "help.oneWindowDetect": "When a pattern starts another copy of an app that's open elsewhere and no new window comes, Kumiko moves the open one in. Off: it only goes by the lists below.",
   "help.oneWindowSeconds": "How long to wait for that new window before deciding the app has only one. Slow apps need longer.",
   "help.oneWindowRemember": "Remember an app found to have one window, so next time it's moved straight away (shown below as learned).",
-  "help.oneWindowApp": "Auto: Kumiko finds out (and x forgets what it learned). One window: always moved, never started again. Several: always started again, never moved."
+  "help.oneWindowApp": "Auto: Kumiko finds out (and x forgets what it learned). One window: always moved, never started again. Several: always started again, never moved.",
+  "patternKeyHint": "For a key of your own: omarchy-shell kumiko openPattern %1"
 }
