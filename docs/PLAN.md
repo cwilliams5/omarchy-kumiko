@@ -819,7 +819,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
       proposed. Without it: no code is loaded; the widget keeps sending the
       small quoted rule calls it sends today (names, keep rules, claims),
       including after each reload, and the README says so.
-    - [x] C built (2026-11-27: `Settings.applyEdits`; +177 -127 lines; widget 324)  - [ ] B built  - [ ] A built  - [ ] round 4
+    - [x] C built (2026-11-27: `Settings.applyEdits`; +177 -127 lines; widget 324)  - [x] B built (2026-11-27: `PatternModel.fill`, one clock; +64 -40 lines)  - [ ] A built  - [ ] round 4
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)

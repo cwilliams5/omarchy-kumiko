@@ -226,4 +226,22 @@ assert.equal(W.namesFile({ 1: 'a\nb', 2: 'c\td', x: 'e' }).split('\n').length, 2
 assert.deepEqual(clean(W.parseNamesFile(W.namesFile({ 1: 'Main', 3: '研发 🦉' }))), { 1: 'Main', 3: '研发 🦉' });
 assert.deepEqual(clean(W.parseNamesFile('1\tok\n0\tzero\nx\ty\n2\t\n')), { 1: 'ok' });
 
+// --- Redesign B: one answer to "which window fills which place"
+{
+  const places = [{ class: 'A' }, { class: 'A' }, { class: 'B' }, { class: 'C' }, { class: 'D' }];
+  const here = [{ address: 'a2', class: 'A' }, { address: 'a1', class: 'A' }, { address: 'b9', class: 'B' }, { address: 'x', class: 'X' },
+    { address: 'c5', class: 'C' }, { address: 'd5', class: 'D' }];
+  const steps = [{ action: 'here', address: 'a1' }, { action: 'launch' }, { action: 'launch' }, { action: 'elsewhere', address: 'c1' }, { action: 'missing' }];
+  assert.deepEqual(clean(P.fill(steps, places, here)), { 0: 'a1', 1: 'a2', 2: 'b9' }, "the plan's choice first, then the first of its class nobody has; none for elsewhere or missing");
+  assert.deepEqual(clean(P.fill([{ action: 'bring', address: 'gone' }, { action: 'launch' }], [{ class: 'A' }, { class: 'A' }], [{ address: 'a1', class: 'A' }])), { 0: 'a1' },
+    'a chosen window not here: the place takes one of its class, and one window never fills two places');
+  assert.deepEqual(clean(P.fill([{ action: 'launch' }], [{ class: 'A' }], [])), {});
+  // The plan's "here" is the same answer.
+  assert.deepEqual(clean(P.plan({ places: [{ class: 'A' }, { class: 'A' }] }, [{ address: 'a1', class: 'A', workspace: 3 }, { address: 'a2', class: 'A', workspace: 3 }], 3)).map(s => s.address), ['a1', 'a2']);
+}
+// One clock: the module's hold lasts as long as the widget says.
+assert.equal(W.reserveCall(4, ['A'], 45), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "A" }, 45) end');
+assert.equal(W.reserveCall(4, ['A']), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "A" }) end', 'none given: the module\'s own');
+assert.equal(W.reserveCall(4, ['A'], 'x'), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "A" }) end', 'a length that isn\'t a number: none');
+
 console.log('Pattern model and dispatch tests passed');

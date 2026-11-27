@@ -496,14 +496,17 @@ function setWeights(workspaceId, kind, weights) {
 // P4: a pattern's places held open in Kumiko's layouts while it opens (Lua
 // for `hyprctl eval`). Classes go in as plain strings (luaQuote), compared
 // exactly by the module; "" for anything it can't vouch for.
-function reserveCall(workspaceId, classes) {
+// `seconds`: how long the hold lasts if nothing lets go of it (the opening's
+// own time, and a little): the module ends it then.
+function reserveCall(workspaceId, classes, seconds) {
   var id = Number(workspaceId)
   if (!(id >= 1) || Math.floor(id) !== id || !Array.isArray(classes) || !classes.length || classes.length > 16) return ""
   for (var i = 0; i < classes.length; i++) {
     var c = classes[i]
     if (typeof c !== "string" || c === "" || c.length > 256 || /[\u0000-\u001f\u007f]/.test(c)) return ""
   }
-  return "if kumiko and kumiko.reserve then kumiko.reserve(" + id + ", { " + classes.map(luaQuote).join(", ") + " }) end"
+  var life = Number(seconds) >= 5 && Number(seconds) <= 120 ? ", " + Math.floor(Number(seconds)) : ""
+  return "if kumiko and kumiko.reserve then kumiko.reserve(" + id + ", { " + classes.map(luaQuote).join(", ") + " }" + life + ") end"
 }
 function releaseCall(workspaceId) {
   var id = Number(workspaceId)

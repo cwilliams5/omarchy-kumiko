@@ -77,9 +77,12 @@ function plan(pattern, windows, workspaceId, oneWindow) {
   var used = {}, steps = []
   var places = (pattern && pattern.places) || []
   var all = windows || []
+  // The pattern's windows already here: what `fill` would give each place.
+  var owner = fill(places.map(function(p, i) { return { place: i, action: "" } }), places,
+    all.filter(function(w) { return w.workspace === workspaceId }))
   for (var i = 0; i < places.length; i++) {
-    var here = pick(all, places[i]["class"], used, function(w) { return w.workspace === workspaceId })
-    steps.push(here ? { place: i, action: "here", address: here.address } : { place: i, action: "" })
+    if (owner[i] !== undefined) used[owner[i]] = true
+    steps.push(owner[i] !== undefined ? { place: i, action: "here", address: owner[i] } : { place: i, action: "" })
   }
   for (var j = 0; j < steps.length; j++) {
     if (steps[j].action) continue
@@ -96,6 +99,33 @@ function plan(pattern, windows, workspaceId, oneWindow) {
     else steps[j] = { place: j, action: "missing" }
   }
   return steps
+}
+// Which window on the pattern's workspace fills which place, as
+// { placeIndex: address }: the window the plan chose for it (one already
+// here, or one brought) if it's there, else the first window of its class
+// that no other place has. The one answer to "is this place filled, and by
+// what": the plan, the progress check, the one-window probe and the final
+// arrangement all ask it. Places left elsewhere or missing get none.
+function fill(steps, places, windowsHere) {
+  var owner = {}, used = {}, present = {}
+  var here = windowsHere || []
+  for (var w = 0; w < here.length; w++) present[here[w].address] = true
+  var counts = function(s) { return s.action !== "elsewhere" && s.action !== "missing" }
+  for (var i = 0; i < steps.length; i++) {
+    var s = steps[i]
+    if (counts(s) && (s.action === "here" || s.action === "bring") && s.address && present[s.address] && !used[s.address]) {
+      owner[i] = s.address
+      used[s.address] = true
+    }
+  }
+  for (var k = 0; k < steps.length; k++) {
+    if (owner[k] !== undefined || !counts(steps[k])) continue
+    var cls = places[k] ? places[k]["class"] : ""
+    for (var m = 0; m < here.length; m++) {
+      if (here[m]["class"] === cls && !used[here[m].address]) { owner[k] = here[m].address; used[here[m].address] = true; break }
+    }
+  }
+  return owner
 }
 function pick(windows, cls, used, where) {
   for (var i = 0; i < windows.length; i++) {

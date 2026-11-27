@@ -372,7 +372,7 @@ function K.slotted(res, targets)
   return order
 end
 
-function K.reserve(id, classes)
+function K.reserve(id, classes, seconds)
   id = tonumber(id)
   if not id or id < 1 or id ~= math.floor(id) or type(classes) ~= "table" or #classes == 0 or #classes > 16 then return false end
   local list = {}
@@ -380,18 +380,21 @@ function K.reserve(id, classes)
     if type(c) ~= "string" or c == "" or #c > 256 then return false end
     list[i] = c
   end
-  K.reserved[tostring(id)] = { classes = list, slot = {}, at = K.now() }
+  local life = tonumber(seconds)
+  if not life or life < 5 or life > 120 then life = K.RESERVE_SECONDS end
+  K.reserved[tostring(id)] = { classes = list, slot = {}, at = K.now(), life = life }
   return true
 end
 
--- A hold is for one opening (Kumiko waits at most 30 s for its apps): one the
--- widget never released (the shell restarted or Kumiko was turned off
--- mid-open) lapses, rather than leaving an empty tile until a config reload.
+-- A hold is for one opening: one the widget never released (the shell
+-- restarted or Kumiko was turned off mid-open) lapses after the time the
+-- widget gave it (its opening's, and a little; 45 s if it gave none), rather
+-- than leaving an empty tile until a config reload.
 K.RESERVE_SECONDS = 45
 function K.now() return os.time() end
 function K.reservation(key)
   local res = key and K.reserved[key]
-  if res and K.now() - (res.at or 0) > K.RESERVE_SECONDS then
+  if res and K.now() - (res.at or 0) > (res.life or K.RESERVE_SECONDS) then
     K.reserved[key] = nil
     return nil
   end

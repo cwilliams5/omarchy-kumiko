@@ -224,6 +224,13 @@ check("held: one window, two places", close(boxesAt["0xl"].w, 600))
 clock = clock + 46
 registered["kumiko-columns"].recalculate(lapse)
 check("45 s on, never released: the hold lapses, the window takes the space", close(boxesAt["0xl"].w, 1200) and K2.reserved["8"] == nil)
+-- the hold lasts as long as the widget says (one clock with the opening)
+clock = 2000
+K2.reserve(9, { "foot" }, 10)
+clock = clock + 9
+check("a hold given 10 s is there at 9 s", K2.reservation("9") ~= nil)
+clock = clock + 2
+check("and gone at 11 s", K2.reservation("9") == nil)
 K2.now = real_now
 rctx.targets = { rctx.targets[3], rctx.targets[1], rctx.targets[2] }
 boxesAt = {}

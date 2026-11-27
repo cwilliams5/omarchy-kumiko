@@ -111,6 +111,8 @@ Item {
     if (list.length) run(Policy.hyprctl("dispatch", Policy.chunk(list)))
   }
 
+  // The windows on a pattern's workspace (not its special workspaces).
+  function windowsHere(windows, ws) { return windows.filter(function(w) { return w.workspace === ws && !w.special }) }
   // Every window, as plain facts (hyprctl clients -j); null when Hyprland
   // didn't answer with a list (a failure is never "no windows").
   function windowsOf(json, code) {
@@ -252,7 +254,7 @@ Item {
         var a = job.steps[r].action
         if (a === "here" || a === "bring" || a === "launch") classes.push(pattern.places[job.steps[r].place]["class"])
       }
-      var reserve = classes.length ? Policy.reserveCall(ws, classes) : ""
+      var reserve = classes.length ? Policy.reserveCall(ws, classes, claimLife) : ""
       if (reserve) { evalLua(reserve); job.reserved = true; job.reserveLua = reserve }
     }
     // Windows from elsewhere, moved here without following them.
@@ -306,15 +308,15 @@ Item {
     run(["hyprctl", "clients", "-j"], function(out, code) {
       if (!engine.job || engine.job.finishing) return
       var read = engine.windowsOf(out, code)
-      if (!read) return  // the deadline still ends it
-      var here = read.filter(function(w) { return w.workspace === engine.job.ws })
-      var used = {}, filled = true, filledPlaces = []
+      // No answer: at the deadline it ends anyway (the arrangement reads
+      // again); before it, the next event or the deadline asks again.
+      if (!read) { if (Date.now() >= engine.job.deadline) engine.finish(); return }
+      var owner = Patterns.fill(engine.job.steps, engine.job.pattern.places, engine.windowsHere(read, engine.job.ws))
+      var filled = true, filledPlaces = []
       for (var i = 0; i < engine.job.steps.length; i++) {
-        var step = engine.job.steps[i]
-        if (step.action === "missing" || step.action === "elsewhere") continue
-        var found = null
-        for (var j = 0; j < here.length; j++) if (here[j]["class"] === engine.job.pattern.places[i]["class"] && !used[here[j].address]) { found = here[j]; break }
-        if (found) { used[found.address] = true; filledPlaces.push(i) }
+        var action = engine.job.steps[i].action
+        if (action === "missing" || action === "elsewhere") continue
+        if (owner[i] !== undefined) filledPlaces.push(i)
         else filled = false
       }
       engine.progress(engine.job, filledPlaces)
@@ -339,16 +341,13 @@ Item {
       if (!j || j.finishing) return
       var wins = engine.windowsOf(out, code)
       if (!wins) return
-      var here = wins.filter(function(w) { return w.workspace === j.ws })
-      var used = {}
-      for (var i = 0; i < j.steps.length; i++) if (j.steps[i].action === "here" || j.steps[i].action === "bring") used[j.steps[i].address] = true
+      var owner = Patterns.fill(j.steps, j.pattern.places, engine.windowsHere(wins, j.ws))
       var moves = [], learned = [], from = []
       for (var k = 0; k < j.steps.length; k++) {
         var step = j.steps[k]
         if (step.action !== "launch" || !step.probe) continue
-        var arrived = null
-        for (var m = 0; m < here.length; m++) if (here[m]["class"] === step["class"] && !used[here[m].address] && here[m].address !== step.probe) { arrived = here[m]; break }
-        if (arrived) { used[arrived.address] = true; continue }
+        // Its new window came: nothing to learn.
+        if (owner[k] !== undefined) continue
         var open = wins.filter(function(w) { return w.address === step.probe })
         if (!open.length) continue
         // One window only if starting it again raised the window it has
@@ -360,7 +359,6 @@ Item {
         step.action = "bring"
         step.address = step.probe
         step.learned = true
-        used[step.probe] = true
         moves.push(Policy.moveWindow(step.probe, j.ws))
         if (learned.indexOf(step["class"]) === -1) learned.push(step["class"])
       }
@@ -404,20 +402,10 @@ Item {
     run(["hyprctl", "clients", "-j"], function(out, code) {
       var j = engine.job
       if (!j) return
-      var here = (engine.windowsOf(out, code) || []).filter(function(w) { return w.workspace === j.ws && !w.floating })
-      var owner = {}, used = {}
-      // A place keeps the window the plan chose for it (here or brought),
-      // else the first new one of its class.
-      for (var i = 0; i < j.steps.length; i++) {
-        var a = j.steps[i].address
-        if (a && j.steps[i].action !== "elsewhere" && here.some(function(w) { return w.address === a })) { owner[i] = a; used[a] = true }
-      }
-      for (var k = 0; k < j.steps.length; k++) {
-        if (owner[k] !== undefined || j.steps[k].action === "elsewhere") continue
-        for (var m = 0; m < here.length; m++) {
-          if (here[m]["class"] === j.pattern.places[k]["class"] && !used[here[m].address]) { owner[k] = here[m].address; used[here[m].address] = true; break }
-        }
-      }
+      var onWorkspace = engine.windowsHere(engine.windowsOf(out, code) || [], j.ws)
+      var owner = Patterns.fill(j.steps, j.pattern.places, onWorkspace)
+      // Only tiled windows are swapped into place.
+      var here = onWorkspace.filter(function(w) { return !w.floating })
       // An automatic opening that changed nothing leaves the windows as the
       // user arranged them (Every visit would otherwise undo their swaps).
       var changed = j.steps.some(function(s) { return s.action === "bring" || s.action === "launch" })
