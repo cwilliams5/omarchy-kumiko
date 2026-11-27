@@ -688,8 +688,13 @@ and should have been). Setting names are his drafts, "not golden tablets".
     pattern of the derived name. Fix: a unique derived name.
   - [x] R31 medium, plausible (S2-6) Title changes anywhere starve the
     opening's check (30 s openings). Fix: a throttle, not a restart.
-  - [ ] R32 medium (S2-7 = R11's question) One-window learning without
-    evidence: **Cody's call** (changes P2).
+  - [x] R32 medium (S2-7 = R11's question) One-window learning without
+    evidence. **Cody agreed (2026-11-26)** to the stricter rule: an app is
+    learned (and its window moved) only if starting it again raised the
+    window it has (focused, or marked urgent: `raised()` from
+    activewindowv2/urgent after the launches); a slow app is neither moved
+    nor learned, and its window still comes. Widget test (a stand-in app
+    whose second window comes 4 s late and raises nothing).
   - [x] R33 tests (F2-T1) R6's config error can hang the nested Hyprland
     (its error overlay); the harness has no timeouts and `waitidle` failures
     are ignored. Fix: errors without the overlay (`suppress_errors`),
@@ -726,7 +731,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
     reads as nothing is never saved over. R43: N1, N9, B1, B2, Q1, Q3 tested
     (each mutation killed); Q2 can't be tested offscreen (the widget has no
     window, so its monitor is the focused one), with R22's second-instance
-    gap. R32 stays Cody's call. Round 2's weight: see the commit.
+    gap. R32 built with Cody's agreement. Round 2's weight: see the commit.
   - Accepted (rare or design, with reasons): S2-9 kumiko-keep has no owner
     check (a crash, or a plugin disabled while the shell was down, then a
     reload: keep rules come back until logout); F2-L3 Kumiko mirrors

@@ -103,6 +103,9 @@ case \$id in
   test-solo) if "$dir/bin/hyprctl" clients -j | grep -q '"class": "test-solo"'; then "$dir/bin/hyprctl" dispatch 'hl.dsp.focus({ window = "class:test-solo" })' >/dev/null; exit 0; fi ;&
   # An app that never opens a window (R2/R3: an opening cut off mid-way).
   test-ghost|test-void) ;;
+  # Slow to open a second window, and doesn't raise the first (an IDE
+  # opening a project): it must not be taken for a one-window app (R32).
+  test-slowtwin) ( sleep 4; "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id test-slowtwin --title slowtwin2 -e sh -c 'sleep 36000'\")" >/dev/null ) & ;;
   # The same app in two places (Q4): the second start opens 2 s after the first.
   test-twice) mkdir "$dir/twice.first" 2>/dev/null || sleep 2
     "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id test-twice --title twice-\$\$ -e sh -c 'sleep 36000'\")" >/dev/null ;;
@@ -113,7 +116,7 @@ chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 # Test apps, installed in the scratch HOME (the widget's DesktopEntries).
 mkdir -p "$nested_home/.local/share/applications"
-for app in alpha beta gamma solo ghost delta twice void; do
+for app in alpha beta gamma solo ghost delta twice void slowtwin; do
   printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
 done
 
@@ -1087,7 +1090,9 @@ check "R41: and no eval after the reload" "" "$(since "$mark" | grep -E '^hyprct
 # R37: an editor saving by rename (the file gone for a moment) resets nothing.
 editcfg '.names["1"] = "Home"'; settle 1
 mark=$(wc -l < "$dir/calls.txt")
-for _ in 1 2 3; do mv "$cfgfile" "$cfgfile~"; sleep 0.15; cp "$cfgfile~" "$cfgfile"; rm -f "$cfgfile~"; sleep 0.4; done; settle 1
+# Gone for half a second each time: long enough for the watcher to see it
+# missing, shorter than the second look Kumiko takes.
+for _ in 1 2 3; do mv "$cfgfile" "$cfgfile~"; sleep 0.5; cp "$cfgfile~" "$cfgfile"; rm -f "$cfgfile~"; sleep 1.2; done; settle 1
 check "R37: no name taken back, no name rules sent again" "" "$(since "$mark" | grep -E 'workspace.rename|workspace_rule' | head -1)"
 check "R37: workspace 1 still named" Home "$(nrun hyprctl workspaces -j | jq -r '.[] | select(.id == 1) | .name')"
 editcfg 'del(.names["1"])'
@@ -1116,6 +1121,9 @@ editcfg 'del(.patterns.Probe)'
 # R31: a window's title changing all the time doesn't hold an opening up.
 printf '#!/bin/sh\nwhile :; do printf "\\033]0;storm %%s\\007" "$(date +%%N)"; sleep 0.1; done\n' > "$nested_home/storm.sh"; chmod +x "$nested_home/storm.sh"
 nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-storm --title storm -e $nested_home/storm.sh\", { workspace = \"1\" })" >/dev/null; sleep 1.5
+t1a=$(nrun hyprctl clients -j | jq -r '[.[] | select(.class == "test-storm")][0].title'); sleep 0.35
+t1b=$(nrun hyprctl clients -j | jq -r '[.[] | select(.class == "test-storm")][0].title')
+check "R31 setup: the storm window's title keeps changing" yes "$([[ -n $t1a && $t1a != null && $t1a != "$t1b" ]] && echo yes || echo "no: '$t1a' '$t1b'")"
 editcfg '.patterns.Quick = {"opens": "manual", "places": [{"app": "test-beta", "class": "test-beta"}]}'
 ndispatch 'hl.dsp.focus({ workspace = "10" })'; settle
 t0=$(date +%s%N); ipc openPattern Quick >/dev/null; waitidle; t1=$(date +%s%N)
@@ -1159,6 +1167,17 @@ check "Q3: an unreadable file: a change isn't saved" false "$(ipc cycleDisplay)"
 chmod 644 "$cfgfile"
 check "Q3: and the file is as it was" yes "$(cmp -s "$cfgfile" "$dir/kumiko.json.keep" && echo yes || echo no)"
 settle 1
+
+# R32: an app that's only slow to open a second window (and doesn't raise the
+# first) is neither moved nor learned as one-window; its window still comes.
+editcfg '.oneWindowSeconds = 2 | .patterns.Slow = {"opens": "manual", "places": [{"app": "test-slowtwin", "class": "test-slowtwin"}]}'
+"$N" window slowtwin 3 >/dev/null
+ndispatch 'hl.dsp.focus({ workspace = "2" })'; settle
+ipc openPattern Slow >/dev/null; waitidle; settle
+check "R32: a slow app's open window wasn't moved" 3 "$(wsof slowtwin)"
+check "R32: nor learned as one-window" no "$(jq -r 'if ((.oneWindowApps // []) | index("test-slowtwin")) != null then "yes" else "no" end' "$cfgfile")"
+check "R32: and its new window came to the pattern's workspace" 2 "$(wsof slowtwin2)"
+editcfg 'del(.oneWindowSeconds) | del(.patterns.Slow)'
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

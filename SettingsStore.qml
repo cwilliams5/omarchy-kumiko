@@ -131,7 +131,7 @@ Item {
   property bool missingConfirmed: false
   Timer {
     id: missingCheck
-    interval: 400
+    interval: 1000
     onTriggered: {
       diskCheck.path = store.path
       diskCheck.reload()

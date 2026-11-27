@@ -354,7 +354,7 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   lists it, and what to do with an app open elsewhere. Open: plan
   (`PatternModel.plan`: here, bring, start, leave, missing; an app open
   elsewhere is started again by default, except a one-window app, which is
-  moved: learned when no new window comes and kept in `oneWindowApps`), the layout through
+  moved: learned when starting it again raised its open window (focused, or marked urgent) and no new one came, so a slow app is never taken for one and kept in `oneWindowApps`), the layout through
   `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
   app to start, the launches (Omarchy's way, argv), then once every place is
   filled (or 30 s) the claims off. In Kumiko's own layouts the places are

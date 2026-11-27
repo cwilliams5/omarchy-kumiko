@@ -24,7 +24,8 @@ apps are started (in Kumiko's own layouts they land straight in their
 places; in Hyprland's, a few swaps put them there at the end); an app already
 open on another workspace gets a fresh window (or is moved, or left: your
 choice), except apps that only ever have one window, like Signal, which are
-moved; Kumiko learns which those are. Nothing is ever closed, and nothing is
+moved; Kumiko learns which those are (started again, they only raise the
+window they have). Nothing is ever closed, and nothing is
 taken from another workspace unless the pattern asks; a window of yours in
 one of the pattern's places gives way to it, on the same workspace. An app
 can also be kept on its pattern's workspace: its new windows open there.

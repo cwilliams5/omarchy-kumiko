@@ -275,6 +275,7 @@ Item {
     job.showing = job.steps.some(function(s) { return s.action === "launch" || s.action === "bring" })
     if (job.showing) osd(host.translate("osdOpening").arg(job.name), job.steps.filter(function(s) { return s.action === "here" }).length, waiting(job).length)
     run(["true"], function() {
+      engine.job.launched = true
       for (var k = 0; k < launches.length; k++) Quickshell.execDetached(launches[k])
       if (engine.job.steps.some(function(s) { return s.action === "launch" && s.probe })) probeTimer.restart()
       deadlineTimer.interval = Math.max(1000, engine.job.deadline - Date.now())
@@ -347,6 +348,11 @@ Item {
         if (arrived) { used[arrived.address] = true; continue }
         var open = wins.filter(function(w) { return w.address === step.probe })
         if (!open.length) continue
+        // One window only if starting it again raised the window it has
+        // (focused it, or marked it urgent): what Signal and its kind do. An
+        // app that's only slow to open a second one did nothing of the sort,
+        // and is neither moved nor learned; its window may still come.
+        if (!step.raised) continue
         if (from.indexOf(open[0].workspace) === -1) from.push(open[0].workspace)
         step.action = "bring"
         step.address = step.probe
@@ -681,9 +687,17 @@ Item {
     open(assign[key], workspaceId, true)
   }
 
+  // A window raised after this opening started its apps: if it's the open
+  // window of an app being started again, that app showed what it has.
+  function raised(address) {
+    var a = address.replace(/^0x/, "")
+    for (var i = 0; i < job.steps.length; i++) if (job.steps[i].action === "launch" && job.steps[i].probe === a) job.steps[i].raised = true
+  }
+
   // Hyprland's events, from the widget.
   function event(name, data) {
     if (name === "workspacev2") visited(Number(String(data).split(",")[0]))
+    if (job && job.launched && (name === "activewindowv2" || name === "urgent")) raised(String(data))
     if (job && !job.finishing && (name === "openwindow" || name === "movewindowv2" || name === "closewindow" || name === "windowtitlev2") && !checkTimer.running) checkTimer.start()
     // After a config reload: reloaded(), once the widget knows whether the
     // Lua module came back.
