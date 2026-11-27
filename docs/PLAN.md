@@ -653,6 +653,78 @@ and should have been). Setting names are his drafts, "not golden tablets".
     Mutations (`tests/mutations.md`): 18 node/Lua, all killed; 11 in the
     widget test (288 checks), all killed (one survivor at first was
     redundant code, now removed).
+  Round 2 (2026-11-26, at 3e2c155): reports `kumiko-review2-safety.md` and
+  `-fit.md`, outside the repo (S2 = safety, F2 = fit). Verdicts: Lua safety
+  now the best of the 44 (checked against hyprctl's routing); failures in the
+  lifecycle around it. Mutations: S2 25/25 killed (node/Lua); F2 18/25
+  (survivors below). Areas found in both rounds (watch for a third: then
+  redesign, not patch): claims' lifecycle, settings-save integrity,
+  automatic evals.
+  - [ ] R24 **critical** (S2-1) The bar-entry migration overwrites an
+    existing kumiko.json: it runs before the file's first load
+    (`fileExists` still false) and `save` merges into `{}`. Plausible (a
+    Kumiko key in the bar entry), not on Cody's bar. Fix: remove the
+    migration (Kumiko's own entry never held Konospaces' settings; dead
+    since the new id), and `refreshFromDisk` marks the file as existing.
+  - [ ] R25 medium, common (F2-M1) Every visit to an empty named workspace
+    sends a rename (an eval: configerrors emptied) and flashes the number.
+    Fix: names as `default_name` workspace rules (verify they merge with
+    Omarchy's own rules first), re-added by the Lua module from a runtime
+    file like kumiko-keep; renames only for workspaces that exist.
+  - [ ] R26 medium (F2-M2) Stepper's wheel eats the panel's scrolling, and a
+    touchpad swipe runs it to an end. Fix: drop the wheel (buttons and arrow
+    keys remain).
+  - [ ] R27 medium, plausible (S2-2) An opening's claims take the user's own
+    new windows of an app already arrived. Fix: a place's claim goes off when
+    the place fills.
+  - [ ] R28 medium, rare (S2-3) Claims have no end of their own: a failed
+    off-eval, a crash, a wedged queue. Fix: names stay recorded until the
+    off-eval answers ok; the notifier sweeps stale claims when they lapse;
+    a watchdog on the command queue.
+  - [ ] R29 medium, plausible (S2-4) Patterns and keep rules ignore guests
+    after an unplug. Fix: no automatic opening on a number a guest holds;
+    keep rules dropped there, and a home id away follows its guest number.
+  - [ ] R30 medium (S2-5) `saveAssigned` overwrites another workspace's
+    pattern of the derived name. Fix: a unique derived name.
+  - [ ] R31 medium, plausible (S2-6) Title changes anywhere starve the
+    opening's check (30 s openings). Fix: a throttle, not a restart.
+  - [ ] R32 medium (S2-7 = R11's question) One-window learning without
+    evidence: **Cody's call** (changes P2).
+  - [ ] R33 tests (F2-T1) R6's config error can hang the nested Hyprland
+    (its error overlay); the harness has no timeouts and `waitidle` failures
+    are ignored. Fix: errors without the overlay (`suppress_errors`),
+    timeouts, `waitidle` as a check.
+  - [ ] R34 low (S2-8, F2-L2) A failed `clients -j` reads as "no windows":
+    duplicate launches, an empty pattern saved. Fix: fail closed.
+  - [ ] R35 low (S2-10, marketplace class) A pattern named `__proto__`.
+    Fix: refused by the allow-list; maps without a prototype.
+  - [ ] R36 low (S2-11) `next` passes the allow-list.
+  - [ ] R37 low (S2-12) A file briefly missing (an editor's rename-save)
+    resets everything to defaults. Fix: re-check before resetting.
+  - [ ] R38 low (F2-L0) An every-visit opening in Kumiko's layouts holds and
+    releases places when nothing changes (2 evals). The R12 rule, one door.
+  - [ ] R39 low (F2-L1) A failed pattern save says nothing. Fix: say so.
+  - [ ] R40 low (F2-L5) A Kumiko-layout pattern without the module writes
+    `lua:` into Omarchy's mode file. Fix: skip the layout then.
+  - [ ] R41 low (F2-L10) A failed module probe reads as "gone". Fix: keep
+    the last answer, retry once.
+  - [ ] R42 docs (F2-L6, L9, nits) Floating patterns restore apps not
+    positions; turning it off leaves the module loaded until uninstall;
+    review-notes (one Lua chunk in Workspaces.qml); SettingsPanel comment;
+    PATTERNS.md's design half vs As built; CLAUDE.md counts; warnings logged
+    once.
+  - [ ] R43 tests (F2 survivors) N1 guest labels, N9 capture rows, B1/B2
+    kumiko-layout's refusal and float paths, Q1 an opening's deadline, Q2
+    the focus step before a cycle from another bar, Q3 an unreadable file.
+  - Accepted (rare or design, with reasons): S2-9 kumiko-keep has no owner
+    check (a crash, or a plugin disabled while the shell was down, then a
+    reload: keep rules come back until logout); F2-L3 Kumiko mirrors
+    Omarchy's toggle steps (until upstream PR #19671); F2-L4 a plugin reload
+    is treated as off (two evals per plugin update; a teardown can't wait);
+    F2-L7 nested.sh starts its compositor with one dispatch to the desktop
+    (to keep it hidden; say so in the harness); F2-L8 IME input in
+    NameField and English refusal texts (zh-CN names by hand); plan IDs in
+    older comments (strip at release prep).
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)
