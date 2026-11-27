@@ -28,7 +28,9 @@ moved; Kumiko learns which those are. Nothing is ever closed, and nothing is
 taken from another workspace unless the pattern asks; a window of yours in
 one of the pattern's places gives way to it, on the same workspace. An app
 can also be kept on its pattern's workspace: its new windows open there.
-Omarchy's on-screen display shows the progress.
+Omarchy's on-screen display shows the progress. On a floating workspace a
+pattern brings back its apps, not where each window sat (Omarchy places
+floating windows itself).
 
 ## Keys
 
@@ -69,10 +71,13 @@ command for it.
 settings) turns Kumiko off and brings Omarchy's own workspace widget back.
 (Dragging the widget off the bar removes it without bringing the stock one
 back.) Kumiko takes back the window rules it added (keep here, and an
-opening's), and Omarchy's layout settings stay as they are. Two things
-linger: workspace names stay on workspaces that exist until they close or
-Hyprland restarts, and a workspace left on Grid, Columns or Rows falls back
-to Hyprland's default layout once the optional module is gone.
+opening's), and Omarchy's layout settings stay as they are. What lingers:
+workspace names stay on workspaces that exist until they close or Hyprland
+restarts; a disabled (not removed) plugin's folder is still there, so the
+optional Grid, Columns and Rows module and its resize keys stay loaded until
+you run `uninstall.sh` or remove the plugin; Kumiko's small runtime files
+stay until you log out; and a workspace left on Grid, Columns or Rows falls
+back to Hyprland's default layout once the module is gone.
 
 ## Optional: Grid, Columns and Rows
 

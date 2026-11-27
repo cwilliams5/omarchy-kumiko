@@ -184,16 +184,24 @@ function skipReason(pattern, here) {
 
 // "Keep here" (E5): one rule per kept place of each assigned pattern:
 // [{ name, cls, workspace, silent }]. Names kumiko-keep-<workspace>-<place>.
-function keepRules(assign, patterns) {
-  var rules = []
+// `guests` ({ currentId: homeId }, Omarchy's merged file): while a monitor is
+// unplugged, its workspaces sit on another under borrowed numbers. A number a
+// guest holds keeps no rules of its own (they'd send apps into someone
+// else's workspace), and a workspace that's away keeps its rules where it
+// sits now.
+function keepRules(assign, patterns, guests) {
+  var rules = [], away = {}
+  var own = function(o, k) { return Object.prototype.hasOwnProperty.call(o || {}, k) }
+  for (var current in guests || {}) if (own(guests, current)) away[String(guests[current])] = Number(current)
   var keys = Object.keys(assign || {}).sort(function(a, b) { return Number(a) - Number(b) })
   for (var i = 0; i < keys.length; i++) {
     var pattern = patterns[assign[keys[i]]]
-    if (!pattern) continue
+    if (!pattern || own(guests, keys[i])) continue
+    var target = own(away, keys[i]) ? away[keys[i]] : Number(keys[i])
     for (var j = 0; j < pattern.places.length; j++) {
       var place = pattern.places[j]
       if (place.keep === "follow" || place.keep === "quiet")
-        rules.push({ name: "kumiko-keep-" + keys[i] + "-" + (j + 1), cls: place["class"], workspace: Number(keys[i]), silent: place.keep === "quiet" })
+        rules.push({ name: "kumiko-keep-" + keys[i] + "-" + (j + 1), cls: place["class"], workspace: target, silent: place.keep === "quiet" })
     }
   }
   return rules
@@ -219,6 +227,21 @@ function saveOver(patterns, name, pattern) {
   }
   next[savedAs] = pattern
   return next
+}
+
+// A name for a new pattern from `base` that no pattern has yet (names ignore
+// case): "Code", else "Code 2", "Code 3"... within the 32 characters a name
+// may have.
+function uniqueName(patterns, base) {
+  var taken = {}
+  for (var key in patterns) if (Object.prototype.hasOwnProperty.call(patterns, key)) taken[key.toLowerCase()] = true
+  if (!taken[String(base).toLowerCase()]) return base
+  for (var n = 2; n < 100; n++) {
+    var suffix = " " + n
+    var name = Array.from(String(base)).slice(0, 32 - suffix.length).join("") + suffix
+    if (!taken[name.toLowerCase()]) return name
+  }
+  return ""
 }
 
 // The keep rules for Kumiko's Lua module (hypr/kumiko.lua reads them at each

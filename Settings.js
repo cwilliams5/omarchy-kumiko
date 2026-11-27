@@ -153,6 +153,10 @@ function nameProblem(name) {
   if (/^[0-9+\-~]/.test(name)) return "starts with a digit, +, - or ~ (Hyprland would read it as a number)"
   if (/^(special|name:|empty|prev|previous)/i.test(name)) return "starts with a word Hyprland reads as a selector"
   if (/^[erm][+\-~]/i.test(name)) return "looks like a relative selector (e+1, r-1, m~1)"
+  if (/^next$/i.test(name)) return "is a word Hyprland reads as a selector"
+  // Names are keys of plain objects (patterns): these would be the object's
+  // own machinery, not a name.
+  if (/^(__proto__|constructor|prototype)$/.test(name)) return "is a word Kumiko can't use as a name"
   return ""
 }
 function isWorkspaceKey(key) { return /^[1-9][0-9]?$/.test(key) || key === "100" }
@@ -428,13 +432,11 @@ function read(text) {
 // edited pattern keeps the fields Kumiko doesn't know, and a refused entry
 // stays unless the change sets that key itself.
 function merge(raw, changes, settings) {
-  var out = {}
+  var out = Object.create(null)
   for (var key in raw) if (has(raw, key)) out[key] = raw[key]
   for (var name in changes) {
     if (!has(changes, name)) continue
     if (changes[name] === undefined) { delete out[name]; continue }
-    // Only a Konospaces bar entry's migration brings the old key in.
-    if (name === "displayMode" && has(LEGACY_DISPLAY_MODES, changes[name])) { out[name] = changes[name]; continue }
     if (valid(name, changes[name]) === undefined) return null
     var type = SPEC[name].type
     out[name] = settings && (type === "names" || type === "patterns" || type === "assign")
@@ -447,7 +449,7 @@ function sameValue(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
 function keepAsWritten(written, read, changed, patterns) {
   if (!isPlainObject(written)) return changed
   read = isPlainObject(read) ? read : {}
-  var out = {}
+  var out = Object.create(null)
   for (var key in changed) {
     if (!has(changed, key)) continue
     if (has(written, key) && has(read, key) && sameValue(changed[key], read[key])) { out[key] = written[key]; continue }
@@ -465,18 +467,6 @@ function keepAsWritten(written, read, changed, patterns) {
 }
 
 function serialize(raw) { return JSON.stringify(raw, null, 2) + "\n" }
-
-// What a Konospaces-era bar entry (shell.json) held that Kumiko keeps: only
-// known keys with good values. {} when there's nothing to bring over.
-function fromBarEntry(entry) {
-  var out = {}
-  if (!isPlainObject(entry)) return out
-  for (var key in SPEC) {
-    if (has(entry, key) && valid(key, entry[key]) !== undefined) out[key] = entry[key]
-  }
-  if (has(entry, "displayMode") && has(LEGACY_DISPLAY_MODES, entry.displayMode)) out.displayMode = entry.displayMode
-  return out
-}
 
 // The next value of a choice, wrapping (a toggle flips).
 function nextValue(key, current) {

@@ -22,6 +22,10 @@ assert.equal(pat.layout, 'lua:kumiko-columns');
 assert.deepEqual(pat.weights, { cols: [1.2, 0.8] }, "a Kumiko layout's sizes are kept");
 assert.equal(pat.alreadyOpen, 'new', 'a new pattern starts another (Cody)');
 assert.equal(clean(P.capture([win('a', 'x', 0, 0, 10, 10)], 'dwindle', { cols: [1, 2] })).weights, undefined, 'no sizes for a Hyprland layout');
+// Reading order groups windows whose tops differ a little into one row (fit
+// review 2, N9): left to right, not by the few pixels of a top.
+assert.deepEqual(clean(P.capture([win('r', 'right', 960, 0, 960, 1080), win('l', 'left', 0, 6, 960, 1074)], 'dwindle', {})).places.map(p => p.class), ['left', 'right']);
+assert.deepEqual(clean(P.capture([win('b', 'below', 0, 600, 1920, 480), win('t', 'top', 300, 0, 1000, 590)], 'dwindle', {})).places.map(p => p.class), ['top', 'below'], 'a real second row stays second');
 assert.deepEqual(clean(P.capture([], 'master', {})), { alreadyOpen: 'new', places: [], layout: 'master' }, 'nothing there: an empty pattern');
 assert.equal(clean(P.capture([win('a', '', 0, 0, 10, 10)], '', {})).places.length, 0, 'a window without a class is skipped');
 // a captured pattern reads back as a valid one
@@ -188,7 +192,33 @@ assert.equal(W.layoutFrom(modeFile('lua:other'), '', 'lua:other'), 'dwindle', 'a
 // The module, from Hyprland's binds (not an eval)
 assert.equal(W.moduleLoaded(JSON.stringify([{ description: 'x' }, { description: 'Kumiko: resize in Grid, Columns or Rows' }])), true);
 assert.equal(W.moduleLoaded(JSON.stringify([{ description: 'Kumiko' }])), false);
-assert.equal(W.moduleLoaded('not json'), false);
-assert.equal(W.moduleLoaded('{"description": "Kumiko: resize in Grid, Columns or Rows"}'), false, 'a list only');
+assert.equal(W.moduleLoaded('not json'), null, 'no usable answer is not "not loaded"');
+assert.equal(W.moduleLoaded(''), null);
+assert.equal(W.moduleLoaded('{"description": "Kumiko: resize in Grid, Columns or Rows"}'), null, 'a list only');
+assert.equal(W.moduleLoaded('[]'), false, 'an empty list: not loaded');
+
+// --- R30: a derived name never lands on an existing pattern
+assert.equal(P.uniqueName({ Main: {} }, 'Code'), 'Code');
+assert.equal(P.uniqueName({ code: {}, 'Code 2': {} }, 'Code'), 'Code 3', 'names ignore case');
+assert.equal(Array.from(P.uniqueName({ ['x'.repeat(32)]: {} }, 'x'.repeat(32))).length, 32, 'still within 32 characters');
+// --- R29: keep rules and guests (an unplugged monitor's workspaces)
+{
+  const pats = { A: { places: [{ class: 'a', keep: 'quiet' }] }, B: { places: [{ class: 'b', keep: 'follow' }] } };
+  const rules = guests => clean(P.keepRules({ 2: 'A', 11: 'B' }, pats, guests)).map(r => r.name + '@' + r.workspace);
+  assert.deepEqual(rules({}), ['kumiko-keep-2-1@2', 'kumiko-keep-11-1@11']);
+  assert.deepEqual(rules({ 2: 11 }), ['kumiko-keep-11-1@2'], '11 sits on 2 now: its rules follow it, and 2 (held by a guest) keeps none');
+  assert.deepEqual(rules(undefined), ['kumiko-keep-2-1@2', 'kumiko-keep-11-1@11']);
+}
+
+// --- R25: names as default_name workspace rules
+assert.equal(W.nameRules({ 1: 'Main' }, {}), 'hl.workspace_rule({ workspace = "1", default_name = "Main" })');
+assert.equal(W.nameRules({ 1: 'Main' }, { 1: 'Old', 4: 'Gone' }),
+  'hl.workspace_rule({ workspace = "1", default_name = "Main" }); hl.workspace_rule({ workspace = "4", default_name = "4" })', 'a name taken away: born with its number again');
+assert.equal(W.nameRules({}, {}), '');
+assert.ok(!W.nameRules({ 2: 'a/--batch;eval x=1' }, {}).includes('/'), 'no "/" (hyprctl routing)');
+assert.equal(W.namesFile({ 11: 'Desk', 1: 'Main' }), '# Kumiko: workspace names, added by hypr/kumiko.lua at each config load\n1\tMain\n11\tDesk\n');
+assert.equal(W.namesFile({ 1: 'a\nb', 2: 'c\td', x: 'e' }).split('\n').length, 2, 'no control characters, workspace numbers only');
+assert.deepEqual(clean(W.parseNamesFile(W.namesFile({ 1: 'Main', 3: '研发 🦉' }))), { 1: 'Main', 3: '研发 🦉' });
+assert.deepEqual(clean(W.parseNamesFile('1\tok\n0\tzero\nx\ty\n2\t\n')), { 1: 'ok' });
 
 console.log('Pattern model and dispatch tests passed');

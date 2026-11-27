@@ -1,5 +1,11 @@
 # Patterns: design
 
+> The sections up to "As built" are the design as first drawn (2026-11-24),
+> kept for the reasons behind it. Where they differ, **"As built" is what
+> Kumiko does**: an app open elsewhere is started again by default (not
+> brought), patterns are saved from the layout menu, gaps were left out, and
+> one-window apps are learned (not a fixed list).
+
 Decided with Cody, 2026-11-24 (phase E of `docs/PLAN.md`). A **pattern** is a
 workspace's arrangement saved for reuse: its layout and spacing, and the app
 in each place. Kumiko craftsmen give their patterns names (asanoha, goma); so

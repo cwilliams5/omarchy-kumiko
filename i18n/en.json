@@ -201,5 +201,6 @@
   "help.pageSpacing": "Icon size, and the space between and around icons and workspaces, in order: icon size, icon spacing, workspace spacing, padding, pill padding, name to icons.",
   "help.pageGroup": "Set once, mostly. Esc goes back.",
   "osdStopped": "Stopped opening %1",
-  "settingsIgnored": "kumiko.json has %1 entries Kumiko can't use: they stay in the file as written (which, below)"
+  "settingsIgnored": "kumiko.json has %1 entries Kumiko can't use: they stay in the file as written (which, below)",
+  "patternNotOpened": "Couldn't open %1: Hyprland didn't list its windows"
 }

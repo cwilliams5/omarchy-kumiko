@@ -12,8 +12,8 @@ import "PatternModel.js" as Patterns
 // `omarchy-shell kumiko settings`. Every row saves to ~/.config/omarchy/
 // kumiko.json through the widget's SettingsStore, never to the bar entry.
 // Built from Omarchy's own kit (KeyboardPanel, ButtonGroup, ToggleSwitch,
-// NumberField, Button; names in Kumiko's own NameField, not a native text
-// input), like the layout menu.
+// Button), with Kumiko's own NameField and Stepper for names and numbers (no
+// native text input), like the layout menu.
 //
 // Pages: the main one (the bar, one row per workspace, the look, the
 // windows, colour, spacing, and Patterns ›), a workspace's (its name and

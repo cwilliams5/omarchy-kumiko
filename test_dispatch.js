@@ -118,6 +118,7 @@ for (const text of slashy) {
     policy.focusWorkspace({ id: 2, name: '2' }, 0, text, 'special:' + text),
     policy.focusWorkspace({ id: -98, name: text }, 0, 'eDP-1', ''),
     policy.toggleOverlay('special:' + text, text),
+    policy.focusMonitor(text),
     policy.restoreWindow('0xabc', 4, 'special:' + text),
     policy.focusWindow('0xabc', 'special:' + text),
     policy.windowRule('kumiko-keep-2-1', text, 2, false),
@@ -162,7 +163,7 @@ for (const ch of ['研', '🦉', 'é']) {
   const bin = path.join(tmp, 'bin'), log = path.join(tmp, 'calls.log');
   fs.mkdirSync(bin);
   const stub = (name, body) => { fs.writeFileSync(path.join(bin, name), '#!/bin/sh\necho "' + name + ' $*" >> "' + log + '"\n' + (body || '') + '\nexit 0\n'); fs.chmodSync(path.join(bin, name), 0o755); };
-  stub('hyprctl', '[ "$1" = eval ] && echo ok');
+  stub('hyprctl', '[ "$1" = eval ] && echo "${STUB_EVAL:-ok}"\n[ "$1" = plugin ] && echo "${STUB_PLUGINS:-[]}"');
   stub('omarchy-shell'); stub('omarchy-restart-hyprctl');
   stub('omarchy-hyprland-workspace-layout-default', 'echo dwindle');
   const env = { PATH: bin + ':/usr/bin:/bin', HOME: tmp, XDG_STATE_HOME: path.join(tmp, 'state') };
@@ -180,6 +181,20 @@ for (const ch of ['研', '🦉', 'é']) {
   assert.equal(fs.readFileSync(file, 'utf8'), 'o.workspace_mode({ workspace = "3", mode = "master" })\n', 'Omarchy\'s mode file, as its toggle writes it');
   assert.equal(layout('3', 'dwindle'), 0);
   assert.equal(fs.existsSync(file), false, 'the default layout: no file (it follows the default)');
+  // Hyprland refusing it (fit review 2, B1): no mode file, a failure.
+  env.STUB_EVAL = 'error: something';
+  assert.equal(layout('4', 'master'), 1, 'refused: exit 1');
+  assert.equal(fs.existsSync(path.join(tmp, 'state/omarchy/workspace-layouts/4.lua')), false, 'and nothing saved');
+  delete env.STUB_EVAL;
+  // The first float loads Omarchy's title bars if they aren't (B2), as its toggle does.
+  fs.rmSync(log, { force: true });
+  assert.equal(layout('5', 'floating'), 0);
+  assert.ok(calls().includes('omarchy-restart-hyprctl'), 'no hyprbars: Omarchy reloads to load them');
+  fs.rmSync(log, { force: true });
+  env.STUB_PLUGINS = '[{"name": "hyprbars"}]';
+  assert.equal(layout('6', 'floating'), 0);
+  assert.ok(!calls().includes('omarchy-restart-hyprctl'), 'hyprbars there: nothing more');
+  delete env.STUB_PLUGINS;
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

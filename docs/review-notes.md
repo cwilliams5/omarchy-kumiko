@@ -22,7 +22,7 @@ refused otherwise before anything runs (tested with hostile modes in
 | Workspace ids, slots | Hyprland (numbers) | `Number()`; slots are 1-10 |
 | Window addresses | Hyprland | must match `^(0x)?[0-9a-f]{1,16}$` or nothing is sent (`isAddress`) |
 | Monitor names, special and `name:` workspace names | Hyprland | `luaQuote` |
-| Workspace names | the user's own `~/.config/omarchy/kumiko.json` | `Settings.readNames`, an allow-list, first: 1-32 characters, no control characters, no `"` or `\`, nothing Hyprland could read as a selector (a leading digit, `+`, `-`, `~`, `special`, `name:`, `empty`, `prev`, `e+1`-style); refused names are dropped with a warning, never repaired. Then `luaQuote` (`renameDispatch`) |
+| Workspace names | the user's own `~/.config/omarchy/kumiko.json` | `Settings.readNames`, an allow-list, first: 1-32 characters, no control characters, no `"` or `\`, nothing Hyprland could read as a selector (a leading digit, `+`, `-`, `~`, `special`, `name:`, `empty`, `prev`, `next`, `e+1`-style; nor `__proto__`, `constructor` or `prototype`, which would be an object's own machinery as a pattern name); refused names are kept in the file but never used, with a warning on the settings panel. Then `luaQuote` (`renameDispatch`, and `nameRules`: `default_name` workspace rules) |
 | Pattern names | the user's own `kumiko.json` | the same allow-list as workspace names (`Settings.readPatterns`); they never reach Lua at all, only the settings file |
 | Window classes in patterns ("keep here" and the short-lived claims when a pattern starts an app) | captured from Hyprland, stored in the user's own `kumiko.json` | `Settings.readPatterns` first (1-256 characters, no control characters); then only inside a window rule's `match`, as an exact regex: every regex metacharacter escaped (`escapeRegex`), then `luaQuote` (`windowRule`). Rule names are Kumiko's own (`kumiko-keep-<n>-<n>`, `kumiko-claim-<n>-<n>`, checked by pattern) |
 | Window classes while a pattern opens in Kumiko's layouts (reserved places) | the pattern in the user's own `kumiko.json` | the same check as above, then `luaQuote` as plain Lua strings (`reserveCall`), which `hypr/kumiko.lua` only compares with `==` against a window's class; at most 16, each 1-256 characters |
@@ -95,6 +95,9 @@ has reloads paused.
   patterns, never run), `kumiko-rules` (the names of the rules Kumiko added,
   to turn off ones no longer wanted; a claim's line has when it was added),
   `kumiko-opened` (workspaces whose pattern opened this session),
+  `kumiko-names` (the workspace names, `<id><TAB><name>`, which
+  `hypr/kumiko.lua` adds as `default_name` workspace rules at each config
+  load: data, never run; emptied when Kumiko is turned off),
   `kumiko-keep` (the keep-here rules, `name<TAB>workspace<TAB>0|1<TAB>class`,
   which `hypr/kumiko.lua` re-adds at each config reload: the classes are
   parsed as data and escaped for the rule's regex, never run; emptied when

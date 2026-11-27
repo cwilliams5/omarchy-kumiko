@@ -26,9 +26,10 @@ in pages, key hooks). **Cody's manual tests of all of it passed
 marketplace comes after F.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
-`lua tests/layouts.test.lua` (126), `tests/install.sh` (20),
-`tests/widget.test.sh` (256, about 5 minutes), `tests/layouts.nested.sh`
+`lua tests/layouts.test.lua` (138), `tests/install.sh` (23),
+`tests/widget.test.sh` (300+, about 7 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
+`tests/mutations.md`: the planted regressions each round re-runs.
 
 ## What Kumiko is
 
@@ -228,10 +229,13 @@ Omarchy facts behind each answer.
     errors" relies on. So never one to read state: not on a workspace switch
     (the layout comes from files and the workspace list), not to find the Lua
     module (`hyprctl binds`), not for an unrelated setting (keep rules are
-    sent only when they change), and not after a config reload when the
-    module is loaded (it re-adds the keep rules itself). What remains acts:
-    a click, a pattern opening, keep rules added or changed, and, without the
-    module, the keep rules re-added after a reload.
+    sent only when they change), not on a visit to an empty named workspace
+    (names are `default_name` rules), and not after a config reload when the
+    module is loaded (it re-adds the keep rules and names itself). What
+    remains acts: a click, a pattern opening or saved (capture reads sizes
+    with a `repl`), keep rules or names added or changed, a rename of a
+    workspace that exists, and, without the module, the rules re-added after
+    a reload.
 
 ## How it works, in one screen
 
@@ -326,9 +330,15 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   set. Nothing is ever written to `shell.json`.
 - **Names** (B1, B2): `names` in `kumiko.json`, by workspace number
   (`{ "1": "Main" }`; a second monitor's are 11-20). `Settings.readNames`
-  checks them (the allow-list in `docs/review-notes.md`); the notifying bar
-  renames Hyprland's workspaces to them (`Policy.renames`, one dispatch),
-  at start, on `createworkspacev2`/`renameworkspace`/`changeworkspaceid`/
+  checks them (the allow-list in `docs/review-notes.md`). They're given to
+  Hyprland as `default_name` workspace rules, so a workspace is born with
+  its name (no rename, no number shown first): sent with one eval when they
+  differ from the shared record `kumiko-names` (runtime folder), which the
+  Lua module re-adds at each config load (`Policy.namesFile`/`nameRules`,
+  `syncNameRules`; verified to merge with Omarchy's own rules for the same
+  workspace). The notifying bar still renames workspaces that exist with
+  another name (`Policy.renames`, one dispatch): at start, on
+  `createworkspacev2`/`renameworkspace`/`changeworkspaceid`/
   `moveworkspacev2`/monitor changes/`configreloaded`, and when they change.
   Empty workspaces show their name from the settings. A workspace visiting
   from an unplugged monitor (Omarchy's `monitor-workspaces-merged` file, both
@@ -448,6 +458,11 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   requests (`binds -j`, `workspaces -j`, `clients -j`) don't clear it.
 - **A request of exactly k × 1023 bytes** stalls Hyprland's IPC for 5 s (it
   reads 1023 bytes at a time and waits after a full read): pad.
+- **`hl.workspace_rule({ workspace, default_name })` merges** with
+  Omarchy's own rules for that workspace (its layout mode, its monitor
+  block): checked in the nested Hyprland, both orders. A plain focus by id
+  still creates a workspace on the current monitor; Omarchy's
+  `o.workspaces.focus` puts it on its own.
 - Omarchy's `Ui/TextField` is a QtQuick Controls `TextField`, and its
   `NumberField` an editable `SpinBox` with a `TextInput` inside: both native
   text inputs, which Qt 6.12 fills from the clipboard by itself and the
@@ -474,6 +489,11 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   DesktopEntries would read his real apps). Apps a pattern starts go through
   a `uwsm-app` stand-in that opens a window in the nested Hyprland only.
   Offscreen nothing can take focus: test focus wiring by its flag.
+  Seams: `KUMIKO_CLAIM_SECONDS` (the harness uses 8) puts an opening's
+  deadline and a claim's lapse in reach; a file `fail-once-<x>` in the temp
+  folder holding text makes the next `hyprctl` call containing it fail as a
+  timeout would. The nested Hyprland runs with `suppress_errors` (a config
+  error's overlay once hung it) and every command under `timeout`.
   `KEEP=1 tests/widget.test.sh` leaves the temp folder (`qs.log`,
   `calls.txt`) and the nested Hyprland running (`tests/nested.sh stop`).
 - **Hyprland behavior by hand:** `tests/nested.sh start|run|eval|window|stop`

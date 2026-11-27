@@ -54,6 +54,10 @@ assert.equal(policy.label(ws(11, '11', 'B'), 1), '1');
 assert.equal(policy.label(ws(20, '20', 'B'), 1), '0');
 assert.equal(policy.label(ws(10, '10'), 0), '0');
 assert.equal(policy.label(ws(-1300, 'design'), 0), 'design');
+// A guest (another monitor's workspace, numbered in its block) shows its own
+// number, not this monitor's slot (fit review 2, N1).
+assert.equal(policy.label(ws(13, '13', 'A'), 0), '13');
+assert.equal(policy.label(ws(13, 'Desk', 'A'), 0, true), 'Desk', 'a guest with a name: the name, never a slot');
 assert.equal(policy.kind('floating'), 'regular');
 assert.equal(policy.kind('special:minimized-copy'), 'overlay');
 assert.equal(policy.label(ws(-98, 'special:qconsole'), 0), '>_');

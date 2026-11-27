@@ -235,6 +235,9 @@ function focusWorkspace(workspace, localBlock, monitorName, activeSpecial) {
   return chunk(closeSpecial(activeSpecial).concat([step]))
 }
 
+// Focus a monitor (a click on another monitor's bar acts there).
+function focusMonitor(monitorName) { return "hl.dsp.focus({ monitor = " + luaQuote(monitorName) + " })" }
+
 function toggleOverlay(name, monitorName) {
   return chunk(["hl.dsp.focus({ monitor = " + luaQuote(monitorName) + " })",
     "hl.dsp.workspace.toggle_special(" + luaQuote(String(name).slice(8)) + ")"])
@@ -323,12 +326,13 @@ function layoutFrom(fileText, defaultText, tiled) {
 
 // Whether Kumiko's Lua module is loaded, from `hyprctl binds -j` (not an
 // eval): it registers its resize keys every time it loads, and a config
-// reload without it leaves none.
+// reload without it leaves none. null when the answer isn't a list (no
+// answer is not "not loaded").
 var MODULE_BIND = "Kumiko: resize in Grid, Columns or Rows"
 function moduleLoaded(bindsJson) {
   var list
-  try { list = JSON.parse(String(bindsJson || "")) } catch (error) { return false }
-  if (!Array.isArray(list)) return false
+  try { list = JSON.parse(String(bindsJson || "")) } catch (error) { return null }
+  if (!Array.isArray(list)) return null
   return list.some(function(b) { return b && b.description === MODULE_BIND })
 }
 
@@ -383,6 +387,45 @@ function renameDispatch(list) {
     steps.push("hl.dsp.workspace.rename({ workspace = " + luaQuote(String(id)) + ", name = " + luaQuote(String(list[i].name)) + " })")
   }
   return steps.length ? chunk(steps) : ""
+}
+
+// Names as Hyprland workspace rules (`default_name`): a workspace is born with
+// its name, so visiting an empty named workspace needs no rename (an eval)
+// and never shows its number first. The record of what Hyprland has is the
+// runtime file kumiko-names ("<id>\t<name>" lines; names have no control
+// characters), which hypr/kumiko.lua re-adds at each config load.
+function namesFile(wanted) {
+  var keys = Object.keys(wanted || {}).filter(function(k) { return /^[1-9][0-9]{0,2}$/.test(k) })
+    .sort(function(a, b) { return Number(a) - Number(b) })
+  var lines = ["# Kumiko: workspace names, added by hypr/kumiko.lua at each config load"]
+  for (var i = 0; i < keys.length; i++) {
+    var name = String(wanted[keys[i]])
+    if (name !== "" && !/[\u0000-\u001f\u007f]/.test(name)) lines.push(keys[i] + "\t" + name)
+  }
+  return lines.join("\n") + "\n"
+}
+function parseNamesFile(text) {
+  var out = {}
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var m = /^([1-9][0-9]{0,2})\t([^\u0000-\u001f\u007f]+)$/.exec(lines[i])
+    if (m) out[m[1]] = m[2]
+  }
+  return out
+}
+// The Lua for `hyprctl eval` that gives Hyprland `wanted`'s names as rules, and
+// takes back those only in `previous` (named after their number again).
+function nameRules(wanted, previous) {
+  var steps = [], seen = {}
+  var keys = Object.keys(wanted || {}).concat(Object.keys(previous || {}))
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i]
+    if (seen[key] || !/^[1-9][0-9]{0,2}$/.test(key)) continue
+    seen[key] = true
+    var name = Object.prototype.hasOwnProperty.call(wanted || {}, key) ? String(wanted[key]) : key
+    steps.push("hl.workspace_rule({ workspace = " + luaQuote(key) + ", default_name = " + luaQuote(name) + " })")
+  }
+  return steps.join("; ")
 }
 
 // Omarchy's merged file: "<current id>\t<home id>\t<monitor identity>" for

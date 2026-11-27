@@ -173,7 +173,6 @@ BarWidget {
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   SettingsStore {
     id: settingsStore
-    barEntry: root.settings
     // One bar notifies about a broken file: the first monitor's by name.
     notifier: root.monitorName !== "" && root.monitorName === Hyprland.monitors.values.map(function(m) { return m.name }).sort()[0]
   }
@@ -211,6 +210,9 @@ BarWidget {
     if (name) return patternEngine.capture(name, activeWorkspaceId)
     var own = (settingsStore.settings.names || {})[String(activeWorkspaceId)] || ""
     name = own && !SettingsModel.nameProblem(own) ? own : strings.t("workspace").arg(Policy.slot(activeWorkspaceId) === 10 ? 0 : Policy.slot(activeWorkspaceId))
+    // Never over another workspace's pattern that has this name already.
+    name = Patterns.uniqueName(settingsStore.settings.patterns || {}, name)
+    if (!name) return strings.t("patternNotSaved")
     var id = activeWorkspaceId
     return patternEngine.capture(name, id, function() { root.assignPattern(id, name) })
   }
@@ -348,7 +350,7 @@ BarWidget {
   // monitor, which Quickshell keeps from its events, not a possibly stale
   // monitor description.
   readonly property bool monitorFocused: !Hyprland.focusedMonitor || Hyprland.focusedMonitor.name === monitorName
-  function focusThisMonitor() { return Policy.hyprctl("dispatch", "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })") }
+  function focusThisMonitor() { return Policy.hyprctl("dispatch", Policy.focusMonitor(monitorName)) }
   function selectWorkspace(workspace) {
     if (!monitorName) return
     var type = Policy.kind(workspace.name)
@@ -393,14 +395,21 @@ BarWidget {
     id: luaProbe
     property bool afterReload: false
     command: ["timeout", "3", "hyprctl", "binds", "-j"]
+    property int tries: 0
     stdout: StdioCollector {
       onStreamFinished: {
-        root.luaLayouts = Policy.moduleLoaded(text)
+        var loaded = Policy.moduleLoaded(text)
+        // No usable answer (Hyprland busy, a timeout): asked once more, then
+        // the last answer stands.
+        if (loaded === null && luaProbe.tries === 0) { luaProbe.tries = 1; luaRetry.restart(); return }
+        luaProbe.tries = 0
+        if (loaded !== null) root.luaLayouts = loaded
         root.luaProbed = true
-        if (luaProbe.afterReload) { luaProbe.afterReload = false; patternEngine.reloaded(root.luaLayouts) }
+        if (luaProbe.afterReload) { luaProbe.afterReload = false; patternEngine.reloaded(root.luaLayouts); root.namesReloaded(root.luaLayouts) }
       }
     }
   }
+  Timer { id: luaRetry; interval: 1000; onTriggered: if (!luaProbe.running) luaProbe.running = true }
   function probeLua(afterReload) {
     if (afterReload) luaProbe.afterReload = true
     if (!luaProbe.running) luaProbe.running = true
@@ -579,6 +588,7 @@ BarWidget {
   function applyNames() {
     if (!settingsStore.notifier) return
     if (renameProcess.running) { renameProcess.again = true; return }
+    syncNameRules()
     var list = Policy.renames(workspaceSnapshot, wantedNames, appliedNames, guests)
     // A name no longer wanted is put back in this pass, or its workspace is
     // gone and the name with it: what Kumiko has set is now just the wanted.
@@ -593,6 +603,34 @@ BarWidget {
     renameProcess.running = true
   }
   Timer { id: namesTimer; interval: 60; onTriggered: root.applyNames() }
+  // The names as `default_name` workspace rules, so a workspace is born with
+  // its name (Policy.namesFile). Sent only when they differ from the record
+  // in kumiko-names, which Kumiko's Lua module re-adds at each config load;
+  // after a reload without the module they're sent again (`namesLost`).
+  readonly property string runtimeDir: patternEngine.instanceDir
+  property bool namesLost: false
+  FileView { id: namesCheck; blockAllReads: true; printErrors: false }
+  FileView { id: namesRecord; path: root.runtimeDir ? root.runtimeDir + "/kumiko-names" : ""; printErrors: false }
+  function syncNameRules() {
+    var record = Policy.namesFile(wantedNames)
+    var current = ""
+    if (runtimeDir) { namesCheck.path = runtimeDir + "/kumiko-names"; namesCheck.reload(); current = namesCheck.text() }
+    if (!namesLost && current === record) return
+    var lua = Policy.nameRules(wantedNames, namesLost ? {} : Policy.parseNamesFile(current))
+    namesLost = false
+    var argv = Policy.hyprctl("eval", lua)
+    if (argv.length) Quickshell.execDetached(["timeout", "5"].concat(argv))
+    if (runtimeDir) namesRecord.setText(record)
+  }
+  function namesReloaded(moduleLoaded) {
+    if (!moduleLoaded && Object.keys(wantedNames || {}).length) namesLost = true
+    namesTimer.restart()
+  }
+  // Turned off: the module mustn't name new workspaces at the next reload.
+  // (Names already given stay until their workspace closes.)
+  Component.onDestruction: {
+    if (settingsStore.notifier && runtimeDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", runtimeDir + "/kumiko-names"])
+  }
   Process {
     id: renameProcess
     property bool again: false

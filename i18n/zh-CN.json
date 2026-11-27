@@ -145,5 +145,6 @@
   "pageIcons": "图标",
   "pageSpacing": "大小与间距",
   "osdStopped": "已停止打开 %1",
-  "settingsIgnored": "kumiko.json 中有 %1 项无法使用：已原样保留在文件中（详见下方）"
+  "settingsIgnored": "kumiko.json 中有 %1 项无法使用：已原样保留在文件中（详见下方）",
+  "patternNotOpened": "无法打开 %1：Hyprland 未列出其窗口"
 }

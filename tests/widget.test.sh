@@ -64,6 +64,13 @@ if [[ \${HYPRLAND_INSTANCE_SIGNATURE:-} != "$nested_sig" ]]; then
   echo "REFUSED hyprctl \$*" >> "$dir/calls.txt"
   exit 1
 fi
+# A one-shot fault: a file fail-once-<n> holding text the call contains makes
+# that call fail as a timeout would (Hyprland busy, a hung request).
+for f in "$dir"/fail-once-*; do
+  [ -e "\$f" ] || continue
+  pat=\$(cat "\$f")
+  case "\$*" in *"\$pat"*) rm -f "\$f"; echo "FAULT hyprctl \$*" >> "$dir/calls.txt"; exit 124 ;; esac
+done
 out=\$(/usr/bin/hyprctl "\$@" 2>&1); code=\$?
 printf '%s\\n' "\$out"
 case "\$out" in error*|*"Bad workspace"*|*"rror:"*) echo "REPLY-ERROR \$* -> \$out" >> "$dir/calls.txt" ;; esac
@@ -95,7 +102,7 @@ case \$id in
   # A one-window app: started again, it only shows the window it has.
   test-solo) if "$dir/bin/hyprctl" clients -j | grep -q '"class": "test-solo"'; then "$dir/bin/hyprctl" dispatch 'hl.dsp.focus({ window = "class:test-solo" })' >/dev/null; exit 0; fi ;&
   # An app that never opens a window (R2/R3: an opening cut off mid-way).
-  test-ghost) ;;
+  test-ghost|test-void) ;;
   # The same app in two places (Q4): the second start opens 2 s after the first.
   test-twice) mkdir "$dir/twice.first" 2>/dev/null || sleep 2
     "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id test-twice --title twice-\$\$ -e sh -c 'sleep 36000'\")" >/dev/null ;;
@@ -106,7 +113,7 @@ chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 # Test apps, installed in the scratch HOME (the widget's DesktopEntries).
 mkdir -p "$nested_home/.local/share/applications"
-for app in alpha beta gamma solo ghost delta twice; do
+for app in alpha beta gamma solo ghost delta twice void; do
   printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
 done
 
@@ -163,8 +170,9 @@ ShellRoot {
     function hideTooltip(item) {}
     function showTooltip(item, text) {}
   }
-  // The widget's bar entry in shell.json, as Omarchy hands it over. It starts
-  // with a Konospaces-era setting, to be copied into kumiko.json once.
+  // The widget's bar entry in shell.json, as Omarchy hands it over. Kumiko
+  // never reads it (its settings are in kumiko.json); a Kumiko key in it
+  // must never reach the file (R24).
   property var barEntry: ({ id: "io.github.cwilliams5.kumiko", displayMode: "text" })
   Loader { id: widgetLoader; active: true; sourceComponent: Component { K.Workspaces { bar: fakeBar; settings: barEntry } } }
   readonly property var w: widgetLoader.item
@@ -280,6 +288,7 @@ ShellRoot {
     // Remove the widget and add it back, with an empty bar entry (Omarchy
     // deletes the entry when a widget is removed).
     function readd(): string { barEntry = ({ id: "io.github.cwilliams5.kumiko" }); widgetLoader.active = false; widgetLoader.active = true; return "readded" }
+    function readdWithEntry(): string { barEntry = ({ id: "io.github.cwilliams5.kumiko", slots: 3, iconSize: 30 }); widgetLoader.active = false; widgetLoader.active = true; return "readded" }
     // The widget removed (Kumiko turned off: Omarchy unloads it) and back.
     function unload(): string { widgetLoader.active = false; return "unloaded" }
     function load(): string { widgetLoader.active = true; return "loaded" }
@@ -290,6 +299,8 @@ ShellRoot {
     // Q5 (P13's race): two saves in a row, before the first write lands.
     function twoSaves(): string { w.saveSetting("iconSize", 21); w.saveSetting("iconSpacing", 7); return "saved" }
     function iconsCreated(): int { return w.iconsCreated }
+    // As if Kumiko's Lua module weren't loaded (R40).
+    function setLua(on: bool): bool { w.luaLayouts = on; return w.luaLayouts }
     function wheel(name: string, delta: int): string { var c = w.chipItem(name); if (!c) return "no chip"; c.wheelMoved(delta); return "wheel" }
   }
 }
@@ -297,6 +308,10 @@ EOF
 
 # --- the widget
 export HOME=$nested_home XDG_CONFIG_HOME=$nested_home/.config XDG_STATE_HOME=$nested_home/.local/state XDG_CACHE_HOME=$nested_home/.cache XDG_DATA_HOME=$nested_home/.local/share
+# An opening waits 8 s for its apps here (30 s for real): the deadline paths in reach.
+export KUMIKO_CLAIM_SECONDS=8
+# A settings file from the start, empty: the defaults.
+mkdir -p "$nested_home/.config/omarchy"; echo '{}' > "$nested_home/.config/omarchy/kumiko.json"
 export HYPRLAND_INSTANCE_SIGNATURE=$nested_sig PATH="$dir/bin:$PATH" QT_QPA_PLATFORM=offscreen
 unset WAYLAND_DISPLAY
 qs -p "$dir/cfg" > "$dir/qs.log" 2>&1 &
@@ -417,8 +432,9 @@ check "and without it, 4.5's file again" 0 "$(st | jq -r .block)"
 cfgfile="$nested_home/.config/omarchy/kumiko.json"
 fileval() { jq -r --arg p "$1" 'getpath($p | split(".")) | if . == null then "-" else . end' "$cfgfile" 2>/dev/null; }
 notes() { grep -c '^notify-send' "$dir/calls.txt"; }
-check "the bar entry's (Konospaces') display mode was copied into kumiko.json" text "$(fileval displayMode)"
-check "and the widget reads it as what it meant (app names)" names "$(st | jq -r .windowsAs)"
+check "the bar entry is never copied into kumiko.json" - "$(fileval displayMode)"
+printf '{\n  "displayMode": "text"\n}\n' > "$cfgfile"; settle 1
+check "an old displayMode in kumiko.json reads as what it meant (app names)" names "$(st | jq -r .windowsAs)"
 check "cycling a choice saves the next one" true "$(ipc cycleDisplay)"
 check "kumiko.json says name" name "$(fileval chipShows)"
 ipc readd >/dev/null; settle 1
@@ -729,7 +745,8 @@ pat() { jq -r --arg p "$1" 'getpath($p | split(".")) | if . == null then "-" els
 wsof() { nrun hyprctl clients -j | jq -r --arg t "$1" '[.[] | select(.title == $t)][0].workspace.id'; }
 xof() { nrun hyprctl clients -j | jq -r --arg t "$1" '[.[] | select(.title == $t)][0].at[0]'; }
 engine() { ipc patterns | jq -r "$1"; }
-waitidle() { sleep 0.5; for _ in $(seq 160); do [[ $(engine .busy) == false ]] && return 0; sleep 0.25; done; return 1; }
+# An opening that never ends is a failure, not a pause.
+waitidle() { sleep 0.5; for _ in $(seq 160); do [[ $(engine .busy) == false ]] && return 0; sleep 0.25; done; echo "FAIL  an opening was still busy after 40 s"; failed=$((failed + 1)); return 1; }
 editcfg() { jq "$1" "$cfgfile" > "$cfgfile.tmp" && mv "$cfgfile.tmp" "$cfgfile"; settle 1.2; }
 check "E4: the session's files exist from the start, even listing nothing" "yes yes" "$([[ -f $XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened ]] && echo yes || echo no) $([[ -f $XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-rules ]] && echo yes || echo no)"
 "$N" window alpha 8 >/dev/null; "$N" window beta 8 >/dev/null
@@ -998,7 +1015,22 @@ ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
 mark=$(wc -l < "$dir/calls.txt")
 ndispatch 'hl.dsp.focus({ workspace = "3" })'; waitidle; settle
 check "R12: a visit that finds the pattern's app there sets no layout" "" "$(since "$mark" | grep 'o.workspace_mode' | head -1)"
+# R38: in a Kumiko layout too: no places held and let go when nothing changes.
+editcfg '.patterns.Every.layout = "lua:kumiko-columns"'
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+mark=$(wc -l < "$dir/calls.txt")
+ndispatch 'hl.dsp.focus({ workspace = "3" })'; waitidle; settle
+check "R38: an every-visit opening in a Kumiko layout that changes nothing sends no eval" "" "$(since "$mark" | grep -E '^hyprctl (eval|repl)' | head -1)"
 editcfg 'del(.assign) | del(.patterns.Every)'
+# R40: without the module, a Kumiko layout isn't written into Omarchy's mode file.
+ipc setLua false >/dev/null
+editcfg '.patterns.GridLess = {"opens": "manual", "layout": "lua:kumiko-grid", "places": [{"app": "", "class": "test-fa"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "3" })'; settle
+mark=$(wc -l < "$dir/calls.txt")
+ipc openPattern GridLess >/dev/null; waitidle; settle
+check "R40: no module: the pattern's Kumiko layout isn't written" "" "$(since "$mark" | grep 'o.workspace_mode' | head -1)"
+ipc setLua true >/dev/null
+editcfg 'del(.patterns.GridLess)'
 # Q4: the same app in two places waits for two windows (one window doesn't
 # fill both): go elsewhere meanwhile, and the late second one still comes.
 editcfg '.patterns.Twice = {"opens": "manual", "places": [{"app": "test-twice", "class": "test-twice"}, {"app": "test-twice", "class": "test-twice"}]}'
@@ -1019,6 +1051,114 @@ ipc becomeNotifier >/dev/null; settle 2
 check "R5: the session had started: nothing opened at login again" 0 "$(grep -c 'gtk-launch test-delta.desktop' "$dir/calls.txt")"
 ipc readd >/dev/null; settle 1.5
 editcfg 'del(.assign) | del(.patterns.Late) | del(.patterns.Ghost) | del(.patterns.Keeper)'
+
+# --- Strict review round 2 (docs/PLAN.md R24-R43)
+rules="$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-rules"
+# R24: a bar entry holding Kumiko keys never reaches kumiko.json.
+editcfg '.names["6"] = "Six"'
+ipc readdWithEntry >/dev/null; settle 1.5
+check "R24: a bar entry with Kumiko keys leaves kumiko.json alone" "Six|-" "$(pat names.6)|$(pat iconSize)"
+ipc readd >/dev/null; settle 1.5
+editcfg 'del(.names["6"])'
+# R25: a named workspace is born with its name: no rename on each visit.
+editcfg '.names["16"] = "Spare"'; settle 1
+check "R25: the module gets the names in a file" yes "$(grep -q '^16	Spare$' "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-names" && echo yes || echo no)"
+mark=$(wc -l < "$dir/calls.txt")
+for _ in 1 2 3; do
+  ndispatch 'hl.dsp.focus({ workspace = "16" })'
+  born=$(nrun hyprctl workspaces -j | jq -r '.[] | select(.id == 16) | .name')
+  ndispatch 'hl.dsp.focus({ workspace = "1" })'
+done
+check "R25: an empty named workspace is born with its name" Spare "$born"
+check "R25: three visits, no rename" 0 "$(since "$mark" | grep -c 'workspace.rename')"
+nrun hyprctl reload >/dev/null; settle 2.5
+mark=$(wc -l < "$dir/calls.txt")
+ndispatch 'hl.dsp.focus({ workspace = "16" })'; settle
+check "R25: after a reload (the module re-added the names), still born with it" Spare "$(nrun hyprctl workspaces -j | jq -r '.[] | select(.id == 16) | .name')"
+check "R25: and no eval or rename for it" "" "$(since "$mark" | grep -E '^hyprctl (eval|repl)|workspace.rename' | head -1)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+# R41: a module probe with no answer keeps the last answer.
+echo 'binds -j' > "$dir/fail-once-binds"
+mark=$(wc -l < "$dir/calls.txt")
+nrun hyprctl reload >/dev/null; settle 3
+check "R41: the probe failed once" yes "$(since "$mark" | grep -q '^FAULT hyprctl binds' && echo yes || echo no)"
+check "R41: Grid, Columns and Rows still offered" true "$(st | jq -r .luaLayouts)"
+check "R41: and no eval after the reload" "" "$(since "$mark" | grep -E '^hyprctl (eval|repl)' | head -1)"
+# R37: an editor saving by rename (the file gone for a moment) resets nothing.
+editcfg '.names["1"] = "Home"'; settle 1
+mark=$(wc -l < "$dir/calls.txt")
+for _ in 1 2 3; do mv "$cfgfile" "$cfgfile~"; sleep 0.15; cp "$cfgfile~" "$cfgfile"; rm -f "$cfgfile~"; sleep 0.4; done; settle 1
+check "R37: no name taken back, no name rules sent again" "" "$(since "$mark" | grep -E 'workspace.rename|workspace_rule' | head -1)"
+check "R37: workspace 1 still named" Home "$(nrun hyprctl workspaces -j | jq -r '.[] | select(.id == 1) | .name')"
+editcfg 'del(.names["1"])'
+# R29: a number a guest holds (another monitor's workspace, here while that
+# monitor is unplugged) gets no automatic opening of this slot's pattern.
+editcfg '.patterns.Guest = {"opens": "everyVisit", "places": [{"app": "test-delta", "class": "test-delta"}]} | .assign = {"4": "Guest"}'
+printf '4\t11\tTEST-B\n' > "$nested_home/.local/state/omarchy/monitor-workspaces-merged"; ipc refresh >/dev/null; settle 1
+n=$(grep -c 'gtk-launch test-delta.desktop' "$dir/calls.txt")
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; ndispatch 'hl.dsp.focus({ workspace = "4" })'; settle 1.5
+check "R29: a visit to a number a guest holds opens nothing" "$n" "$(grep -c 'gtk-launch test-delta.desktop' "$dir/calls.txt")"
+rm -f "$nested_home/.local/state/omarchy/monitor-workspaces-merged"; ipc refresh >/dev/null; settle 1
+editcfg 'del(.assign) | del(.patterns.Guest)'
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+# R34: Hyprland not answering is not "no windows".
+editcfg '.patterns.Probe = {"opens": "manual", "places": [{"app": "test-alpha", "class": "test-alpha"}]}'
+echo 'clients -j' > "$dir/fail-once-clients"
+mark=$(wc -l < "$dir/calls.txt")
+ipc savePattern Probe >/dev/null; settle 1.5
+check "R34: a save whose window list failed keeps the pattern as it was" 1 "$(jq '.patterns.Probe.places | length' "$cfgfile")"
+check "R34: and says it wasn't saved" yes "$(since "$mark" | grep -q '^omarchy-shell osd show' && echo yes || echo no)"
+echo 'clients -j' > "$dir/fail-once-clients"
+n=$(grep -c 'gtk-launch test-alpha.desktop' "$dir/calls.txt")
+ipc openPattern Probe >/dev/null; settle 1.5
+check "R34: an opening whose window list failed starts nothing" "$n" "$(grep -c 'gtk-launch test-alpha.desktop' "$dir/calls.txt")"
+editcfg 'del(.patterns.Probe)'
+# R31: a window's title changing all the time doesn't hold an opening up.
+printf '#!/bin/sh\nwhile :; do printf "\\033]0;storm %%s\\007" "$(date +%%N)"; sleep 0.1; done\n' > "$nested_home/storm.sh"; chmod +x "$nested_home/storm.sh"
+nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-storm --title storm -e $nested_home/storm.sh\", { workspace = \"1\" })" >/dev/null; sleep 1.5
+editcfg '.patterns.Quick = {"opens": "manual", "places": [{"app": "test-beta", "class": "test-beta"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "10" })'; settle
+t0=$(date +%s%N); ipc openPattern Quick >/dev/null; waitidle; t1=$(date +%s%N)
+check "R31: with a title changing ten times a second, the opening still ends at once (under 4 s)" yes "$( (( (t1 - t0) / 1000000 < 4000 )) && echo yes || echo "no: $(( (t1 - t0) / 1000000 )) ms")"
+nrun hyprctl dispatch 'hl.dsp.window.close({ window = "class:test-storm" })' >/dev/null
+editcfg 'del(.patterns.Quick)'
+# R27: a place that has its window lets go of its claim. Q1: an opening whose
+# app never comes ends at its deadline (8 s here).
+editcfg '.patterns.Mix = {"opens": "manual", "places": [{"app": "test-alpha", "class": "test-alpha"}, {"app": "test-ghost", "class": "test-ghost"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "7" })'; settle
+ipc openPattern Mix >/dev/null; sleep 2.5
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-alpha mine
+check "R27: your own new window of an app already arrived stays where you opened it" 1 "$(wsof mine)"
+waitidle; settle 1
+check "Q1: an opening whose app never comes ends at its deadline" false "$(engine .busy)"
+check "Q1: and its claims are gone" "" "$(grep '^kumiko-claim-7-' "$rules" | head -1)"
+# R28: a claim whose turning off fails is turned off once it lapses. (An app
+# that never opens and has no window anywhere: started, so claimed.)
+editcfg '.patterns.Void = {"opens": "manual", "places": [{"app": "test-void", "class": "test-void"}]}'
+printf '7 silent", enabled = false' > "$dir/fail-once-claimoff"
+ndispatch 'hl.dsp.focus({ workspace = "7" })'; settle
+ipc openPattern Void >/dev/null; waitidle
+check "R28 setup: turning the claim off failed" yes "$(grep -q '^FAULT hyprctl eval .*kumiko-claim-7-' "$dir/calls.txt" && echo yes || echo no)"
+check "R28: that claim is still listed (never confirmed off)" yes "$(grep -q '^kumiko-claim-7-' "$rules" && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-void voidly
+check "R28: before it lapses it still claims (Hyprland never turned it off)" 7 "$(wsof voidly)"
+sleep 18
+nopen test-void voidly2
+check "R28: once it lapsed, the sweep turned it off" 1 "$(wsof voidly2)"
+check "R28: and it's no longer listed" "" "$(grep '^kumiko-claim-7-' "$rules" | head -1)"
+editcfg 'del(.patterns.Void)'
+editcfg 'del(.patterns.Mix)'
+
+# (Q2, a layout cycle from a bar whose monitor isn't focused, can't be tested
+# here: offscreen the widget has no window, so its monitor is the focused one.)
+# Q3: a settings file that can't be read pauses saving; nothing is written over it.
+cp "$cfgfile" "$dir/kumiko.json.keep"; chmod 000 "$cfgfile"; settle 1.5
+check "Q3: an unreadable file: a change isn't saved" false "$(ipc cycleDisplay)"
+chmod 644 "$cfgfile"
+check "Q3: and the file is as it was" yes "$(cmp -s "$cfgfile" "$dir/kumiko.json.keep" && echo yes || echo no)"
+settle 1
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

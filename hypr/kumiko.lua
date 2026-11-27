@@ -270,6 +270,37 @@ function K.load_keep(path)
   return true
 end
 
+-- Names: the widget writes the workspace names it wants to kumiko-names
+-- (number, tab, name); they're added here at each load as `default_name`
+-- workspace rules, so a workspace is born with its name: no rename (an eval)
+-- on every visit to an empty one, and no number shown first. Names are data.
+function K.names_path()
+  local path = K.weights_path()
+  return path and (path:gsub("kumiko%-weights$", "kumiko-names")) or nil
+end
+function K.parse_names(text)
+  local out = {}
+  for line in tostring(text or ""):gmatch("[^\n]+") do
+    local ws, name = line:match("^([1-9]%d?%d?)\t([^%c]+)$")
+    if ws and #name <= 200 and #out < 200 then out[#out + 1] = { workspace = ws, name = name } end
+  end
+  return out
+end
+K.named = 0
+function K.load_names(path)
+  path = path or K.names_path()
+  if not path then return false end
+  local file = io.open(path, "r")
+  if not file then return false end
+  local text = file:read(65536)
+  file:close()
+  for _, n in ipairs(K.parse_names(text)) do
+    local fine, problem = pcall(hl.workspace_rule, { workspace = n.workspace, default_name = n.name })
+    if fine then K.named = K.named + 1 else note(problem) end
+  end
+  return true
+end
+
 -- Patterns (phase E): a workspace's sizes, read for a capture ("none" when it
 -- has none: hyprctl repl prints an empty answer as an error) and set when a
 -- pattern opens. Numbers only; anything else is refused.
@@ -477,7 +508,7 @@ K.RESIZE_KEYS = {
 
 function K.status()
   local parts = { "kumiko " .. K.version, "layouts " .. table.concat(K.registered or {}, ","),
-    "resize keys " .. K.resizes, "resize messages " .. K.messages, "keep rules " .. K.kept }
+    "resize keys " .. K.resizes, "resize messages " .. K.messages, "keep rules " .. K.kept, "names " .. K.named }
   if #K.errors > 0 then parts[#parts + 1] = "errors " .. #K.errors .. ": " .. K.errors[#K.errors] end
   return table.concat(parts, "; ")
 end
@@ -489,6 +520,8 @@ local ok, err = pcall(function()
   if not loaded then note(problem) end
   local kept, trouble = pcall(K.load_keep)
   if not kept then note(trouble) end
+  local named, fault = pcall(K.load_names)
+  if not named then note(fault) end
   K.registered = {}
   for _, kind in ipairs(KINDS) do
     hl.layout.register("kumiko-" .. kind, {

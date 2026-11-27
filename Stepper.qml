@@ -3,11 +3,12 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// A whole number with − and + buttons (and the mouse wheel), for the
+// A whole number with − and + buttons, for the
 // settings panel. Not Omarchy's NumberField: that is an editable SpinBox with
 // a native TextInput inside, which Qt 6.12 fills from the clipboard by itself
-// and the marketplace reviewer blocks. Arrow keys on the row step it too
-// (the panel's own keyboard path).
+// and the marketplace reviewer blocks. Arrow keys on the row step it too (the
+// panel's own keyboard path). No wheel: the panel scrolls under the pointer,
+// and a touchpad's small steps would each be a whole step.
 Row {
   id: root
   property int from: 0
@@ -54,9 +55,5 @@ Row {
     hasCursor: root.hasCursor
     opacity: root.value < root.to ? 1 : 0.4
     onClicked: root.step(1)
-  }
-  WheelHandler {
-    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-    onWheel: function(event) { if (event.angleDelta.y !== 0) root.step(event.angleDelta.y > 0 ? 1 : -1) }
   }
 }

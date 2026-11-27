@@ -26,12 +26,13 @@ local function read(path) local f = io.open(path, "r"); if not f then return nil
 write(weights_file, "9\tcolumns\tcols\t2,1\nnot a line\n9\tgrid\tdiagonal\t1,1\n")
 -- R6: the widget's keep rules, re-added at load: two good lines, junk, a
 -- class full of regex characters, and a class that tries to be Lua.
+write(scratch .. "/hypr/test-instance/kumiko-names", "# comment\n2\tMedia\n11\t研发 🦉\n0\tZero\nx\tBad\n3\t\")} os.exit(1) --\n")
 local keep_file = scratch .. "/hypr/test-instance/kumiko-keep"
 write(keep_file, "# comment\nkumiko-keep-2-1\t2\t0\tSpotify\nkumiko-keep-3-2\t3\t1\ta.b(c)[d]+\nkumiko-claim-2-1\t2\t0\tx\n"
   .. "kumiko-keep-4-1\t0\t0\tx\nkumiko-keep-4-1\t4\t2\tx\nkumiko-keep-5-1\t5\t0\t\")}) os.execute('touch /tmp/kumiko-pwned') --\n")
 
 -- The stand-in.
-local registered, binds, dispatched, rules = {}, {}, {}, {}
+local registered, binds, dispatched, rules, wsrules = {}, {}, {}, {}, {}
 local active = nil
 hl = {
   layout = { register = function(name, provider) registered[name] = provider end },
@@ -39,6 +40,7 @@ hl = {
   get_active_window = function() return active end,
   dispatch = function(d) dispatched[#dispatched + 1] = d end,
   window_rule = function(spec) rules[#rules + 1] = spec end,
+  workspace_rule = function(spec) wsrules[#wsrules + 1] = spec end,
   dsp = { layout = function(msg) return "layout:" .. msg end,
           window = { swap = function(spec) return "swap " .. spec.window .. " " .. spec.target end } },
 }
@@ -58,6 +60,10 @@ check("quietly is silent; regex characters escaped", rules[2].workspace == "3 si
 check("a class that looks like Lua is only a class", rules[3].name == "kumiko-keep-5-1"
   and rules[3].match.class == "^(\"\\)\\}\\) os\\.execute\\('touch /tmp/kumiko-pwned'\\) --)$" and read("/tmp/kumiko-pwned") == nil)
 check("no keep file: nothing, no error", K.load_keep(scratch .. "/nowhere") == false)
+-- R25: names as default_name workspace rules, from the widget's file
+check("names: the good lines, as data", #wsrules == 3 and K.named == 3 and wsrules[1].workspace == "2" and wsrules[1].default_name == "Media"
+  and wsrules[2].default_name == "研发 🦉" and wsrules[3].default_name == "\")} os.exit(1) --")
+check("no names file: nothing, no error", K.load_names(scratch .. "/nowhere") == false)
 check("its path sits beside the sizes file", K.keep_path() == keep_file)
 
 -- every box inside the area, no overlaps by area sum, grid fills its last row

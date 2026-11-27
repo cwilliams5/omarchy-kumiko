@@ -23,9 +23,6 @@ Item {
 
   // Only one instance notifies (two monitors, two bars, one file).
   property bool notifier: false
-  // The widget's bar entry (Konospaces kept its settings there): copied into
-  // the file once, if the file doesn't exist yet. Never written back.
-  property var barEntry: ({})
 
   readonly property string path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/kumiko.json"
   property var settings: Settings.defaults()
@@ -38,28 +35,20 @@ Item {
   property bool readGood: false
   property string settingsError: ""
   property string saveError: ""
-  // What the reader refused: kept in the file, shown in the panel.
+  // What the reader refused: kept in the file, shown in the panel; each said
+  // once in the journal.
   property var warnings: []
+  readonly property var logged: ({})
   readonly property string problem: settingsError !== "" ? settingsError : saveError
-
-  // Konospaces kept its settings in the bar entry: copied into the file once,
-  // by the notifying instance, while the file doesn't exist. Tried again when
-  // the bar entry or the notifier arrives (Quickshell may list monitors after
-  // the first read).
-  function migrate() {
-    if (store.fileExists || !store.notifier || store.settingsError !== "") return
-    var old = Settings.fromBarEntry(store.barEntry)
-    if (Object.keys(old).length === 0) return
-    console.log("Kumiko: bringing the bar entry's settings into " + store.path)
-    store.save(old)
-  }
-  onNotifierChanged: migrate()
-  onBarEntryChanged: migrate()
 
   function apply(text) {
     var read = Settings.read(text)
     store.diskText = text
-    for (var i = 0; i < read.warnings.length; i++) console.warn("Kumiko: " + store.path + ": " + read.warnings[i])
+    for (var i = 0; i < read.warnings.length; i++) {
+      if (store.logged[read.warnings[i]]) continue
+      store.logged[read.warnings[i]] = true
+      console.warn("Kumiko: " + store.path + ": " + read.warnings[i])
+    }
     if (read.problems.length > 0) {
       store.settingsError = read.problems.join("; ")
       // Nothing good read yet: the defaults. Otherwise the last good ones stay.
@@ -81,16 +70,23 @@ Item {
   property int writesPending: 0
   // In case a write's signal never comes: never stop re-reading for long.
   Timer { id: pendingReset; interval: 2000; onTriggered: store.writesPending = 0 }
+  // False when it mustn't be saved over: it was there and now reads as
+  // nothing (gone, or no longer readable). The watcher is asked which.
   function refreshFromDisk() {
-    if (store.writesPending > 0) return
+    if (store.writesPending > 0) return true
     diskCheck.path = store.path
     diskCheck.reload()
     var text = diskCheck.text()
+    // Found on disk: it exists, even if the first load hasn't landed yet (a
+    // save then must build on it, never on nothing).
+    if (text !== "") store.fileExists = true
+    else if (store.fileExists) { userFile.reload(); return false }
     if (text !== "" && text !== store.diskText) {
       console.log("Kumiko: " + store.path + " changed on disk unseen; read it again before saving")
       store.apply(text)
       store.reattach()
     }
+    return true
   }
 
   // Points the watching FileView at the path afresh after a change it missed
@@ -109,7 +105,10 @@ Item {
   // on what's really there. False, and nothing saved, while the file has a
   // problem or for a change it can't take.
   function save(changes) {
-    store.refreshFromDisk()
+    if (!store.refreshFromDisk()) {
+      console.warn("Kumiko: not saved: " + store.path + " can't be read right now")
+      return false
+    }
     if (store.settingsError !== "") {
       console.warn("Kumiko: not saved: " + store.path + ": " + store.settingsError)
       return false
@@ -127,6 +126,20 @@ Item {
     pendingReset.restart()
     userFile.setText(text)
     return true
+  }
+
+  property bool missingConfirmed: false
+  Timer {
+    id: missingCheck
+    interval: 400
+    onTriggered: {
+      diskCheck.path = store.path
+      diskCheck.reload()
+      var text = diskCheck.text()
+      if (text !== "") { store.apply(text); store.reattach(); return }
+      store.missingConfirmed = true
+      userFile.reload()
+    }
   }
 
   // blockAllReads: text() waits for the read (blockLoading alone doesn't make
@@ -158,13 +171,16 @@ Item {
         if (!store.readGood) store.settings = Settings.defaults()
         return
       }
+      // Gone mid-session: maybe an editor saving by rename. Looked at again
+      // in a moment before anything resets.
+      if (store.readGood && !store.missingConfirmed) { missingCheck.restart(); return }
+      store.missingConfirmed = false
       store.fileExists = false
       store.diskText = ""
       store.settingsError = ""
       store.warnings = []
       store.raw = ({})
       store.settings = Settings.defaults()
-      store.migrate()
     }
     onFileChanged: reload()
     onSaved: { store.writesPending = Math.max(0, store.writesPending - 1); store.saveError = "" }

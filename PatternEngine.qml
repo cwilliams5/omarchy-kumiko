@@ -31,12 +31,17 @@ Item {
   readonly property var settings: host.settingsValues
   readonly property var patterns: settings.patterns || ({})
   readonly property var assign: settings.assign || ({})
+  // Omarchy's guests ({ currentId: homeId }): an unplugged monitor's
+  // workspaces, moved onto this one under borrowed numbers.
+  readonly property var guests: host.guests || ({})
   // This Hyprland instance's runtime folder: gone with the session.
   readonly property string instanceDir: {
     var dir = Quickshell.env("XDG_RUNTIME_DIR"), signature = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
     return dir && signature && /^[A-Za-z0-9_.\-]+$/.test(signature) ? dir + "/hypr/" + signature : ""
   }
-  readonly property int claimSeconds: 30
+  // How long an opening waits for its apps. KUMIKO_CLAIM_SECONDS (5-30) is a
+  // test seam: the widget test shortens it to reach the deadline paths.
+  readonly property int claimSeconds: Math.max(5, Math.min(30, Number(Quickshell.env("KUMIKO_CLAIM_SECONDS")) || 30))
   property string lastError: ""
   property string lastResult: ""
   property var queue: []
@@ -63,6 +68,20 @@ Item {
     runner.exitCode = -1
     runner.command = ["timeout", "10"].concat(item.argv)
     runner.running = true
+    watchdog.restart()
+  }
+  // `timeout 10` ends any command; one that never reports at all (it couldn't
+  // start) is given up on, so the queue goes on.
+  Timer {
+    id: watchdog
+    interval: 12000
+    onTriggered: {
+      if (!runner.current) return
+      console.warn("Kumiko patterns: " + runner.current.argv.slice(0, 2).join(" ") + " never answered")
+      runner.outDone = true
+      runner.exitCode = 125
+      runner.settle()
+    }
   }
   Process {
     id: runner
@@ -74,6 +93,7 @@ Item {
       if (!outDone || exitCode < 0 || !current) return
       var item = current
       current = null
+      watchdog.stop()
       if (exitCode !== 0) console.warn("Kumiko patterns: " + item.argv.slice(0, 2).join(" ") + " exited with code " + exitCode)
       if (item.done) {
         try { item.done(outText, exitCode) } catch (error) { console.warn("Kumiko patterns: " + error) }
@@ -85,17 +105,19 @@ Item {
   }
   // Through Policy.hyprctl: no "/" ever reaches hyprctl, and no request
   // freezes Hyprland on a 1023-byte boundary.
-  function evalLua(lua) { if (lua) run(Policy.hyprctl("eval", lua)) }
+  function evalLua(lua, done) { if (lua) run(Policy.hyprctl("eval", lua), done) }
   function dispatch(steps) {
     var list = steps.filter(function(s) { return !!s })
     if (list.length) run(Policy.hyprctl("dispatch", Policy.chunk(list)))
   }
 
-  // Every window, as plain facts (hyprctl clients -j).
-  function windowsOf(json) {
+  // Every window, as plain facts (hyprctl clients -j); null when Hyprland
+  // didn't answer with a list (a failure is never "no windows").
+  function windowsOf(json, code) {
     var list
-    try { list = JSON.parse(json) } catch (error) { return [] }
-    if (!Array.isArray(list)) return []
+    if (code !== undefined && code !== 0) return null
+    try { list = JSON.parse(json) } catch (error) { return null }
+    if (!Array.isArray(list)) return null
     return list.map(function(c) {
       var ws = c.workspace || {}
       return { address: String(c.address || "").replace(/^0x/, ""), "class": String(c["class"] || ""),
@@ -115,8 +137,10 @@ Item {
     if (problem) return host.translate("patternNameProblem").arg(problem)
     if (!(workspaceId >= 1)) return host.translate("patternNoWorkspace")
     var layout = host.modeOf(workspaceId)
-    run(["hyprctl", "clients", "-j"], function(out) {
-      var all = engine.windowsOf(out).filter(function(w) { return w.workspace === workspaceId && !w.special })
+    run(["hyprctl", "clients", "-j"], function(out, code) {
+      var read = engine.windowsOf(out, code)
+      if (!read) { engine.failed(engine.host.translate("patternNotSaved")); return }
+      var all = read.filter(function(w) { return w.workspace === workspaceId && !w.special })
       var tiled = all.filter(function(w) { return !w.floating })
       var wins = (layout === "floating" || !tiled.length ? all : tiled).map(function(w) {
         w.app = engine.appOf(w.address)
@@ -147,8 +171,14 @@ Item {
   function store(name, pattern) {
     var ok = host.savePatterns(function(current) { return { patterns: Patterns.saveOver(current.patterns, name, pattern) } })
     lastResult = ok ? "saved " + name + " (" + pattern.places.length + " places)" : ""
-    if (!ok) lastError = host.translate("patternNotSaved")
+    if (!ok) failed(host.translate("patternNotSaved"))
     return ok
+  }
+  // Said where the user looks (Omarchy's on-screen display), not only in
+  // the status: a save or an opening that couldn't happen.
+  function failed(message) {
+    lastError = message
+    osd(message, 0, 0, 3000)
   }
 
   // --- Opening (E3, E4).
@@ -168,11 +198,17 @@ Item {
     var pattern = patterns[item.name]
     if (!pattern) { startNext(); return }
     job = { name: item.name, ws: item.ws, auto: item.auto, pattern: pattern, steps: [], claims: [], deadline: Date.now() + claimSeconds * 1000 }
-    run(["hyprctl", "clients", "-j"], function(out) { engine.begin(out) })
+    run(["hyprctl", "clients", "-j"], function(out, code) { engine.begin(out, code) })
   }
-  function begin(out) {
+  function begin(out, code) {
     var ws = job.ws, pattern = job.pattern
-    var wins = windowsOf(out)
+    var wins = windowsOf(out, code)
+    if (!wins) {
+      failed(host.translate("patternNotOpened").arg(job.name))
+      job = null
+      startNext()
+      return
+    }
     if (job.auto) {
       var reason = Patterns.skipReason(pattern, wins.filter(function(w) { return w.workspace === ws && !w.special }))
       if (reason) {
@@ -199,12 +235,15 @@ Item {
     // automatic opening only when something comes (every visit would
     // otherwise undo a Super+L choice and rewrite Omarchy's mode file).
     var changes = job.steps.some(function(s) { return s.action === "bring" || s.action === "launch" })
-    if (pattern.layout && (!job.auto || changes)) run([host.layoutScript, String(ws), pattern.layout])
     var kind = Patterns.kumikoKind(pattern.layout)
-    if ((!job.auto || changes) && kind && host.luaLayouts && Object.keys(pattern.weights || {}).length) evalLua(Policy.setWeights(ws, kind, pattern.weights))
+    var acting = !job.auto || changes
+    // Without Kumiko's module a Kumiko layout can't run: Omarchy's mode file
+    // would name one Hyprland quietly replaces with dwindle.
+    if (pattern.layout && acting && !(kind && !host.luaLayouts)) run([host.layoutScript, String(ws), pattern.layout])
+    if (acting && kind && host.luaLayouts && Object.keys(pattern.weights || {}).length) evalLua(Policy.setWeights(ws, kind, pattern.weights))
     // P4: in Kumiko's layouts, the places are held open while it opens, so
     // each app lands in its own and nothing moves as they arrive.
-    if (kind && host.luaLayouts) {
+    if (acting && kind && host.luaLayouts) {
       var classes = []
       for (var r = 0; r < job.steps.length; r++) {
         var a = job.steps[r].action
@@ -224,7 +263,7 @@ Item {
       if (!argv.length) { step.action = "missing"; continue }
       var claim = "kumiko-claim-" + ws + "-" + (step.place + 1)
       var rule = Policy.windowRule(claim, step["class"], ws, true, true)
-      if (rule) { rules.push(rule); job.claims.push({ name: claim, cls: step["class"] }) }
+      if (rule) { rules.push(rule); job.claims.push({ name: claim, cls: step["class"], place: step.place, off: false }) }
       launches.push(argv)
     }
     if (rules.length) {
@@ -260,9 +299,11 @@ Item {
   // be filled has a window here.
   function check() {
     if (!job || job.finishing) return
-    run(["hyprctl", "clients", "-j"], function(out) {
+    run(["hyprctl", "clients", "-j"], function(out, code) {
       if (!engine.job || engine.job.finishing) return
-      var here = engine.windowsOf(out).filter(function(w) { return w.workspace === engine.job.ws })
+      var read = engine.windowsOf(out, code)
+      if (!read) return  // the deadline still ends it
+      var here = read.filter(function(w) { return w.workspace === engine.job.ws })
       var used = {}, filled = true, filledPlaces = []
       for (var i = 0; i < engine.job.steps.length; i++) {
         var step = engine.job.steps[i]
@@ -273,6 +314,9 @@ Item {
         else filled = false
       }
       engine.progress(engine.job, filledPlaces)
+      // A place that has its window lets go of its claim at once: the user's
+      // own next window of that app opens where they are.
+      engine.claimsOff(engine.job.claims.filter(function(c) { return !c.off && filledPlaces.indexOf(c.place) !== -1 }))
       if (filled || Date.now() >= engine.job.deadline) engine.finish()
     })
   }
@@ -286,10 +330,11 @@ Item {
   Timer { id: probeTimer; interval: engine.probeSeconds * 1000; onTriggered: engine.probe() }
   function probe() {
     if (!job || job.finishing) return
-    run(["hyprctl", "clients", "-j"], function(out) {
+    run(["hyprctl", "clients", "-j"], function(out, code) {
       var j = engine.job
       if (!j || j.finishing) return
-      var wins = engine.windowsOf(out)
+      var wins = engine.windowsOf(out, code)
+      if (!wins) return
       var here = wins.filter(function(w) { return w.workspace === j.ws })
       var used = {}
       for (var i = 0; i < j.steps.length; i++) if (j.steps[i].action === "here" || j.steps[i].action === "bring") used[j.steps[i].address] = true
@@ -333,18 +378,28 @@ Item {
   function finish() {
     job.finishing = true
     deadlineTimer.stop()
-    var off = job.claims.map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, false) })
-    if (off.length) evalLua(off.join("; "))
-    noteRules(job.claims.map(function(c) { return c.name }), false)
+    claimsOff(job.claims.filter(function(c) { return !c.off }))
     arrangeTimer.restart()
+  }
+  // Turns claims off. Their names leave the record only once Hyprland has
+  // answered ok; a claim whose turning off failed stays listed, and the
+  // notifier's sweep turns it off when it lapses.
+  function claimsOff(claims) {
+    if (!claims.length) return
+    var ws = job.ws
+    for (var i = 0; i < claims.length; i++) claims[i].off = true
+    var names = claims.map(function(c) { return c.name })
+    evalLua(claims.map(function(c) { return Policy.windowRule(c.name, c.cls, ws, true, false) }).join("; "), function(out, code) {
+      if (code === 0 && String(out).trim() === "ok") engine.noteRules(names, false)
+    })
   }
   // The layout settles first; then the swaps.
   Timer { id: arrangeTimer; interval: 600; onTriggered: engine.arrange() }
   function arrange() {
-    run(["hyprctl", "clients", "-j"], function(out) {
+    run(["hyprctl", "clients", "-j"], function(out, code) {
       var j = engine.job
       if (!j) return
-      var here = engine.windowsOf(out).filter(function(w) { return w.workspace === j.ws && !w.floating })
+      var here = (engine.windowsOf(out, code) || []).filter(function(w) { return w.workspace === j.ws && !w.floating })
       var owner = {}, used = {}
       // A place keeps the window the plan chose for it (here or brought),
       // else the first new one of its class.
@@ -441,6 +496,22 @@ Item {
     ruleNames = list
     ruleTimes = times
     writeRules(list)
+    scheduleSweep()
+  }
+  // When the oldest listed claim lapses, the notifier turns off any still
+  // listed (one whose turning off failed, or a crashed engine's).
+  Timer { id: claimSweep; onTriggered: { engine.applyKeep(false); engine.scheduleSweep() } }
+  function scheduleSweep() {
+    var next = Infinity, now = nowSeconds()
+    for (var i = 0; i < ruleNames.length; i++) {
+      if (ruleNames[i].indexOf("kumiko-claim-") !== 0) continue
+      // One that has lapsed already (an engine that crashed long ago): soon.
+      var lapse = Math.max(now + 1, (ruleTimes[ruleNames[i]] || 0) + claimLife + 1)
+      if (lapse < next) next = lapse
+    }
+    if (next === Infinity) return
+    claimSweep.interval = Math.max(1000, (next - now) * 1000)
+    claimSweep.restart()
   }
   function liveClaim(name) {
     return name.indexOf("kumiko-claim-") === 0 && nowSeconds() - (ruleTimes[name] || 0) <= claimLife
@@ -464,7 +535,7 @@ Item {
   // the module).
   function applyKeep(afterReload, force) {
     if (!notifier || !rulesRead) return
-    var wanted = Patterns.keepRules(assign, patterns)
+    var wanted = Patterns.keepRules(assign, patterns, guests)
     var names = wanted.map(function(r) { return r.name })
     var on = keepLua(wanted, true).join("; ")
     var record = Patterns.keepFile(wanted)
@@ -499,7 +570,7 @@ Item {
     console.log("Kumiko: config reloaded; the Lua module " + (moduleLoaded ? "re-added the keep rules" : "isn't loaded: keep rules sent"))
     applyKeep(true, !moduleLoaded)
     if (job && !job.finishing) {
-      var lua = job.claims.map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, true) })
+      var lua = job.claims.filter(function(c) { return !c.off }).map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, true) })
       if (job.reserved) lua.push(job.reserveLua)
       evalLua(lua.filter(function(l) { return !!l }).join("; "))
     }
@@ -517,6 +588,7 @@ Item {
   Timer { id: keepTimer; interval: 200; onTriggered: engine.applyKeep(false) }
   onPatternsChanged: keepTimer.restart()
   onAssignChanged: keepTimer.restart()
+  onGuestsChanged: keepTimer.restart()
   onNotifierChanged: { keepTimer.restart(); sessionCheck.restart() }
   // Watched: with two monitors, each bar's engine writes it (claims), and
   // each needs the others' names. Only the first read applies the rules.
@@ -530,6 +602,7 @@ Item {
       var read = Patterns.parseRules(text())
       engine.ruleNames = read.names
       engine.ruleTimes = read.times
+      engine.scheduleSweep()
       if (!engine.rulesRead) { engine.rulesRead = true; keepTimer.restart() }
     }
     onLoadFailed: { if (!engine.rulesRead) { engine.rulesRead = true; keepTimer.restart() } }
@@ -584,7 +657,7 @@ Item {
     if (viewed.indexOf(host.activeWorkspaceId) === -1) viewed.push(host.activeWorkspaceId)
     for (var i = 0; i < keys.length; i++) {
       var ws = Number(keys[i]), pattern = patterns[assign[keys[i]]]
-      if (!pattern) continue
+      if (!pattern || has(guests, keys[i])) continue
       // At login: every "login" pattern; the workspaces in view count as
       // visited for the ones that open on a visit.
       if (pattern.opens === "login" || ((pattern.opens === "firstVisit" || pattern.opens === "everyVisit") && viewed.indexOf(ws) !== -1))
@@ -598,7 +671,7 @@ Item {
   function visited(workspaceId) {
     if (!notifier || !openedRead || !(workspaceId >= 1)) return
     var key = String(workspaceId)
-    if (!has(assign, key)) return
+    if (!has(assign, key) || has(guests, key)) return
     var pattern = patterns[assign[key]]
     if (!pattern) return
     if (pattern.opens === "firstVisit" && opened.indexOf(workspaceId) !== -1) return
@@ -611,7 +684,7 @@ Item {
   // Hyprland's events, from the widget.
   function event(name, data) {
     if (name === "workspacev2") visited(Number(String(data).split(",")[0]))
-    if (job && !job.finishing && (name === "openwindow" || name === "movewindowv2" || name === "closewindow" || name === "windowtitlev2")) checkTimer.restart()
+    if (job && !job.finishing && (name === "openwindow" || name === "movewindowv2" || name === "closewindow" || name === "windowtitlev2") && !checkTimer.running) checkTimer.start()
     // After a config reload: reloaded(), once the widget knows whether the
     // Lua module came back.
   }
@@ -624,9 +697,9 @@ Item {
   Component.onDestruction: {
     try {
       var lua = []
-      if (job && !job.finishing) lua = lua.concat(job.claims.map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, false) }))
+      if (job) lua = lua.concat(job.claims.filter(function(c) { return !c.off }).map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, false) }))
       if (job && job.reserved) lua.push(Policy.releaseCall(job.ws))
-      if (notifier) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns), false))
+      if (notifier) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns, guests), false))
       var argv = Policy.hyprctl("eval", lua.filter(function(l) { return !!l }).join("; "))
       if (argv.length) Quickshell.execDetached(["timeout", "5"].concat(argv))
       // Kumiko's Lua module mustn't bring them back at the next reload.

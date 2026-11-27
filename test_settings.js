@@ -93,16 +93,13 @@ assert.deepEqual(clean(S.merge(raw, { chipShows: 'windows' })), { chipShows: 'wi
 assert.deepEqual(clean(S.merge(raw, { chipShows: undefined })), { windowNameMaxWidth: 'oops', future: [1, 2] });
 assert.equal(S.merge(raw, { chipShows: 'loud' }), null);
 assert.equal(S.merge(raw, { unknown: 1 }), null);
-assert.equal(S.merge(raw, { displayMode: 'loud' }), null, 'the old key only with an old value');
-assert.deepEqual(clean(S.merge({}, { displayMode: 'text' })), { displayMode: 'text' }, "a Konospaces entry's migration keeps it");
+assert.equal(S.merge(raw, { displayMode: 'loud' }), null, 'the old key is never written');
 assert.deepEqual(clean(raw), { chipShows: 'name', windowNameMaxWidth: 'oops', future: [1, 2] }, 'merge leaves its input alone');
 assert.equal(S.serialize({ a: 1 }), '{\n  "a": 1\n}\n');
 
-// the old bar entry: only known keys with good values (and the old displayMode)
-assert.deepEqual(clean(S.fromBarEntry({ id: 'konochi.konospaces', displayMode: 'original', windowNameMaxWidth: 80, other: 1 })),
-  { displayMode: 'original', windowNameMaxWidth: 80 });
-assert.deepEqual(clean(S.fromBarEntry({ displayMode: 'loud' })), {});
-assert.deepEqual(clean(S.fromBarEntry(null)), {});
+// The bar entry is never read (R24): nothing to bring over, nothing to merge.
+assert.equal(S.fromBarEntry, undefined);
+assert.equal(S.merge({}, { displayMode: 'text' }), null, 'the old key is only ever read, never written');
 
 // stepping a choice (the widget test's cycle, the panel's Enter)
 assert.deepEqual(['both', 'name', 'windows'].map(v => S.nextValue('chipShows', v)), ['name', 'windows', 'both']);
@@ -223,6 +220,26 @@ assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
   assert.deepEqual(clean(S.merge({}, { names: { 1: 'A' } })).names, { 1: 'A' });
   // The change itself is still checked: a bad new name is refused.
   assert.equal(S.merge(read.raw, { names: { 1: 'x/../' + '\u0000' } }, read.settings), null);
+}
+
+// --- R35/R36: words that can't be names
+for (const bad of ['next', 'Next', '__proto__', 'constructor', 'prototype']) assert.notEqual(S.nameProblem(bad), '', bad);
+for (const ok of ['nexter', 'Next steps', 'proto']) assert.equal(S.nameProblem(ok), '', ok);
+{
+  // A "__proto__" pattern in the file: refused (kept as written), the others
+  // still read and editable, and a save neither drops nor misplaces it.
+  const text = '{"patterns": {"__proto__": {"places": []}, "Work": {"places": []}}}';
+  const read = S.read(text);
+  assert.deepEqual(Object.keys(read.settings.patterns), ['Work']);
+  assert.ok(read.warnings.some(w => w.includes('__proto__')));
+  const out = S.merge(read.raw, { patterns: Object.assign({}, read.settings.patterns, { Home: { places: [] } }) }, read.settings);
+  assert.deepEqual(Object.keys(JSON.parse(S.serialize(out)).patterns).sort(), ['Home', 'Work', '__proto__']);
+}
+
+// A top-level "__proto__" key Kumiko doesn't know survives a save too.
+{
+  const raw = JSON.parse('{"__proto__": {"x": 1}, "chipShows": "name"}');
+  assert.deepEqual(JSON.parse(S.serialize(S.merge(raw, { chipShows: 'both' })))['__proto__'], { x: 1 });
 }
 
 console.log('Settings tests passed');

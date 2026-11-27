@@ -27,7 +27,9 @@ set -euo pipefail
 state=$XDG_RUNTIME_DIR/kumiko-nested
 here=$(cd "$(dirname "$0")" && pwd)
 
-run() { (source "$state/env" && "$@"); }
+# Every command against it under a deadline: a compositor that stops
+# answering fails the step instead of hanging the run.
+run() { (source "$state/env" && timeout 20 "$@"); }
 
 start() {
   if [[ -f $state/env ]]; then echo "already running (nested.sh stop)" >&2; exit 1; fi
@@ -40,6 +42,7 @@ start() {
   : "${NESTED_MODE:=1920x1080}" "${NESTED_SCALE:=1}"
   cat > "$state/hyprland.lua" <<EOF
 hl.config({
+  debug = { suppress_errors = true }, -- config errors listed, no overlay drawn (it once hung a test compositor)
   misc = { disable_hyprland_logo = true, disable_splash_rendering = true,
     on_focus_under_fullscreen = 1, focus_on_activate = true }, -- the last two as Omarchy sets them
   ecosystem = { no_update_news = true, no_donation_nag = true },

@@ -47,5 +47,42 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 | Two saves in a row, the first lost | SettingsStore.qml `refreshFromDisk` | "two saves in a row both land" (and P13's) |
 | One window fills two places of the same app | PatternEngine.qml `check` | "both windows of an app that's in two places" |
 
+## Round 2, node and Lua
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| `next` allowed as a name | Settings.js `nameProblem` | test_settings.js |
+| `__proto__` allowed as a name | Settings.js `nameProblem` | test_settings.js |
+| The merged file object has a prototype | Settings.js `merge` | test_settings.js |
+| A derived pattern name not unique | PatternModel.js `uniqueName` | test_patterns.js |
+| Keep rules on a number a guest holds | PatternModel.js `keepRules` | test_patterns.js |
+| Keep rules not following a workspace that's away | PatternModel.js `keepRules` | test_patterns.js |
+| No probe answer read as "not loaded" | WorkspaceModel.js `moduleLoaded` | test_patterns.js |
+| A name taken away not reset to the number | WorkspaceModel.js `nameRules` | test_patterns.js |
+| The names file takes control characters | WorkspaceModel.js `namesFile` | test_patterns.js |
+| The module skips the names | hypr/kumiko.lua (`K.load_names` call) | layouts.test.lua |
+| The names parser takes any line | hypr/kumiko.lua `K.parse_names` | layouts.test.lua |
+| A guest labelled by this monitor's slot | WorkspaceModel.js `label` | test_workspace_model.js |
+| Capture's row grouping off | PatternModel.js `capture` | test_patterns.js |
+| `kumiko-layout` saves after Hyprland refused | bin/kumiko-layout | test_dispatch.js |
+| `kumiko-layout` skips the title bars on a first float | bin/kumiko-layout | test_dispatch.js |
+
+## Round 2, widget
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| Names not sent as rules | Workspaces.qml `syncNameRules` | "three visits, no rename" |
+| A filled place keeps its claim | PatternEngine.qml `check` | "your own new window ... stays" |
+| Claim names dropped before Hyprland confirms | PatternEngine.qml `claimsOff` | "that claim is still listed" |
+| No sweep | PatternEngine.qml `scheduleSweep` | "the sweep turned it off" |
+| Window events postpone the check | PatternEngine.qml `event` | "the opening still ends at once" |
+| A failed window list read as no windows | PatternEngine.qml `windowsOf` | "keeps the pattern as it was" |
+| A briefly missing file resets at once | SettingsStore.qml `onLoadFailed` | "no name taken back" |
+| Places held on an opening that changes nothing | PatternEngine.qml `begin` | "a Kumiko layout that changes nothing" |
+| A Kumiko layout written without the module | PatternEngine.qml `begin` | "no module: ... isn't written" |
+| A failed probe taken as an answer | Workspaces.qml `luaProbe` | "still offered" |
+| A guest's number opens this slot's pattern | PatternEngine.qml `visited` | "opens nothing" |
+| An unreadable file saved over | SettingsStore.qml `refreshFromDisk` | "the file is as it was" |
+
 Not covered yet: the icon HoverHandler (offscreen can't hover; the harness
 sets `pointerIcon` itself) and a real second widget instance.
