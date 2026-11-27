@@ -743,6 +743,70 @@ and should have been). Setting names are his drafts, "not golden tablets".
     (to keep it hidden; say so in the harness); F2-L8 IME input in
     NameField and English refusal texts (zh-CN names by hand); plan IDs in
     older comments (strip at release prep).
+  Round 3 (2026-11-27, at c01dc10): `kumiko-review3-safety.md`, `-fit.md`
+  (outside the repo). Verdicts: injection safety holds (checked against
+  hyprctl, RE2 and Hyprland's selectors); fit with Omarchy holds; idle cost
+  zero. **The three watched areas came back a third time** (both
+  reviewers say redesign, not patch): Hyprland state Kumiko adds (keep
+  rules, claims, names, teardown and resend), settings saves, and the
+  pattern engine's window judgments. Mutations: S3 24/25, F3 23/24 node/Lua,
+  F3 0/3 QML.
+  - Area A, Hyprland state: S3-F2 a keep rule whose turning off fails is
+    dropped from the record anyway; F3-F3 every widget restart (any plugin
+    change, any shell restart) sends evals (off, then on again), and without
+    the module every reload re-sends names and keep rules; S3 held places
+    lapse only at the next layout; F3-F6 the module keeps re-adding after
+    Kumiko is off; untested: claims re-added after a reload mid-opening,
+    names re-sent without the module, names reset on turn-off.
+  - Area B, the engine's judgments: S3-F1 one-window learning takes the
+    user's own focus for the app raising its window (moves it, learns it,
+    pulls them back); S3-F5 a failed window read at the deadline leaves an
+    opening running; a place with no app is moved under "start another";
+    F3 design: "which window fills which place" is decided in four places
+    (plan, check, probe, arrange); one opening runs on three clocks.
+  - Area C, settings saves: S3-F4 = F3-F1 a save retried after a failed
+    write never lands and a later save hides it; S3-F6 editing a pattern
+    drops place fields Kumiko doesn't know; S3 two bars write the shared
+    files from their own copies.
+  - Patches (not in the areas): F3-F2 holding Enter or x deletes a pattern
+    past "press twice" (key repeat); F3-C1 every window event remakes every
+    chip and icon (923 icons in 84 min on Cody's bar); F3-F4 the layout menu
+    can't scroll; S3-F3 a workspace scrolled past counts as a first visit;
+    an automatic floating opening can reload past Omarchy's guard (the
+    title-bar step); the Lua names parser takes control characters
+    (untested); docs: stale migration text, right-click, PATTERNS.md's
+    one-window text and Safety section, `preview.png`; ~70 comments citing
+    plan IDs.
+  - **Redesign proposal (for Cody's go, 2026-11-27):**
+    - A. *Rule:* Kumiko's Hyprland state is one set the Lua module owns:
+      the widget writes it to one runtime file (names, keep rules, an
+      opening's claims and held places, each claim and hold with its expiry)
+      and says "sync"; the module reconciles (adds, changes, turns off by
+      diff) and ends what lapses on its own `hl.timer`. Without the module,
+      the widget loads the same state code into Hyprland (one eval per
+      Hyprland start or reload, the only eval that setup can't avoid), so
+      both setups run one path. A restart costs one "I'm leaving" eval: the
+      module waits a few seconds and turns everything off only if no new
+      widget took the file over. *Removes:* kumiko-keep/-names/-rules and
+      their three record-keeping schemes, applyKeep's diff, the claim
+      confirmations, ruleTimes and the sweep, `reloaded()`/`namesLost`/
+      `force`, the truncates, the three clocks (one expiry in the data).
+    - B. *Rule:* one pure function decides which window fills which place
+      (`PatternModel.assign`), used by plan, check, probe and arrange; one
+      deadline per opening. One-window detection can't tell an app raising
+      its window from the user focusing it (Hyprland has no signal for
+      who): *option 1* only learn when the raise comes within ~1.5 s of the
+      start (narrows, doesn't close); *option 2* never move or learn by
+      itself: say "Signal didn't open a new window: mark it one-window in
+      Kumiko's settings" (closes it; Signal is already marked on Cody's
+      machine).
+    - C. *Rule:* a save changes the one thing the user changed, in the file
+      as it is on disk, and nothing else: path edits (set, remove, rename a
+      key) applied to the raw JSON read just before writing, each validated
+      on its own. *Removes:* `keepAsWritten`, merge's settings argument,
+      every whole-map rebuild in Workspaces.qml and the engine, the
+      unknown-fields and refused-entries classes; a failed write re-points
+      the watcher.
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)
