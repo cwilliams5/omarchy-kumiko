@@ -994,6 +994,8 @@ check "R2: the widget gone mid-open: its held places are let go" true "$(neval '
 ndispatch 'hl.dsp.focus({ workspace = "1" })'
 nopen test-ghost ghostly
 check "R3: and its claim is off (a ghost window stays where it opens)" 1 "$(wsof ghostly)"
+# (The module waits 6 s for a widget to come back before turning them off.)
+sleep 6.5
 nopen test-beta kept3
 check "R3: and the keep rules are off" 1 "$(wsof kept3)"
 check "R3: the module won't bring them back at a reload" 0 "$(wc -c < "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep")"
@@ -1199,6 +1201,20 @@ editcfg '.patterns.Edit = {"opens": "manual", "places": [{"app": "", "class": "t
 ipc patternField Edit opens everyVisit >/dev/null; settle 1
 check "C: one field edited, a place's unknown field kept" "everyVisit|7" "$(jq -r '"\(.patterns.Edit.opens)|\(.patterns.Edit.places[0].mine)"' "$cfgfile")"
 editcfg 'del(.patterns.Edit)'
+
+# --- Redesign A: a restart (the widget gone and back at once, as a shell
+# restart or a plugin reload does) undoes and redoes nothing: one eval
+# ("leaving"), the keep rules hold throughout, the records stay.
+editcfg '.patterns.Keeper = {"opens": "manual", "places": [{"app": "test-beta", "class": "test-beta", "keep": "quiet"}]} | .assign = {"5": "Keeper"}'; settle 1
+keep_before=$(cat "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep")
+mark=$(wc -l < "$dir/calls.txt")
+ipc unload >/dev/null; sleep 0.3; ipc load >/dev/null; sleep 7.5
+check "A: a restart sends one eval, the leaving notice" "1|1" "$(since "$mark" | grep -cE '^hyprctl eval')|$(since "$mark" | grep -c 'kumiko.leaving(6)')"
+check "A: and the keep rules' record is untouched" yes "$([[ $(cat "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep") == "$keep_before" && -n $keep_before ]] && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-beta kept5
+check "A: and they still hold" 5 "$(wsof kept5)"
+editcfg 'del(.assign) | del(.patterns.Keeper)'
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

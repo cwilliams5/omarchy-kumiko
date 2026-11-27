@@ -32,7 +32,7 @@ write(keep_file, "# comment\nkumiko-keep-2-1\t2\t0\tSpotify\nkumiko-keep-3-2\t3\
   .. "kumiko-keep-4-1\t0\t0\tx\nkumiko-keep-4-1\t4\t2\tx\nkumiko-keep-5-1\t5\t0\t\")}) os.execute('touch /tmp/kumiko-pwned') --\n")
 
 -- The stand-in.
-local registered, binds, dispatched, rules, wsrules = {}, {}, {}, {}, {}
+local registered, binds, dispatched, rules, wsrules, timers = {}, {}, {}, {}, {}, {}
 local active = nil
 hl = {
   layout = { register = function(name, provider) registered[name] = provider end },
@@ -41,6 +41,7 @@ hl = {
   dispatch = function(d) dispatched[#dispatched + 1] = d end,
   window_rule = function(spec) rules[#rules + 1] = spec end,
   workspace_rule = function(spec) wsrules[#wsrules + 1] = spec end,
+  timer = function(fn, opts) timers[#timers + 1] = { fn = fn, opts = opts } end,
   dsp = { layout = function(msg) return "layout:" .. msg end,
           window = { swap = function(spec) return "swap " .. spec.window .. " " .. spec.target end } },
 }
@@ -64,6 +65,29 @@ check("no keep file: nothing, no error", K.load_keep(scratch .. "/nowhere") == f
 check("names: the good lines, as data", #wsrules == 3 and K.named == 3 and wsrules[1].workspace == "2" and wsrules[1].default_name == "Media"
   and wsrules[2].default_name == "研发 🦉" and wsrules[3].default_name == "\")} os.exit(1) --")
 check("no names file: nothing, no error", K.load_names(scratch .. "/nowhere") == false)
+-- Redesign A: the widget leaving. A restart (a widget starting again within
+-- the time) leaves everything; no widget: keep rules off, names stopped,
+-- both files emptied.
+local alive_file = scratch .. "/hypr/test-instance/kumiko-alive"
+local names_file = scratch .. "/hypr/test-instance/kumiko-names"
+local keep_text, names_text = read(keep_file), read(names_file)
+local real_now0 = K.now
+K.now = function() return 5000 end
+rules, wsrules, timers = {}, {}, {}
+check("leaving sets a one-shot timer for the time given", K.leaving(6) and #timers == 1 and timers[1].opts.timeout == 6000 and timers[1].opts.type == "oneshot")
+write(alive_file, "5003\n")
+timers[1].fn()
+check("a widget started again meanwhile: nothing turned off", #rules == 0 and #wsrules == 0 and read(keep_file) == keep_text)
+timers = {}
+K.leaving(6)
+write(alive_file, "4990\n")
+timers[1].fn()
+check("no widget since: the keep rules go off", #rules == 3 and rules[1].enabled == false and rules[1].name == "kumiko-keep-2-1")
+check("its names are given back their numbers", #wsrules == 3 and wsrules[1].workspace == "2" and wsrules[1].default_name == "2")
+check("and both files are emptied", read(keep_file) == "" and read(names_file) == "")
+check("a leaving time out of range: the default", (function() timers = {}; K.leaving(999); return timers[1].opts.timeout == 6000 end)())
+K.now = real_now0
+write(keep_file, keep_text); write(names_file, names_text)
 check("its path sits beside the sizes file", K.keep_path() == keep_file)
 
 -- every box inside the area, no overlaps by area sum, grid fills its last row

@@ -244,4 +244,9 @@ assert.equal(W.reserveCall(4, ['A'], 45), 'if kumiko and kumiko.reserve then kum
 assert.equal(W.reserveCall(4, ['A']), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "A" }) end', 'none given: the module\'s own');
 assert.equal(W.reserveCall(4, ['A'], 'x'), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "A" }) end', 'a length that isn\'t a number: none');
 
+// Redesign A: the leaving notice.
+assert.equal(W.leavingCall(6), 'if kumiko and kumiko.leaving then kumiko.leaving(6) end');
+assert.equal(W.leavingCall('x'), 'if kumiko and kumiko.leaving then kumiko.leaving(6) end');
+assert.equal(W.leavingCall(99), 'if kumiko and kumiko.leaving then kumiko.leaving(6) end');
+
 console.log('Pattern model and dispatch tests passed');

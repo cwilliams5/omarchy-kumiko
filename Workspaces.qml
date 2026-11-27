@@ -602,8 +602,10 @@ BarWidget {
   }
   // Turned off: the module mustn't name new workspaces at the next reload.
   // (Names already given stay until their workspace closes.)
+  // (With Kumiko's Lua module, the module decides once the widget has left:
+  // see PatternEngine's teardown.)
   Component.onDestruction: {
-    if (settingsStore.notifier && runtimeDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", runtimeDir + "/kumiko-names"])
+    if (settingsStore.notifier && runtimeDir && !luaLayouts) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", runtimeDir + "/kumiko-names"])
   }
   Process {
     id: renameProcess

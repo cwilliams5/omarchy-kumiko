@@ -518,6 +518,7 @@ Item {
     return wanted.map(function(r) { return Policy.windowRule(r.name, r.cls, r.workspace, r.silent, enabled) }).filter(function(l) { return !!l })
   }
   FileView { id: keepCheck; blockAllReads: true; printErrors: false }
+  Timer { id: keepRetry; interval: 5000; onTriggered: engine.applyKeep(false) }
   function keepFileNow() {
     if (!instanceDir) return ""
     keepCheck.path = instanceDir + "/kumiko-keep"
@@ -533,7 +534,7 @@ Item {
     var on = keepLua(wanted, true).join("; ")
     var record = Patterns.keepFile(wanted)
     var current = keepFileNow()
-    var off = []
+    var off = [], offNames = []
     var live = []
     for (var i = 0; i < ruleNames.length; i++) {
       var name = ruleNames[i]
@@ -541,12 +542,20 @@ Item {
       // A claim of a live opening (this bar's or another's) is its owner's
       // to turn off; a stale one (an engine that ended) is turned off here.
       if (liveClaim(name)) { live.push(name); continue }
-      if (!afterReload) off.push(Policy.windowRule(name, "kumiko-off", Number(name.split("-")[2]), true, false))
+      var rule = afterReload ? "" : Policy.windowRule(name, "kumiko-off", Number(name.split("-")[2]), true, false)
+      if (rule) { off.push(rule); offNames.push(name) }
     }
-    off = off.filter(function(l) { return !!l })
     var sendOn = force === true || current !== record
     var lua = (sendOn ? [on] : []).concat(off).filter(function(l) { return !!l }).join("; ")
-    if (lua) evalLua(lua)
+    // Hyprland not taking it (a timeout): the rules it should have turned off
+    // stay listed, the record is cleared so the wanted ones go again, and it's
+    // tried again shortly: a rule is never forgotten while it may be on.
+    if (lua) evalLua(lua, function(out, code) {
+      if (code === 0 && String(out).trim() === "ok") return
+      if (offNames.length) engine.noteRules(offNames, true)
+      if (engine.instanceDir) keepFile.setText("")
+      keepRetry.restart()
+    })
     if (instanceDir && current !== record) keepFile.setText(record)
     var times = {}
     for (var k = 0; k < live.length; k++) times[live[k]] = ruleTimes[live[k]]
@@ -700,11 +709,15 @@ Item {
       var lua = []
       if (job) lua = lua.concat(job.claims.filter(function(c) { return !c.off }).map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, false) }))
       if (job && job.reserved) lua.push(Policy.releaseCall(job.ws))
-      if (notifier) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns, guests), false))
+      // With Kumiko's Lua module the keep rules and names stay: it waits a
+      // moment and turns them off only if no widget has started again (a
+      // shell restart or a plugin reload then costs nothing to undo and redo).
+      // Without it, they go off now, and the record with them.
+      if (notifier && host.luaLayouts) lua.push(Policy.leavingCall(engine.leavingSeconds))
+      else if (notifier) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns, guests), false))
       var argv = Policy.hyprctl("eval", lua.filter(function(l) { return !!l }).join("; "))
       if (argv.length) Quickshell.execDetached(["timeout", "5"].concat(argv))
-      // Kumiko's Lua module mustn't bring them back at the next reload.
-      if (notifier && instanceDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", instanceDir + "/kumiko-keep"])
+      if (notifier && !host.luaLayouts && instanceDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", instanceDir + "/kumiko-keep"])
       if (job && job.showing) Quickshell.execDetached(["omarchy-shell", "osd", "show",
         JSON.stringify({ icon: "\u{f0b2a}", message: host.translate("osdStopped").arg(job.name), duration: 2000 })])
     } catch (error) {
@@ -712,6 +725,12 @@ Item {
     }
   }
 
+
+  // A widget starting says so (kumiko-alive, seconds), for the module's
+  // "is Kumiko still on?" after one left.
+  readonly property int leavingSeconds: 6
+  FileView { id: aliveFile; path: engine.instanceDir ? engine.instanceDir + "/kumiko-alive" : ""; printErrors: false }
+  Component.onCompleted: if (instanceDir) aliveFile.setText(String(nowSeconds()) + "\n")
 
   function diagnostics() {
     return { busy: busy, job: job ? { name: job.name, ws: job.ws, steps: job.steps.map(function(s) { return s.action }), claims: job.claims.map(function(c) { return c.name }) } : null,

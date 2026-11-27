@@ -72,7 +72,12 @@ command for it.
 settings) turns Kumiko off and brings Omarchy's own workspace widget back.
 (Dragging the widget off the bar removes it without bringing the stock one
 back.) Kumiko takes back the window rules it added (keep here, and an
-opening's), and Omarchy's layout settings stay as they are. What lingers:
+opening's; with the optional module, about six seconds later, so a shell
+restart doesn't undo and redo them), and Omarchy's layout settings stay as
+they are. Without the optional module, Kumiko gives Hyprland its names and
+keep rules again after every Hyprland config reload; each time that empties
+`hyprctl configerrors` (an eval does), so a check of the config's errors
+made a second later reads clean: install the module to avoid it. What lingers:
 workspace names stay on workspaces that exist until they close or Hyprland
 restarts; a disabled (not removed) plugin's folder is still there, so the
 optional Grid, Columns and Rows module and its resize keys stay loaded until

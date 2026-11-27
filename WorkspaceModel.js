@@ -508,6 +508,14 @@ function reserveCall(workspaceId, classes, seconds) {
   var life = Number(seconds) >= 5 && Number(seconds) <= 120 ? ", " + Math.floor(Number(seconds)) : ""
   return "if kumiko and kumiko.reserve then kumiko.reserve(" + id + ", { " + classes.map(luaQuote).join(", ") + " }" + life + ") end"
 }
+// The widget going away, with Kumiko's Lua module loaded: the module turns
+// Kumiko's keep rules and names off after `seconds` unless a widget started
+// again meanwhile (hypr/kumiko.lua K.leaving).
+function leavingCall(seconds) {
+  var s = Math.floor(Number(seconds))
+  if (!(s >= 1 && s <= 30)) s = 6
+  return "if kumiko and kumiko.leaving then kumiko.leaving(" + s + ") end"
+}
 function releaseCall(workspaceId) {
   var id = Number(workspaceId)
   if (!(id >= 1) || Math.floor(id) !== id) return ""

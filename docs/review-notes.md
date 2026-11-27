@@ -104,6 +104,11 @@ has reloads paused.
   Kumiko is turned off).
 
 When the widget goes away (turned off, removed, the shell restarting), it
-turns off the window rules it added, lets go of any places it held, and
-empties `kumiko-keep`, with one detached `hyprctl eval` and `truncate`: nothing
-from the plugin folder, which `omarchy plugin remove` deletes at once.
+turns off an opening's claims and lets go of any places it held, with one
+detached `hyprctl eval` (nothing from the plugin folder, which `omarchy plugin
+remove` deletes at once). Keep rules and names: without the Lua module they
+go off in the same eval and their records are emptied (`truncate`); with the
+module the eval only tells it the widget left (`kumiko.leaving(6)`), and the
+module turns them off and empties the records itself after 6 seconds unless
+a widget has started meanwhile (each writes the time into `kumiko-alive`,
+read as a number), so a shell restart or a plugin reload undoes nothing.

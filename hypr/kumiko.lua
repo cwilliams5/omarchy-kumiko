@@ -301,6 +301,53 @@ function K.load_names(path)
   return true
 end
 
+-- The widget leaving (Kumiko turned off, or only the shell restarting or a
+-- plugin reloading): after `seconds`, if no widget has started since (each
+-- writes kumiko-alive, a time in seconds, when it starts), Kumiko is off: its
+-- keep rules go off, its names stop being given, and both files are emptied
+-- so a later reload brings nothing back. A restart leaves everything as it is.
+function K.alive_path()
+  local path = K.weights_path()
+  return path and (path:gsub("kumiko%-weights$", "kumiko-alive")) or nil
+end
+function K.read_file(path)
+  local file = path and io.open(path, "r")
+  if not file then return "" end
+  local text = file:read(262144) or ""
+  file:close()
+  return text
+end
+function K.off()
+  for _, r in ipairs(K.parse_keep(K.read_file(K.keep_path()))) do
+    local rule = K.keep_rule(r)
+    rule.enabled = false
+    local fine, problem = pcall(hl.window_rule, rule)
+    if not fine then note(problem) end
+  end
+  for _, n in ipairs(K.parse_names(K.read_file(K.names_path()))) do
+    local fine, problem = pcall(hl.workspace_rule, { workspace = n.workspace, default_name = n.workspace })
+    if not fine then note(problem) end
+  end
+  for _, path in ipairs({ K.keep_path(), K.names_path() }) do
+    local file = path and io.open(path, "w")
+    if file then file:close() end
+  end
+  K.turned_off = (K.turned_off or 0) + 1
+end
+function K.leaving(seconds)
+  local s = tonumber(seconds)
+  if not s or s < 1 or s > 30 then s = 6 end
+  local since = K.now()
+  local ok, err = pcall(hl.timer, function()
+    local stamp = tonumber((K.read_file(K.alive_path()):match("^(%d+)"))) or 0
+    if stamp >= since then return end
+    local fine, problem = pcall(K.off)
+    if not fine then note(problem) end
+  end, { timeout = math.floor(s * 1000), type = "oneshot" })
+  if not ok then note(err) end
+  return ok
+end
+
 -- Patterns (phase E): a workspace's sizes, read for a capture ("none" when it
 -- has none: hyprctl repl prints an empty answer as an error) and set when a
 -- pattern opens. Numbers only; anything else is refused.

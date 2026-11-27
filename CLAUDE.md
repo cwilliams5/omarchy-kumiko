@@ -370,7 +370,16 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   is coming (P5). Keep here: named rules per kept app of each
   assigned pattern, re-added after every reload. First visit: `workspacev2`
   to an assigned workspace not opened this session. State in the Hyprland
-  instance's runtime folder: `kumiko-rules`, `kumiko-opened`.
+  instance's runtime folder: `kumiko-rules`, `kumiko-opened`. Turning
+  rules off (claims and keep rules alike) keeps them listed until Hyprland
+  answers ok; a failure is retried. The teardown: an opening's claims and
+  held places go at once; keep rules and names go at once without the Lua
+  module, and with it the module decides 6 s later (`kumiko.leaving`): only
+  if no widget has written `kumiko-alive` since, so a shell restart or a
+  plugin reload costs one eval and undoes nothing. Held places last the
+  claims' time (`claimLife`, passed to `kumiko.reserve`): one clock per
+  opening. `PatternModel.fill` is the one answer to which window fills which
+  place (plan, check, probe, arrange).
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`;
   `settings`, the panel on the focused monitor's bar; `layoutMenu`, the
   layout menu there; `openAssigned`, `saveAssigned` (the workspace in
