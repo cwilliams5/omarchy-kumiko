@@ -42,7 +42,12 @@ elif [[ -e $LINK ]]; then
 fi
 
 if [[ -z ${KUMIKO_NO_RELOAD:-} ]] && hyprctl version >/dev/null 2>&1; then
-  hyprctl reload >/dev/null 2>&1 || true
-  say "Hyprland reloaded: the layouts are off"
+  # Omarchy pauses Hyprland's reloads around package updates: never past that.
+  if command -v omarchy-hyprland-reload-guard >/dev/null 2>&1 && omarchy-hyprland-reload-guard paused; then
+    say "Omarchy has Hyprland's reloads paused (an update is running): the layouts go at the next reload"
+  else
+    hyprctl reload >/dev/null 2>&1 || true
+    say "Hyprland reloaded: the layouts are off"
+  fi
 fi
 echo "Done."

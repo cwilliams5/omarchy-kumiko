@@ -49,7 +49,7 @@ const runLua = (program, input) => execFileSync(lua, ['-e', program], { input })
 const dispatched = expression => runLua(stand_in, expression).split('\n').filter(Boolean);
 
 // --- luaQuote round-trips through a real Lua parser
-const values = ['研发', 'special:研发', 'emoji-🦉', '"\\', Array.from({ length: 32 }, (_, n) => String.fromCharCode(n)).join('') + '\x7f',
+const values = ['x/--batch;eval kumikoPWN=1;', 'a/hyprsunset', '/', 'a//b', '研发', 'special:研发', 'emoji-🦉', '"\\', Array.from({ length: 32 }, (_, n) => String.fromCharCode(n)).join('') + '\x7f',
   '\x00123\n456', '\\u7814', '"); error("not code") --', ']]  [[', '" .. os.execute("x") .. "'];
 if (lua) {
   for (const value of values) assert.equal(runLua('io.write(' + policy.luaQuote(value) + ')'), value, 'round trip: ' + JSON.stringify(value));
@@ -105,6 +105,82 @@ if (lua) {
   // Past the allow-list, but quoting still holds (defense in depth).
   assert.deepEqual(renamed(policy.renameDispatch([{ id: 3, name: '"); error("pwned") --' }])),
     ['workspace.rename|{name="); error("pwned") --,workspace=3}']);
+}
+
+// --- R1: hyprctl routes a request by searching the whole text for
+// "/--batch", "/hyprsunset", "/plugin", ... (hyprctl main.cpp): no "/" may
+// reach it from any builder, whatever the input. luaQuote writes it as \047.
+assert.equal(policy.luaQuote('a/b'), '"a\\047b"');
+const slashy = ['x/--batch;eval kumikoPWN=1;', 'a/hyprsunset', 'special:a/plugin', 'eDP/1'];
+for (const text of slashy) {
+  const built = [
+    policy.renameDispatch([{ id: 3, name: text }]),
+    policy.focusWorkspace({ id: 2, name: '2' }, 0, text, 'special:' + text),
+    policy.focusWorkspace({ id: -98, name: text }, 0, 'eDP-1', ''),
+    policy.toggleOverlay('special:' + text, text),
+    policy.restoreWindow('0xabc', 4, 'special:' + text),
+    policy.focusWindow('0xabc', 'special:' + text),
+    policy.windowRule('kumiko-keep-2-1', text, 2, false),
+    policy.reserveCall(4, [text, 'Spotify'])];
+  for (const out of built) {
+    assert.ok(out.length > 0, 'built: ' + text);
+    assert.ok(!out.includes('/'), 'no "/" reaches hyprctl: ' + out);
+  }
+}
+// The one way out: refuses a "/" (a builder that forgot luaQuote), only
+// eval/repl/dispatch, and pads a request that would be k * 1023 bytes.
+assert.deepEqual(clean(policy.hyprctl('eval', 'kumiko = 1')), ['hyprctl', 'eval', 'kumiko = 1']);
+assert.deepEqual(clean(policy.hyprctl('eval', 'x = "a/--batch"')), [], 'a "/" never goes out');
+assert.deepEqual(clean(policy.hyprctl('keyword', 'x')), []);
+assert.deepEqual(clean(policy.hyprctl('eval', '')), []);
+const requestBytes = argv => Buffer.byteLength('/' + argv[1] + ' ' + argv[2]);
+for (const verb of ['eval', 'repl', 'dispatch']) {
+  for (const target of [1023, 2046, 3069]) {
+    for (const delta of [-1, 0, 1]) {
+      const filler = 'x'.repeat(target + delta - Buffer.byteLength('/' + verb + ' '));
+      const argv = policy.hyprctl(verb, filler);
+      assert.notEqual(requestBytes(argv) % 1023, 0, verb + ' ' + (target + delta));
+      if (delta !== 0) assert.equal(argv[2], filler, 'only a boundary length is padded');
+    }
+  }
+}
+// Bytes, not characters: a name in Chinese or an emoji counts as UTF-8.
+for (const ch of ['研', '🦉', 'é']) {
+  for (let n = 1; n < 400; n++) {
+    const argv = policy.hyprctl('dispatch', 'x' + ch.repeat(n));
+    assert.notEqual(requestBytes(argv) % 1023, 0, ch + ' x' + n);
+  }
+}
+
+// --- bin/kumiko-layout (R22, mutant M27): its whitelist is the only guard
+// before the mode goes into Lua. Every command it runs is a logging
+// stand-in, and HOME and the state folder are scratch: nothing here reaches
+// the desktop.
+{
+  const os = require('node:os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kumiko-layout-test.'));
+  const bin = path.join(tmp, 'bin'), log = path.join(tmp, 'calls.log');
+  fs.mkdirSync(bin);
+  const stub = (name, body) => { fs.writeFileSync(path.join(bin, name), '#!/bin/sh\necho "' + name + ' $*" >> "' + log + '"\n' + (body || '') + '\nexit 0\n'); fs.chmodSync(path.join(bin, name), 0o755); };
+  stub('hyprctl', '[ "$1" = eval ] && echo ok');
+  stub('omarchy-shell'); stub('omarchy-restart-hyprctl');
+  stub('omarchy-hyprland-workspace-layout-default', 'echo dwindle');
+  const env = { PATH: bin + ':/usr/bin:/bin', HOME: tmp, XDG_STATE_HOME: path.join(tmp, 'state') };
+  const layout = (...args) => { try { execFileSync(path.join(__dirname, 'bin/kumiko-layout'), args, { env, stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '');
+  for (const [ws, mode] of [['3', 'x" }) os.execute("id") --'], ['3', 'lua:kumiko-grid; x'], ['3', ''], ['3', 'master '], ['1;2', 'master'], ['0', 'master'], ['-1', 'master'], ['', 'master']]) {
+    fs.rmSync(log, { force: true });
+    assert.equal(layout(ws, mode), 2, 'refused: ' + JSON.stringify([ws, mode]));
+    assert.equal(calls(), '', 'and nothing ran: ' + JSON.stringify([ws, mode]));
+  }
+  fs.rmSync(log, { force: true });
+  assert.equal(layout('3', 'master'), 0);
+  assert.ok(calls().includes('hyprctl eval o.workspace_mode({ workspace = "3", mode = "master" })'), calls());
+  const file = path.join(tmp, 'state/omarchy/workspace-layouts/3.lua');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'o.workspace_mode({ workspace = "3", mode = "master" })\n', 'Omarchy\'s mode file, as its toggle writes it');
+  assert.equal(layout('3', 'dwindle'), 0);
+  assert.equal(fs.existsSync(file), false, 'the default layout: no file (it follows the default)');
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 // --- Omarchy's per-monitor block file

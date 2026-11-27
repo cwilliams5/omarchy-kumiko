@@ -1,5 +1,15 @@
 # Changelog
 
+## Kumiko 0.1.0 (unreleased)
+
+A new product on Konospaces' code (a hard fork; see the README): names, app
+icons with looks and order, a layout button and menu, Grid, Columns and Rows
+as an optional Hyprland module, patterns (saved workspace arrangements), a
+settings panel, and its own settings file. Everything below this section is
+Konospaces' history, before the fork.
+
+# Konospaces (before the fork)
+
 ## 1.4.3 — 2026-11-12
 
 - Increase inactive full-color window icon opacity from 30% to 40%; active

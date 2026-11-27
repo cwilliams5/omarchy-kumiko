@@ -29,6 +29,24 @@ t "uninstall removes the link" "gone" "$([[ -e $T/h/kumiko.lua || -L $T/h/kumiko
 run "$here/uninstall.sh"
 t "a second uninstall changes nothing" "$orig" "$(hash "$T/h/hyprland.lua")"
 
+# R15: Omarchy pauses Hyprland's reloads around package updates; neither
+# script reloads then. Stand-ins: a hyprctl that logs (and says 0.56), a
+# guard that says paused. Nothing here reaches the real Hyprland.
+mkdir -p "$T/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/hyprctl.log"\n[ "$1" = version ] && echo "Hyprland 0.56.2 built from branch"\nexit 0\n' "$T" > "$T/bin/hyprctl"
+printf '#!/bin/sh\n[ "$1" = paused ]\n' > "$T/bin/omarchy-hyprland-reload-guard"
+chmod +x "$T/bin/hyprctl" "$T/bin/omarchy-hyprland-reload-guard"
+cp "$HOME/.config/hypr/hyprland.lua" "$T/h/hyprland.lua"; grep -q '^-- >>> kumiko' "$T/h/hyprland.lua" && run "$here/uninstall.sh"
+: > "$T/hyprctl.log"
+PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/install.sh" >/dev/null 2>&1
+t "install with reloads paused: no reload" "0" "$(grep -c '^reload' "$T/hyprctl.log")"
+PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/uninstall.sh" >/dev/null 2>&1
+t "uninstall with reloads paused: no reload" "0" "$(grep -c '^reload' "$T/hyprctl.log")"
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/omarchy-hyprland-reload-guard"
+PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/install.sh" >/dev/null 2>&1
+t "not paused: install reloads" "1" "$(grep -c '^reload' "$T/hyprctl.log")"
+PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h KUMIKO_NO_RELOAD=1 "$here/uninstall.sh" >/dev/null 2>&1
+
 printf 'require("default.hypr.omarchy")\n\n\nlocal x = 1\n\n' > "$T/h/hyprland.lua"; o2=$(hash "$T/h/hyprland.lua")
 run "$here/install.sh"; run "$here/uninstall.sh"
 t "runs of blank lines survive a round trip" "$o2" "$(hash "$T/h/hyprland.lua")"

@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Cody Williams",
   "license": "MIT",
-  "description": "Workspaces for the Omarchy bar: names, app icons, a layout button, more tiling layouts, and scenes.",
+  "description": "Workspaces for the Omarchy bar: names, app icons, a layout button, more tiling layouts, and patterns (saved workspace arrangements).",
   "kinds": [
     "bar-widget"
   ],
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Kumiko",
-    "description": "Workspace numbers and live application icons or names",
+    "description": "Named workspaces with app icons, a layout button and patterns",
     "category": "Compositor",
     "allowMultiple": false
   },

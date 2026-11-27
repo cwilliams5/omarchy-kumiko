@@ -20,18 +20,22 @@ a pattern…** in the layout menu (click the layout button). Open one from the
 same menu, or assign it to a workspace in Kumiko's settings (right-click
 Kumiko). Each pattern opens by itself the first time you go to its
 workspace in a session, every time, at login, or only when you ask. Missing
-apps are started and land straight in their places; an app already open on
-another workspace gets a fresh window (or is moved, or left: your choice),
-except apps that only ever have one window, like Signal, which are moved;
-Kumiko learns which those are. Nothing is ever closed. An app can also be
-kept on its pattern's workspace: its new windows open there. Omarchy's
-on-screen display shows the progress.
+apps are started (in Kumiko's own layouts they land straight in their
+places; in Hyprland's, a few swaps put them there at the end); an app already
+open on another workspace gets a fresh window (or is moved, or left: your
+choice), except apps that only ever have one window, like Signal, which are
+moved; Kumiko learns which those are. Nothing is ever closed, and nothing is
+taken from another workspace unless the pattern asks; a window of yours in
+one of the pattern's places gives way to it, on the same workspace. An app
+can also be kept on its pattern's workspace: its new windows open there.
+Omarchy's on-screen display shows the progress.
 
 ## Keys
 
-Kumiko binds no keys: Omarchy's are yours. It gives commands to bind the
-keys you like, in `~/.config/hypr/bindings.lua`, the way Omarchy adds user
-keys. For example:
+The bar widget binds no keys: Omarchy's are yours. (The optional layouts
+below add resize keys beside Omarchy's own, acting only on those layouts.)
+Kumiko gives commands to bind the keys you like, in
+`~/.config/hypr/bindings.lua`, the way Omarchy adds user keys. For example:
 
 ```lua
 o.bind("SUPER + ALT + M", "Layouts and patterns", "omarchy-shell kumiko layoutMenu")
@@ -59,6 +63,17 @@ command for it.
   fixed for Hyprland 0.57. By default a pattern starts a fresh window rather
   than moving one, so it rarely shows.
 
+## Turning it off
+
+`omarchy plugin disable io.github.cwilliams5.kumiko` (or Omarchy's plugin
+settings) turns Kumiko off and brings Omarchy's own workspace widget back.
+(Dragging the widget off the bar removes it without bringing the stock one
+back.) Kumiko takes back the window rules it added (keep here, and an
+opening's), and Omarchy's layout settings stay as they are. Two things
+linger: workspace names stay on workspaces that exist until they close or
+Hyprland restarts, and a workspace left on Grid, Columns or Rows falls back
+to Hyprland's default layout once the optional module is gone.
+
 ## Optional: Grid, Columns and Rows
 
 The bar widget works on its own. Kumiko's extra layouts run inside Hyprland,
@@ -70,6 +85,7 @@ which a plugin can't set up by itself, so they take one step:
 
 It links `~/.config/hypr/kumiko.lua` to the plugin and adds one guarded line
 to `~/.config/hypr/hyprland.lua` (if the plugin is ever removed, the line does
-nothing). `uninstall.sh` takes both out again. The layout menu then offers
+nothing). `uninstall.sh` takes both out again. Neither reloads Hyprland while
+Omarchy has its reloads paused (during an update). The layout menu then offers
 Grid, Columns and Rows; Super+arrows and Super+Shift+arrows move focus and
 windows as usual, and Super+minus / Super+equals resize them.

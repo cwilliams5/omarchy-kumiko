@@ -137,8 +137,8 @@ Cody's feedback the first time Kumiko was on his bar. Each new option goes in
   *Done:* `iconClickFocusesWindow` (off); a MouseArea per icon dispatches `Policy.focusWindow` (focus + raise, tested in real Lua).
 - [x] U7 Cody's tweak list (2026-11-25, before the overnight run). The model
   is his YASB bar on Windows: compact, clear, the active workspace a pill
-  (screenshots outside the repo: `~/Work/kumiko-data/u7/yasb-windows.png`
-  and `kumiko-2026-11-25.png`, today's bar: big grey icons, several
+  (screenshots outside the repo: his YASB bar, and Kumiko's bar on
+  2026-11-25: big grey icons, several
   generic fallback icons, and so wide that "Game" runs under the clock).
   Easy and medium items overnight; anything hard waits for him. His words,
   as settings:
@@ -542,70 +542,114 @@ and should have been). Setting names are his drafts, "not golden tablets".
 ### F. Hardening
 
 - [ ] F1 strict-review rounds until clean (land all planned work first).
-  Round 1 (2026-11-25, at a4e5f9b): `~/Work/kumiko-review/kumiko-review1-safety.md`
-  and `-fit.md` (S = safety report, F = fit report). Every item below was
+  Round 1 (2026-11-25, at a4e5f9b): reports `kumiko-review1-safety.md` and
+  `-fit.md`, kept outside the repo (S = safety report, F = fit report). Every item below was
   checked against the code (and Hyprland 0.56.2's source) before it was
   written here. Mutations: S 11/11 killed; F 25/32 killed (survivors M18,
   M21, M27, Q2-Q5).
-  - [ ] R1 **critical** (S C1, F L1) `/` in a name or class reroutes
+  - [x] R1 **critical** (S C1, F L1) `/` in a name or class reroutes
     `hyprctl` (it matches `/--batch`, `/hyprsunset`... anywhere in the request,
     `main.cpp:524`), so `x/--batch;eval ...` runs any Lua: from a shared
-    kumiko.json, or a class an app picks. `luaQuote` writes `/` as `\047`;
-    a test through the real hyprctl.
-  - [ ] R2 high (S H1, F M1) Reserved places outlive the widget (shell
-    restart, plugin reload, disable mid-open): blank tiles until a config
-    reload. An expiry in the module, a release at teardown and at start.
-  - [ ] R3 high (S H2, F M1/L3, S L4) No teardown: keep rules and an
-    opening's claims keep steering windows after Kumiko is off; a duration-0
-    OSD can stay up. Teardown on destruction; progress OSDs time out.
-  - [ ] R4 high (S H3, F M3) A save deletes names/patterns/assignments the
-    reader refused, and unknown fields inside a pattern; warnings only reach
-    the journal. Keep them as written; show warnings in the panel.
-  - [ ] R5 high (S H4, read) `sessionStart` is never cleared: a second bar
-    that becomes the notifier (undocking) runs the login openings again.
-  - [ ] R6 high (F H1, S M2, F M4/M5) Kumiko empties `hyprctl configerrors`:
-    `repl` on every workspace switch (the layout reader, which also costs a
-    process chain per switch) and after every reload (module probe), keep
-    rules re-sent after each reload and on every settings save (Hyprland's
-    `eval`, and in Lua mode every `dispatch`, clears the list:
-    `ConfigManager.cpp:884`, `HyprCtl.cpp:1131`). Layout from the workspace
-    list + Omarchy's mode files (no process), the module seen in `hyprctl
-    binds`, keep rules only when they change; with the module loaded, it
-    re-adds them itself at each reload.
-  - [ ] R7 high, release (F H2) Native `TextField`s (layout menu, settings
-    panel): the marketplace reviewer blocks them. A typed-only field.
-  - [ ] R8 medium (F M2, S L1) No k*1023-byte padding: a Kumiko-built eval
-    froze the nested Hyprland 5.3 s. One send path that pads.
-  - [ ] R9 medium (S M1) Saving over a pattern resets opens/ifNotEmpty/
-    showInMenu; saving with other letter case drops its assignment.
-  - [ ] R10 medium (S M3, F Q2) Two bars: the notifier's keep refresh turns
-    off the other bar's live claims; two engines can open the same workspace.
-  - [ ] R11 medium (S M4) The one-window probe takes the user back even when
-    they moved on themselves. (Its learning rule is P2's, agreed with Cody:
-    a stricter one is a question for him, not a fix.)
-  - [ ] R12 medium (S M5) An opening swaps the user's own windows; every
-    visit re-runs the layout script even when nothing changed.
-  - [ ] R13 medium (F M4) Every focus change rebuilds every icon and re-runs
-    the app lookup uncached.
-  - [ ] R14 medium (F M6, S claims) Docs overclaim: review-notes "never a
-    shell" (`sh -c` at two places), install.sh's writes left out, rules 5-7,
-    the cost line, "bad values kept", PATTERNS.md (never touches other
-    windows, 20 s, the event, one at a time), drag-off, README "binds no keys".
-  - [ ] R15 low (S L2) install.sh/uninstall.sh reload past Omarchy's reload guard.
-  - [ ] R16 low (S L3, F L3) Names stay after Kumiko is off: document.
-  - [ ] R17 low (S L6) The cycle click trusts a possibly stale `focused`.
-  - [ ] R18 low (F L2) Mouse-wheel switching (the stock widget has it).
-  - [ ] R19 low (F L4) A held arrow key saves on every step.
-  - [ ] R20 low (F L5) Release hygiene: manifest text, Konospaces' preview,
-    CHANGELOG, TESTING.md, shaders/README, dead i18n keys, zh-CN gaps.
-  - [ ] R21 low (F L7) `tests/nested.sh` can pick another run's compositor.
-  - [ ] R22 tests (F) Survivors M18, M21, M27, Q2-Q5: the harness sets
-    `pointerIcon` itself, the save race has no test, one widget instance,
-    `bin/kumiko-layout`'s guard untested.
-  - [ ] R23 privacy (F L6) Cody's own setup in tracked docs (his workspace
-    names, `~/Work` paths beyond the accepted "On Cody's laptop" line):
-    scrub the tree now; history is go-public's call. (Commit author email:
-    accepted by Cody, no action.)
+    kumiko.json, or a class an app picks. *Done:* `luaQuote` writes `/` as
+    `\047`; every eval/repl/dispatch leaves through `Policy.hyprctl`, which
+    refuses a `/`; node checks every builder with slash inputs, the widget
+    test applies such a name in the nested Hyprland (nothing ran);
+    `test_static.js` fails on hyprctl Lua not built by it.
+  - [x] R2 high (S H1, F M1) Reserved places outlive the widget. *Done:* a
+    45 s expiry in the module (`K.reservation`), a release at teardown;
+    Lua test (expiry) and widget test (unloaded mid-open: let go).
+  - [x] R3 high (S H2, F M1/L3, S L4) No teardown. *Done:* the engine's
+    `Component.onDestruction`: its claims off, its hold released, the
+    notifier's keep rules off and `kumiko-keep` emptied, one detached
+    `hyprctl eval` + `truncate`; progress OSDs last until the deadline (+5 s)
+    and a "Stopped opening" message ends one cut off. Widget tests.
+  - [x] R4 high (S H3, F M3) A save deleted refused entries. *Done:*
+    `Settings.merge(raw, changes, settings)` keeps names/patterns/assign
+    entries the reader refused, untouched entries as written, and unknown
+    pattern fields of an edited pattern; the panel's main page lists the
+    refusals. Node tests. (State: `SettingsStore.warnings`, the reader's
+    warnings, which existed but weren't kept.)
+  - [x] R5 high (S H4) `sessionStart` never cleared. *Done:* the login
+    openings check the opened file at that moment (`sessionAlreadyStarted`,
+    a blocking FileView read) instead of trusting the flag set at startup.
+    Widget test (a bar made the notifier after the file appeared opens
+    nothing).
+  - [x] R6 high (F H1, S M2, F M4/M5) Kumiko emptied `configerrors`.
+    *Done:* the layout from Omarchy's mode files (FileViews) +
+    `lastIpcObject.tiledLayout` (`Policy.layoutFrom`): no process or eval per
+    switch; the module found in `hyprctl binds -j`; keep rules sent only when
+    `kumiko-keep` (the shared record of what Hyprland has) differs, and after
+    a reload the module re-adds them from that file itself. Widget tests: an
+    error still listed 2 s after a reload, no eval/repl/process over four
+    switches. First try kept a per-engine "sent" string, which a notifier
+    flip on reload reset (the test caught it): the file carries it instead,
+    across bars and restarts.
+  - [x] R7 high, release (F H2) Native text inputs. *Done:* `NameField.qml`
+    (typed keys only, no clipboard) for names, `Stepper.qml` for numbers
+    (Omarchy's NumberField is an editable SpinBox with a TextInput);
+    `test_static.js` fails on any native input.
+  - [x] R8 medium (F M2, S L1) No 1023 padding. *Done* in `Policy.hyprctl`
+    (UTF-8 bytes); node test.
+  - [x] R9 medium (S M1) Saving over a pattern reset its choices. *Done:*
+    `PatternModel.saveOver` keeps every choice and the name as written. Node.
+  - [x] R10 medium (S M3, F Q2) Two bars. *Done:* a claim's line in
+    `kumiko-rules` carries when it was added; a claim within its opening's
+    time (45 s) is its owner's, anything older is turned off; an engine
+    doesn't open a workspace another bar has live claims on. Widget test.
+    (State: `ruleTimes`: the shared file had names only, and age is what
+    tells a live claim from a stale one.)
+  - [x] R11 medium (S M4) The probe took the user back after they moved on.
+    *Done:* only if they're now where the moved window was. Widget test.
+    **For Cody:** the reviewer also suggests learning an app as one-window
+    only with positive evidence (its old window was focused after the
+    start), so a slow app isn't learned wrongly. That changes P2's agreed
+    rule: not built; his call.
+  - [x] R12 medium (S M5) *Done:* an automatic opening that changes nothing
+    sets no layout (widget test). The other half, "an opening swaps the
+    user's own windows", is the agreed design (PATTERNS.md: they give way, on
+    the workspace); the docs said "never touches" and now say that.
+  - [x] R13 medium (F M4) *Done:* icons by count (made again only when their
+    number changes), app lookups cached per window identity, the focus order
+    read only for a setting that uses it. Widget test (eight focus changes,
+    no icon made). (State: the resolver's cache.) A first cache wrote a
+    property inside a binding: 972 binding loops in the test log; now caught
+    by the widget test's QML-error check.
+  - [x] R14 medium (F M6, S claims) Docs overclaims. *Done:* review-notes
+    (one way out, no shell, install.sh's writes, kumiko-keep, the teardown),
+    CLAUDE.md rules 5-7 and a rule 11 (an eval only to do something), "How it
+    works", the cost line, platform facts; PATTERNS.md; README (keys, own
+    windows, turning it off). The two `sh -c` uses are gone (a two-step
+    `runCommand`), so "never a shell" is now true.
+  - [x] R15 low *Done:* install/uninstall skip their reload while Omarchy's
+    guard says paused; `tests/install.sh` (3 checks).
+  - [x] R16 low Names stay after Kumiko is off: *documented* (README,
+    "Turning it off"); restoring them would flicker on every shell restart.
+  - [x] R17 low *Done:* the cycle click uses Hyprland's own focused monitor.
+  - [x] R18 low *Done:* the wheel moves along the row (Omarchy's
+    `wheelSteps`). Widget test.
+  - [x] R19 low *Done:* numbers (keys and the stepper) save once they settle
+    and on closing (`pendingNumbers`, which replaces each row's own pending
+    value and timer).
+  - [x] R20 low *Done:* manifest text, CHANGELOG (Kumiko's section, then
+    Konospaces'), shaders/README, the module's weights comment, 15 dead i18n
+    keys. *Left for go-public:* `preview.png` (Konospaces' screenshot);
+    TESTING.md stays as Konospaces' labelled log; zh-CN has no `help.*`
+    (explanations are English only, P7's decision).
+  - [x] R21 low *Done:* `tests/nested.sh` takes the instance started with its
+    own config.
+  - [ ] R22 tests (F) *Killed now:* M18, M21 (Lua), M27 (`kumiko-layout`'s
+    whitelist, stand-ins), Q2 (R10's test), Q5 (two saves in a row). *Still
+    untested:* Q3 (the icon HoverHandler: offscreen can't hover; the harness
+    still sets `pointerIcon`), Q4 (a pattern with the same app twice), and a
+    real second widget instance (R5 and R10 are tested through one instance
+    made to act as the second bar).
+  - [x] R23 privacy Cody's names list, `~/Work` paths and a review path
+    scrubbed from tracked docs and a test; history is go-public's call.
+  - Round 1's weight: code +764 -191 lines (NameField and Stepper are 169 of
+    them, replacing Omarchy's inputs; the layout reader went from a process
+    chain to pure code), properties +21 -9 plus five FileViews; tests +372.
+    New mutations: 12 node/Lua (all killed) plus 8 QML in the widget test
+    (`tests/mutations.md`).
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)
@@ -624,7 +668,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   approach: headless outputs, its own D-Bus, nothing on the real desktop
   moves). Copy the harness into `tests/` in phase A.
 - Live checks on the bar: record `~/.config/omarchy/shell.json` first,
-  restore after, then `chezmoi status` in `~/Work/dotfiles`.
+  restore after, then `chezmoi status` in the maintainer's dotfiles.
 - Keybinds: Cody presses real keys; simulated keys don't trigger binds.
 
 ## Log
@@ -634,6 +678,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-26: Strict review round 1: R1-R23 fixed or documented (R22 partly; R11's stricter learning is a question for Cody). All suites pass (widget 290+). Next: round 2 with fresh reviewers.
 - 2026-11-25: P14 done (a shorter settings panel: set-and-forget groups behind summary rows; cd018d3, deployed). Phase P complete. Next: F.
 - 2026-11-25: Cody's manual tests of phase P all passed ("This thing is working so great"). Next: F.
 - 2026-11-25: P13 done (key hooks, Cody: augment Omarchy, never fight it); a SettingsStore race fixed. Phase P complete. Next: F (strict review).
@@ -654,7 +699,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
 - 2026-11-24: B5 done (Latch shows names). Phase B complete. Next: C4-C5, then D (Lua layouts).
 - 2026-11-24: B4 done (unplug/replug keeps names; visitors keep their home name). Next: B5 (Latch).
 - 2026-11-24: B3 done (rename in the settings panel). Next: B4 (two monitors), B5 (Latch), then C4-C5, D.
-- 2026-11-24: Cody's YASB names set (Main, Media, Com, RDP, Game; dotfiles 74849b6).
+- 2026-11-24: Cody's YASB names set (in his dotfiles).
 - 2026-11-24: B1, B2 done (names; 96 widget checks). Next: B3 (rename from the widget), B4, B5.
 - 2026-11-24: U2, U4, U5, U6, U8 done (the settings panel). Next: B (names), then
   C3-C5, D, E. U7 waits for Cody's list.

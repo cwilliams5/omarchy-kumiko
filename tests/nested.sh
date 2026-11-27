@@ -70,9 +70,17 @@ EOF
   host_focus=$(hyprctl activewindow -j | jq -r '.address // ""')
   before=$(hyprctl instances -j | jq -c '[.[].instance]')
   hyprctl dispatch "hl.dsp.exec_cmd(\"env HOME=$home XDG_CONFIG_HOME=$home/.config XDG_STATE_HOME=$home/.local/state XDG_CACHE_HOME=$home/.cache dbus-run-session -- Hyprland --config $state/hyprland.lua > $state/hyprland.log 2>&1\", { workspace = \"special:kumiko-nested silent\", no_initial_focus = true })" >/dev/null
+  # Ours is the one started with this config (R21: not "the one that wasn't
+  # there before", which another harness starting at the same moment breaks).
+  instance=""
   for _ in $(seq 100); do
-    instance=$(hyprctl instances -j | jq -r --argjson before "$before" \
-      '[.[] | select(.instance as $i | $before | index($i) | not)][0] // empty | "\(.instance) \(.wl_socket) \(.pid)"')
+    while read -r sig sock ipid; do
+      [[ $ipid =~ ^[0-9]+$ ]] || continue
+      if tr '\0' ' ' < "/proc/$ipid/cmdline" 2>/dev/null | grep -qF -- "--config $state/hyprland.lua"; then
+        instance="$sig $sock $ipid"; break
+      fi
+    done < <(hyprctl instances -j | jq -r --argjson before "$before" \
+      '.[] | select(.instance as $i | $before | index($i) | not) | "\(.instance) \(.wl_socket) \(.pid)"')
     [[ -n $instance ]] && break
     sleep 0.1
   done

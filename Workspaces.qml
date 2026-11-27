@@ -23,6 +23,7 @@ BarWidget {
   readonly property var shownOverlays: showSpecialWorkspaces ? groups.overlays : []
   // For the settings panel.
   readonly property var settingsValues: settingsStore.settings
+  readonly property var settingsWarnings: settingsStore.warnings
   readonly property string settingsProblem: settingsStore.problem
   readonly property string settingsPath: settingsStore.path
   // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
@@ -101,6 +102,10 @@ BarWidget {
     return typeof history === "number" && history >= 0 ? 1000 + history : 100000
   }
   // A workspace's windows to show, in order, as { window, minimized }.
+  // The focus order is read only for a setting that uses it (otherwise
+  // every change of focus would recompute every workspace's icons).
+  readonly property bool usesFocusOrder: settingsStore.settings.iconSort === "recent" || settingsStore.settings.iconsShown === "active"
+  property int iconsCreated: 0
   function chipEntries(group, viewed) {
     var list = (group.windows || []).map(function(w) { return { window: w, minimized: false } })
     if (settingsStore.settings.iconsShown === "all" && group.id > 0) {
@@ -111,19 +116,42 @@ BarWidget {
     var entries = list.map(function(item) {
       var address = String(item.window.address).replace(/^0x/, "")
       return { window: item.window, minimized: item.minimized, address: address,
-        name: root.resolveWindow(item.window).name, recent: root.recentRank(item.window),
+        name: root.resolveWindow(item.window).name, recent: root.usesFocusOrder ? root.recentRank(item.window) : 0,
         launch: root.launchIndex[address] !== undefined ? root.launchIndex[address] : 100000 }
     })
     return Policy.shownWindows(entries, settingsStore.settings, viewed)
   }
-  readonly property string modeReader: 'm=$(sed -n \'s/.*mode = "\\([a-z:-]*\\)".*/\\1/p\' "$2/$1.lua" 2>/dev/null); '
-    + '[ -n "$m" ] || m=$(sed -n \'s/.*default = "\\([a-z]*\\)".*/\\1/p\' "$2/default.lua" 2>/dev/null); '
-    + 'if [ "$m" = floating ]; then echo floating; exit 0; fi; '
-    + 'r=$(hyprctl repl "return hl.get_workspace(\\"$1\\").tiled_layout" 2>/dev/null); '
-    + 'case $r in dwindle|master|monocle|scrolling|lua:kumiko-grid|lua:kumiko-columns|lua:kumiko-rows) echo "$r" ;; *) echo "${m:-dwindle}" ;; esac'
-  property var modeCache: ({})
-  property string lastMode: "dwindle"
-  readonly property string activeMode: modeCache[activeWorkspaceId] || lastMode
+  // C3: the layout of the workspace in view, from Omarchy's mode files
+  // (read here, no process) and Hyprland's workspace list (Quickshell's
+  // lastIpcObject: no eval, which would empty `hyprctl configerrors`).
+  // Policy.layoutFrom has the rules.
+  property string modeFileText: ""
+  property string defaultModeText: ""
+  readonly property string layoutsDir: root.stateHome + "/omarchy/workspace-layouts"
+  FileView {
+    id: modeFile
+    path: root.activeWorkspaceId > 0 ? root.layoutsDir + "/" + root.activeWorkspaceId + ".lua" : ""
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.modeFileText = text()
+    onLoadFailed: root.modeFileText = ""
+  }
+  FileView {
+    id: defaultModeFile
+    path: root.layoutsDir + "/default.lua"
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.defaultModeText = text()
+    onLoadFailed: root.defaultModeText = ""
+  }
+  readonly property var activeWorkspaceObject: Hyprland.workspaces.values.find(function(w) { return w.id === root.activeWorkspaceId }) || null
+  readonly property string tiledLayout: activeWorkspaceObject && activeWorkspaceObject.lastIpcObject
+    ? String(activeWorkspaceObject.lastIpcObject.tiledLayout || "") : ""
+  readonly property string activeMode: Policy.layoutFrom(modeFileText, defaultModeText, tiledLayout)
   readonly property string layoutGlyph: Policy.layoutGlyph(activeMode)
   readonly property string layoutName: strings.t((Policy.layoutInfo(activeMode) || { key: "tiling" }).key)
   readonly property string layoutButtonShows: settingsStore.settings.layoutButtonShows
@@ -139,8 +167,6 @@ BarWidget {
     var current = workspaceSnapshot.find(function(w) { return w.id === root.activeWorkspaceId })
     return current ? workspaceLabel(current) : String(activeWorkspaceId)
   }
-  property int modeGeneration: 0
-  property string layoutError: ""
   property string actionError: ""
   readonly property bool actionBusy: actionProcess.running
 
@@ -159,7 +185,7 @@ BarWidget {
   // The layout menu lists those that ask to be (showInMenu).
   readonly property var menuPatternNames: patternNames.filter(function(n) { return settingsStore.settings.patterns[n].showInMenu !== false })
   // The layout of a workspace as last read (the one in view: its button's).
-  function modeOf(workspaceId) { return workspaceId === activeWorkspaceId ? activeMode : (modeCache[workspaceId] || "") }
+  function modeOf(workspaceId) { return workspaceId === activeWorkspaceId ? activeMode : "" }
   function savePatterns(change) { return settingsStore.save(change) }
   // The workspace in view, saved as a pattern: "" or why not.
   function savePattern(name) {
@@ -306,20 +332,42 @@ BarWidget {
       return change
     })
   }
-  // Runs one command (argv, never a shell string) under a deadline; a click
-  // while the last one is still running is dropped.
-  function runCommand(command) {
-    if (actionBusy) return
+  // Runs one command (argv, never a shell string) under a deadline, and
+  // `after` (argv) once it has succeeded; a click while the last one is still
+  // running is dropped.
+  function runCommand(command, after) {
+    if (actionBusy || !command.length) return
     actionError = ""
+    actionProcess.after = after || []
     actionProcess.command = ["timeout", "10"].concat(command)
     actionProcess.running = true
   }
-  function dispatch(expression) { if (expression) runCommand(["hyprctl", "dispatch", expression]) }
+  function dispatch(expression) { if (expression) runCommand(Policy.hyprctl("dispatch", expression)) }
+  // A click on another monitor's bar: that monitor focused first (Omarchy's
+  // toggle and title bars act on the focused one). Hyprland's own focused
+  // monitor, which Quickshell keeps from its events, not a possibly stale
+  // monitor description.
+  readonly property bool monitorFocused: !Hyprland.focusedMonitor || Hyprland.focusedMonitor.name === monitorName
+  function focusThisMonitor() { return Policy.hyprctl("dispatch", "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })") }
   function selectWorkspace(workspace) {
     if (!monitorName) return
     var type = Policy.kind(workspace.name)
     if (type === "overlay") dispatch(Policy.toggleOverlay(workspace.name, monitorName))
     else if (type === "regular") dispatch(Policy.focusWorkspace(workspace, block, monitorName, activeSpecial))
+  }
+  // The wheel (or a touchpad's swipe) moves along the row, as on
+  // Omarchy's own widget: a notch a workspace, holding at either end.
+  property real wheelAccumulator: 0
+  function scrollWorkspaces(delta) {
+    var wheel = Util.wheelSteps(wheelAccumulator, delta)
+    wheelAccumulator = wheel.remainder
+    if (wheel.steps === 0 || activeSpecial) return
+    var list = groups.regular
+    var index = -1
+    for (var i = 0; i < list.length; i++) if (list[i].id === activeWorkspaceId) index = i
+    if (index === -1) return
+    var target = list[Util.clamp(index - wheel.steps, 0, list.length - 1)]
+    if (target && target.id !== activeWorkspaceId) selectWorkspace(target)
   }
   function restoreWindow(window) {
     dispatch(Policy.restoreWindow(window.address, activeWorkspaceId, activeSpecial))
@@ -332,33 +380,39 @@ BarWidget {
   // a click on another monitor's bar focuses that monitor first.
   function cycleLayout() {
     if (!monitorName || activeSpecial || activeWorkspaceId <= 0) return
-    if (currentMonitor.focused === false) {
-      runCommand(["sh", "-c", 'hyprctl dispatch "$1" >/dev/null && exec omarchy-hyprland-workspace-layout-toggle',
-        "sh", "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })"])
-    } else {
-      runCommand(["omarchy-hyprland-workspace-layout-toggle"])
-    }
+    if (!monitorFocused) runCommand(focusThisMonitor(), ["omarchy-hyprland-workspace-layout-toggle"])
+    else runCommand(["omarchy-hyprland-workspace-layout-toggle"])
   }
   // Kumiko's Lua layouts (hypr/kumiko.lua) are offered only while the module
-  // is loaded in Hyprland: asked at start and after every config reload.
+  // is loaded in Hyprland: asked at start and after every config reload, by
+  // its resize keys in `hyprctl binds` (not an eval). `afterReload`: the
+  // pattern engine re-adds keep rules then if the module didn't.
   property bool luaLayouts: false
+  property bool luaProbed: false
   Process {
     id: luaProbe
-    command: ["timeout", "3", "hyprctl", "repl", "return kumiko and kumiko.version or 'none'"]
-    stdout: StdioCollector { onStreamFinished: root.luaLayouts = /^[0-9]+\.[0-9]+/.test(text.trim()) }
+    property bool afterReload: false
+    command: ["timeout", "3", "hyprctl", "binds", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.luaLayouts = Policy.moduleLoaded(text)
+        root.luaProbed = true
+        if (luaProbe.afterReload) { luaProbe.afterReload = false; patternEngine.reloaded(root.luaLayouts) }
+      }
+    }
   }
-  function probeLua() { if (!luaProbe.running) luaProbe.running = true }
+  function probeLua(afterReload) {
+    if (afterReload) luaProbe.afterReload = true
+    if (!luaProbe.running) luaProbe.running = true
+  }
 
   // Sets the layout of the workspace in view (the layout menu), through
   // bin/kumiko-layout: Omarchy's own mode, like Super+L but to a chosen one.
   function setLayout(mode) {
     if (!monitorName || activeSpecial || activeWorkspaceId <= 0 || !Policy.isLayoutMode(mode)) return
-    if (currentMonitor.focused === false) {
-      runCommand(["sh", "-c", 'hyprctl dispatch "$1" >/dev/null && exec "$2" "$3" "$4"', "sh",
-        "hl.dsp.focus({ monitor = " + Policy.luaQuote(monitorName) + " })", layoutScript, String(activeWorkspaceId), mode])
-    } else {
-      runCommand([layoutScript, String(activeWorkspaceId), mode])
-    }
+    var command = [layoutScript, String(activeWorkspaceId), mode]
+    if (!monitorFocused) runCommand(focusThisMonitor(), command)
+    else runCommand(command)
   }
   // The layout button: left-click opens the layout menu, or cycles like
   // Super+L (setting layoutClick); right-click opens the settings panel.
@@ -371,9 +425,12 @@ BarWidget {
     }
   }
   function refreshState() { monitorRefresh.restart() }
+  // The layout may have changed (Super+L, a layout picked, a reload): its
+  // files read again, Hyprland's list asked again (a socket request, no
+  // process).
   function refreshMode() {
-    modeGeneration++
-    modeRefresh.restart()
+    modeFile.reload(); defaultModeFile.reload()
+    Hyprland.refreshWorkspaces()
   }
   // Also re-reads Omarchy's block files: a file that didn't exist when the
   // widget loaded isn't watched (a refresh comes on every config reload).
@@ -394,6 +451,7 @@ BarWidget {
     result.chipShows = chipShows
     result.patterns = patternEngine.diagnostics()
     result.focusOrder = focusOrder.slice(0, 10)
+    result.iconsCreated = iconsCreated
     result.monitor = monitorName
     result.activeWorkspace = activeWorkspaceId
     result.activeSpecial = activeSpecial
@@ -402,8 +460,8 @@ BarWidget {
     result.luaLayouts = luaLayouts
     result.settings = settingsStore.settings
     result.settingsProblem = settingsStore.problem
-    result.layoutError = layoutError
-    result.layoutQueryRunning = modeProcess.running
+    result.tiledLayout = tiledLayout
+    result.luaProbed = luaProbed
     result.regular = groups.regular.map(function(ws) { return {id: ws.id, name: ws.name, label: root.workspaceLabel(ws), viewed: Policy.isViewed(ws, root.activeWorkspaceId, root.activeSpecial)} })
     result.overlays = groups.overlays.map(function(ws) { return {id: ws.id, name: ws.name, label: root.workspaceLabel(ws), icon: root.workspaceIcon(ws), viewed: Policy.isViewed(ws, root.activeWorkspaceId, root.activeSpecial)} })
     result.minimized = minimizedWindows.map(function(w) { return {address: w.address, origin: Policy.origin((w.lastIpcObject || {}).tags || [])} })
@@ -482,56 +540,6 @@ BarWidget {
     interval: 30
     onTriggered: Hyprland.refreshMonitors()
   }
-  Timer {
-    id: modeRefresh
-    interval: 40
-    onTriggered: {
-      if (modeProcess.running) return
-      if (root.activeWorkspaceId <= 0) return
-      root.layoutError = ""
-      modeProcess.workspace = root.activeWorkspaceId
-      modeProcess.generation = root.modeGeneration
-      // C3: the real layout, from the two places that know it. Floating is
-      // Omarchy's mode, not a Hyprland layout, so it comes from Omarchy's
-      // mode file (the workspace's own, else the default file); every tiled
-      // layout comes from Hyprland's Lua (tiled_layout), which is right for
-      // Kumiko's `lua:` layouts too. Not Omarchy's -current reader (its
-      // pattern can't read a `lua:` mode, so a Lua workspace showed the
-      // default layout) nor hyprctl's tiledLayout (it misreports Lua
-      // layouts). If Hyprland can't answer, the file's mode. The id is a
-      // number.
-      modeProcess.command = ["timeout", "3", "sh", "-c", root.modeReader, "sh",
-        String(root.activeWorkspaceId), root.stateHome + "/omarchy/workspace-layouts"]
-      modeProcess.running = true
-    }
-  }
-  Process {
-    id: modeProcess
-    property int workspace: 0
-    property int generation: 0
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var mode = text.trim()
-        if (modeProcess.workspace === root.activeWorkspaceId && modeProcess.generation === root.modeGeneration
-            && Policy.isLayoutMode(mode)) {
-          var next = Object.assign({}, root.modeCache)
-          next[modeProcess.workspace] = mode
-          root.modeCache = next
-          root.lastMode = mode
-        }
-      }
-    }
-    stderr: StdioCollector {
-      onStreamFinished: if (text.trim()) root.layoutError = text.trim()
-    }
-    onExited: function(code) {
-      if (code !== 0) {
-        if (!root.layoutError) root.layoutError = "Layout query exited with code " + code
-        console.warn("Kumiko:", root.layoutError)
-      }
-      if (workspace !== root.activeWorkspaceId || generation !== root.modeGeneration) modeRefresh.restart()
-    }
-  }
   Process { id: editorProcess }
 
   // --- Names (B1): Hyprland's own workspace names, from kumiko.json. One bar
@@ -579,7 +587,9 @@ BarWidget {
     appliedNames = next
     var expression = Policy.renameDispatch(list)
     if (!expression) return
-    renameProcess.command = ["timeout", "5", "hyprctl", "dispatch", expression]
+    var argv = Policy.hyprctl("dispatch", expression)
+    if (!argv.length) return
+    renameProcess.command = ["timeout", "5"].concat(argv)
     renameProcess.running = true
   }
   Timer { id: namesTimer; interval: 60; onTriggered: root.applyNames() }
@@ -596,6 +606,7 @@ BarWidget {
   }
   Process {
     id: actionProcess
+    property var after: []
     // hyprctl answers errors on stdout with exit 0; anything but "ok" (or a
     // script's silence) is reported.
     stdout: StdioCollector {
@@ -606,9 +617,15 @@ BarWidget {
     }
     stderr: StdioCollector { onStreamFinished: if (text.trim()) root.actionError = text.trim() }
     onExited: function(code) {
+      var after = actionProcess.after
+      actionProcess.after = []
       if (code !== 0) {
         if (!root.actionError) root.actionError = "Action exited with code " + code
         console.warn("Kumiko action:", root.actionError)
+      } else if (after.length && !root.actionError) {
+        // Started once this handler is done (the process is still winding up).
+        Qt.callLater(function() { root.runCommand(after) })
+        return
       }
       Hyprland.refreshMonitors()
       Hyprland.refreshWorkspaces()
@@ -626,7 +643,7 @@ BarWidget {
         Hyprland.refreshMonitors()
         if (name === "moveworkspacev2" || name === "changeworkspaceid") Hyprland.refreshWorkspaces()
       }
-      if (name === "configreloaded") { root.refresh(); namesTimer.restart(); root.probeLua() }
+      if (name === "configreloaded") { root.refresh(); namesTimer.restart(); root.probeLua(true) }
       patternEngine.event(name, event ? String(event.data || "") : "")
       // A workspace's name dies with it, and Omarchy renumbers workspaces when
       // a monitor leaves or comes back (B4): names are checked again after each.
@@ -645,12 +662,11 @@ BarWidget {
       }
     }
   }
-  Component.onCompleted: { refresh(); namesTimer.restart(); probeLua() }
+  Component.onCompleted: { refresh(); namesTimer.restart(); probeLua(false) }
   onMonitorNameChanged: Qt.callLater(root.refresh)
-  onActiveWorkspaceIdChanged: {
-    if (modeCache[activeWorkspaceId]) lastMode = modeCache[activeWorkspaceId]
-    refreshMode()
-  }
+  // A workspace Hyprland hasn't described yet (just created): asked once.
+  // Others are known; a layout change always comes with a refresh.
+  onActiveWorkspaceIdChanged: if (activeWorkspaceId > 0 && tiledLayout === "") Hyprland.refreshWorkspaces()
 
   implicitWidth: grid.implicitWidth + (vertical ? 0 : Style.spaceReal(1.5))
   implicitHeight: grid.implicitHeight

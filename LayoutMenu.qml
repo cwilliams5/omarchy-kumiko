@@ -131,20 +131,20 @@ Item {
               onClicked: menu.pick(entry.index)
               onHovered: function(hovering) { if (hovering && !menu.naming) menu.cursor = entry.index }
             }
-            TextField {
+            NameField {
               id: nameField
               visible: entry.modelData.type === "save" && menu.naming
               width: parent.width
               verticalPadding: Style.space(3)
-              font.pixelSize: Style.font.bodySmall
-              font.family: entry.font
+              fontSize: Style.font.bodySmall
+              fontFamily: entry.font
               foreground: entry.fg
               maximumLength: 32
               placeholderText: menu.hostWidget.translate("patternNamePlaceholder")
               onVisibleChanged: if (visible) { text = ""; Qt.callLater(function() { if (nameField.visible) nameField.forceActiveFocus() }) }
               onActiveFocusChanged: menu.fieldFocused = activeFocus
               onAccepted: menu.saveAs(text)
-              Keys.onEscapePressed: { menu.naming = false; menu.nameError = "" }
+              onEscaped: { menu.naming = false; menu.nameError = "" }
             }
             Text {
               visible: entry.modelData.type === "save" && menu.naming && menu.nameError !== ""

@@ -166,17 +166,47 @@ function safeTooltip(value) {
 // rule 2): a bare name only works while that workspace exists.
 
 // A Lua string literal for any value: quotes and backslashes escaped, control
-// bytes as fixed-width decimal escapes (Lua takes UTF-8 as is, but not JSON's
-// \uXXXX). Ported from Konospaces' workspace-actions.py quote().
+// bytes and "/" as fixed-width decimal escapes (Lua takes UTF-8 as is, but not
+// JSON's \uXXXX). Ported from Konospaces' workspace-actions.py quote().
+//
+// "/" because hyprctl routes a request by searching the whole text for
+// "/--batch", "/hyprsunset", "/plugin", ... before "/eval" (hyprctl
+// main.cpp): a name like `x/--batch;eval ...` would otherwise be split into
+// commands of its own, whatever the Lua quoting says.
 function luaQuote(value) {
   var text = String(value), out = '"'
   for (var i = 0; i < text.length; i++) {
     var ch = text.charAt(i), code = text.charCodeAt(i)
     if (ch === '"' || ch === "\\") out += "\\" + ch
-    else if (code < 32 || code === 127) out += "\\" + ("00" + code).slice(-3)
+    else if (code < 32 || code === 127 || ch === "/") out += "\\" + ("00" + code).slice(-3)
     else out += ch
   }
   return out + '"'
+}
+
+// The argv for sending Lua to Hyprland: every eval, repl and dispatch goes
+// through here. [] for a chunk with a "/" in it (hyprctl would route it
+// somewhere else; nothing Kumiko builds has one, since luaQuote escapes them).
+// Hyprland reads a request 1023 bytes at a time and waits for more after a
+// full read (HyprCtl.cpp), so a request ("/<verb> " and the chunk, in UTF-8
+// bytes) of exactly k * 1023 bytes would freeze it until hyprctl gives up:
+// such a chunk gets a space.
+function utf8Length(text) {
+  var n = 0
+  for (var i = 0; i < text.length; i++) {
+    var code = text.charCodeAt(i)
+    if (code < 0x80) n += 1
+    else if (code < 0x800) n += 2
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) { n += 4; i++ }
+    else n += 3
+  }
+  return n
+}
+function hyprctl(verb, lua) {
+  var text = String(lua || "")
+  if (["eval", "repl", "dispatch"].indexOf(verb) === -1 || text === "" || text.indexOf("/") !== -1) return []
+  if (utf8Length("/" + verb + " " + text) % 1023 === 0) text += " "
+  return ["hyprctl", verb, text]
 }
 
 function isAddress(value) { return /^(0x)?[0-9a-fA-F]{1,16}$/.test(String(value || "")) }
@@ -266,6 +296,42 @@ function layoutGlyph(mode) {
   return info ? info.glyph : ""
 }
 
+// C3: a workspace's layout from the two places that know it, with no process
+// and no eval (Hyprland's eval and repl empty `hyprctl configerrors`).
+// `fileText`: Omarchy's mode file for the workspace
+// (workspace-layouts/<id>.lua, `o.workspace_mode({ ..., mode = "..." })`);
+// `defaultText`: its default file (`default = "..."`); `tiled`: Hyprland's
+// tiledLayout for the workspace (`hyprctl workspaces -j`). Floating is
+// Omarchy's mode, so the files decide it. Hyprland is right about its own
+// tiled layouts, but names every Lua layout after the first one registered
+// (it matches them by C++ type): for a Lua layout, the file says which.
+function layoutFrom(fileText, defaultText, tiled) {
+  var own = /mode = "([a-z:-]*)"/.exec(String(fileText || ""))
+  var fallback = /default = "([a-z]*)"/.exec(String(defaultText || ""))
+  var file = own && own[1] ? own[1] : (fallback ? fallback[1] : "")
+  if (file === "floating") return "floating"
+  tiled = String(tiled || "")
+  var builtIn = ["dwindle", "master", "monocle", "scrolling"]
+  if (builtIn.indexOf(tiled) !== -1) return tiled
+  if (tiled.indexOf("lua:") === 0) {
+    var info = layoutInfo(file)
+    if (info && info.lua) return file
+    if (isLayoutMode(tiled)) return tiled
+  }
+  return isLayoutMode(file) ? file : "dwindle"
+}
+
+// Whether Kumiko's Lua module is loaded, from `hyprctl binds -j` (not an
+// eval): it registers its resize keys every time it loads, and a config
+// reload without it leaves none.
+var MODULE_BIND = "Kumiko: resize in Grid, Columns or Rows"
+function moduleLoaded(bindsJson) {
+  var list
+  try { list = JSON.parse(String(bindsJson || "")) } catch (error) { return false }
+  if (!Array.isArray(list)) return false
+  return list.some(function(b) { return b && b.description === MODULE_BIND })
+}
+
 // A click on an app icon, with iconClickFocusesWindow on (U6): that window,
 // focused (which switches to its workspace) and on top. "" for anything that
 // isn't a window address.
@@ -332,8 +398,9 @@ function parseMerged(text) {
 }
 
 // --- Patterns (phase E). Everything a pattern sends to Hyprland is built
-// here. A window class reaches Lua only inside a rule's match: escaped for the
-// regex, then through luaQuote. Windows by validated address, workspaces by
+// here. A window class reaches Lua inside a rule's match (escaped for the
+// regex, then through luaQuote) or as a plain quoted string the module
+// compares with == (reserveCall). Windows by validated address, workspaces by
 // number, sizes as plain numbers.
 
 // A class as an exact regex: every character RE2 treats specially escaped.

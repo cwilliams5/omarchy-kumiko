@@ -18,7 +18,7 @@ assert.deepEqual(clean(S.defaults()), { layoutButtonSide: 'left', layoutButtonSh
   oneWindowRemember: true });
 
 // names (B1): the allow-list, by workspace number, unique ignoring case
-for (const ok of ['Main', 'Media', 'RDP', 'Game', '研发', '🦉 owl', 'emptiness', 'x'.repeat(32)]) assert.equal(S.nameProblem(ok), '', ok);
+for (const ok of ['Main', 'Media', 'Docs', 'Game', '研发', '🦉 owl', 'emptiness', 'x'.repeat(32)]) assert.equal(S.nameProblem(ok), '', ok);
 for (const bad of ['', ' Main', 'Main ', '2nd', '+1', '-x', '~1', 'e+1', 'r-2', 'm~1', 'special', 'Special x', 'name:x', 'empty',
   'emptynm', 'prev', 'previous', 'a\nb', 'tab\there', 'quo"te', 'back\\slash', 'x'.repeat(33), 7, null]) assert.notEqual(S.nameProblem(bad), '', JSON.stringify(bad));
 let rn = S.read(JSON.stringify({ names: { 1: 'Main', 2: 'main', 3: 'Com', 4: 'e+1', 0: 'Zero', 101: 'Far', x: 'Y' } }));
@@ -178,5 +178,51 @@ assert.equal(S.merge({}, { patterns: { 'e+1': {} } }), null);
 assert.deepEqual(clean(S.merge({}, { assign: { 2: 'Music' } })), { assign: { 2: 'Music' } });
 assert.equal(S.merge({}, { assign: { 2: 'e+1' } }), null);
 assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
+
+// --- R4: a save keeps what the reader refused, as written
+{
+  const file = {
+    names: { 1: 'Main', 2: 'Main', 3: 'Chat' },                     // 2: a name used twice
+    patterns: {
+      Work: { places: [{ app: 'a', class: 'A', keep: 'folow' }] },   // a typo: refused
+      Music: { opens: 'manual', futureField: { x: 1 }, places: [{ app: 'm', class: 'M' }] },
+      Old: { places: [] } },
+    assign: { 4: 'Work', 5: 'Music', 6: 'Old' },
+    someFutureKey: true };
+  const read = S.read(JSON.stringify(file));
+  assert.ok(read.warnings.length >= 2, 'the refusals are reported');
+  assert.deepEqual(Object.keys(clean(read.settings.patterns)).sort(), ['Music', 'Old'], 'Work is not used');
+  const save = change => clean(S.merge(read.raw, change(read.settings), read.settings));
+  // A name edit (Workspaces.qml saveName): rebuilt from what was read.
+  let out = save(current => { const names = Object.assign({}, current.names); names[7] = 'Games'; return { names }; });
+  assert.deepEqual(out.names, { 1: 'Main', 2: 'Main', 3: 'Chat', 7: 'Games' }, 'the refused name stays');
+  assert.equal(out.someFutureKey, true);
+  // A name set over a refused one: the new one wins.
+  out = save(current => { const names = Object.assign({}, current.names); names[2] = 'Media'; return { names }; });
+  assert.equal(out.names[2], 'Media');
+  // Deleting a pattern (deletePattern): Work and its assignment survive, Old goes.
+  out = save(current => {
+    const patterns = {}, assign = {};
+    for (const k in current.patterns) if (k !== 'Old') patterns[k] = current.patterns[k];
+    for (const w in current.assign) if (current.assign[w] !== 'Old') assign[w] = current.assign[w];
+    return { patterns, assign };
+  });
+  assert.deepEqual(Object.keys(out.patterns).sort(), ['Music', 'Work']);
+  assert.deepEqual(out.patterns.Work, file.patterns.Work, 'the refused pattern, byte for byte');
+  assert.deepEqual(out.patterns.Music, file.patterns.Music, 'an untouched pattern as written (its unknown field too)');
+  assert.deepEqual(out.assign, { 4: 'Work', 5: 'Music' });
+  // Editing a pattern (changePattern): the fields Kumiko doesn't know stay.
+  out = save(current => {
+    const patterns = Object.assign({}, current.patterns);
+    patterns.Music = Object.assign(JSON.parse(JSON.stringify(current.patterns.Music)), { opens: 'everyVisit' });
+    return { patterns };
+  });
+  assert.equal(out.patterns.Music.opens, 'everyVisit');
+  assert.deepEqual(out.patterns.Music.futureField, { x: 1 }, 'a newer Kumiko\'s field survives an edit');
+  // Without `settings` (no file read yet): the change as given.
+  assert.deepEqual(clean(S.merge({}, { names: { 1: 'A' } })).names, { 1: 'A' });
+  // The change itself is still checked: a bad new name is refused.
+  assert.equal(S.merge(read.raw, { names: { 1: 'x/../' + '\u0000' } }, read.settings), null);
+}
 
 console.log('Settings tests passed');

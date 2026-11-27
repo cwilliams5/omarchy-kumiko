@@ -24,15 +24,21 @@ local function write(path, text) local f = assert(io.open(path, "w")); f:write(t
 local function read(path) local f = io.open(path, "r"); if not f then return nil end; local t = f:read("a"); f:close(); return t end
 -- A file from before a reload: one good line, and junk the module must skip.
 write(weights_file, "9\tcolumns\tcols\t2,1\nnot a line\n9\tgrid\tdiagonal\t1,1\n")
+-- R6: the widget's keep rules, re-added at load: two good lines, junk, a
+-- class full of regex characters, and a class that tries to be Lua.
+local keep_file = scratch .. "/hypr/test-instance/kumiko-keep"
+write(keep_file, "# comment\nkumiko-keep-2-1\t2\t0\tSpotify\nkumiko-keep-3-2\t3\t1\ta.b(c)[d]+\nkumiko-claim-2-1\t2\t0\tx\n"
+  .. "kumiko-keep-4-1\t0\t0\tx\nkumiko-keep-4-1\t4\t2\tx\nkumiko-keep-5-1\t5\t0\t\")}) os.execute('touch /tmp/kumiko-pwned') --\n")
 
 -- The stand-in.
-local registered, binds, dispatched = {}, {}, {}
+local registered, binds, dispatched, rules = {}, {}, {}, {}
 local active = nil
 hl = {
   layout = { register = function(name, provider) registered[name] = provider end },
   bind = function(keys, fn, opts) binds[#binds + 1] = { keys = keys, fn = fn, opts = opts } end,
   get_active_window = function() return active end,
   dispatch = function(d) dispatched[#dispatched + 1] = d end,
+  window_rule = function(spec) rules[#rules + 1] = spec end,
   dsp = { layout = function(msg) return "layout:" .. msg end,
           window = { swap = function(spec) return "swap " .. spec.window .. " " .. spec.target end } },
 }
@@ -43,6 +49,16 @@ local K = dofile(here .. "/hypr/kumiko.lua")
 check("three layouts registered", registered["kumiko-grid"] and registered["kumiko-columns"] and registered["kumiko-rows"])
 check("twelve resize binds, Omarchy's keys", #binds == 12 and binds[1].keys == "SUPER + code:20")
 check("loading twice changes nothing", dofile(here .. "/hypr/kumiko.lua") == K and #binds == 12)
+
+-- R6: keep rules from the widget's file, added while the config loads
+check("keep rules: the three good lines, nothing else", #rules == 3 and K.kept == 3)
+check("a rule as the widget writes it", rules[1].name == "kumiko-keep-2-1" and rules[1].match.class == "^(Spotify)$"
+  and rules[1].workspace == "2" and rules[1].enabled == true)
+check("quietly is silent; regex characters escaped", rules[2].workspace == "3 silent" and rules[2].match.class == "^(a\\.b\\(c\\)\\[d\\]\\+)$")
+check("a class that looks like Lua is only a class", rules[3].name == "kumiko-keep-5-1"
+  and rules[3].match.class == "^(\"\\)\\}\\) os\\.execute\\('touch /tmp/kumiko-pwned'\\) --)$" and read("/tmp/kumiko-pwned") == nil)
+check("no keep file: nothing, no error", K.load_keep(scratch .. "/nowhere") == false)
+check("its path sits beside the sizes file", K.keep_path() == keep_file)
 
 -- every box inside the area, no overlaps by area sum, grid fills its last row
 local area = { x = 0, y = 0, w = 1200, h = 800 }
@@ -166,10 +182,13 @@ for _, bad in ipairs({ { 5, "spiral", { rows = { 1 } } }, { 0, "rows", { rows = 
     { 5, "rows", "rows" }, { 5, "rows", { rows = { 0 / 0 } } } }) do
   check("set_weights refuses " .. tostring(bad[2]) .. " " .. tostring(bad[1]), K2.set_weights(bad[1], bad[2], bad[3]) == false)
 end
+check("set_weights refuses infinity", K2.set_weights(5, "rows", { rows = { 1, math.huge } }) == false)
 check("a refused set changes nothing", close(K2.weights["5"].rows.rows[2], 3))
 -- P4: reserved places while a pattern opens
 check("reserve takes a workspace and classes", K2.reserve(7, { "Spotify", "foot", "chrome" }) == true)
-for _, bad in ipairs({ { 0, { "a" } }, { 7, {} }, { 7, { "" } }, { 7, { 3 } }, { 7, "foot" }, { 1.5, { "a" } } }) do
+local seventeen = {}
+for i = 1, 17 do seventeen[i] = "a" end
+for _, bad in ipairs({ { 0, { "a" } }, { 7, {} }, { 7, { "" } }, { 7, { 3 } }, { 7, "foot" }, { 1.5, { "a" } }, { 7, seventeen } }) do
   check("reserve refuses " .. tostring(bad[1]) .. " " .. tostring(bad[2]), K2.reserve(bad[1], bad[2]) == false)
 end
 K2.reserve(7, { "Spotify", "foot", "chrome" })
@@ -188,6 +207,18 @@ dispatched = {}
 check("release", K2.release(7) == true)
 check("lines Hyprland's order up with the places, by swaps", #dispatched == 2 and dispatched[1] == "swap address:0xs address:0xf" and dispatched[2] == "swap address:0xf address:0xo")
 check("and lets go", K2.reserved["7"] == nil)
+-- R2: a hold the widget never releases lapses (after 45 s)
+local clock = 1000
+local real_now = K2.now
+K2.now = function() return clock end
+K2.reserve(8, { "Spotify", "foot" })
+local lapse = { area = { x = 0, y = 0, w = 1200, h = 600 }, targets = { { window = { address = "0xl", class = "foot", workspace = { id = 8 } }, place = function(self, box) boxesAt["0xl"] = box end } } }
+registered["kumiko-columns"].recalculate(lapse)
+check("held: one window, two places", close(boxesAt["0xl"].w, 600))
+clock = clock + 46
+registered["kumiko-columns"].recalculate(lapse)
+check("45 s on, never released: the hold lapses, the window takes the space", close(boxesAt["0xl"].w, 1200) and K2.reserved["8"] == nil)
+K2.now = real_now
 rctx.targets = { rctx.targets[3], rctx.targets[1], rctx.targets[2] }
 boxesAt = {}
 registered["kumiko-columns"].recalculate(rctx)

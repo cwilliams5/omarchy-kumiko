@@ -80,6 +80,11 @@ if ! $running; then
   exit 0
 fi
 
+# Omarchy pauses Hyprland's reloads around package updates: never past that.
+if command -v omarchy-hyprland-reload-guard >/dev/null 2>&1 && omarchy-hyprland-reload-guard paused; then
+  echo "Done. Omarchy has Hyprland's reloads paused (an update is running): the layouts load at the next reload."
+  exit 0
+fi
 hyprctl reload >/dev/null 2>&1 || fail "hyprctl reload failed."
 sleep 1
 errors=$(hyprctl configerrors 2>/dev/null | grep -v '^\s*$' || true)

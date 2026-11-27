@@ -6,7 +6,10 @@
 //   saving until it's fixed, so a click can't replace a file it couldn't read.
 // - Keys Kumiko doesn't know, and known keys with bad values, stay in the file
 //   exactly as written: a save only replaces the keys it changes. A bad value
-//   reads as that key's default and is reported as a warning.
+//   reads as that key's default and is reported as a warning. Inside names,
+//   patterns and assign, entries Kumiko refuses (and pattern fields it
+//   doesn't know) are kept as written too (merge's `settings`); a one-window
+//   list keeps only the classes it can use.
 
 // What each key takes. The settings panel lists them in its own order
 // (SettingsPanel.qml rows).
@@ -415,7 +418,16 @@ function read(text) {
 // The file's object with `changes` applied: a key set to undefined is
 // removed, every other key is kept as it was. Changes to unknown keys or
 // with bad values are refused (null).
-function merge(raw, changes) {
+//
+// `settings` (what was read from `raw`; optional): for names, patterns and
+// assign, a change is a whole map built from what was read, so on its own it
+// would drop every entry the reader refused (a typo in a hand-edited pattern,
+// a name used twice) and every field a pattern has that this Kumiko doesn't
+// know (a newer one's). With `settings`, those are kept as written: an
+// entry the change left as it was read is written as it is in the file, an
+// edited pattern keeps the fields Kumiko doesn't know, and a refused entry
+// stays unless the change sets that key itself.
+function merge(raw, changes, settings) {
   var out = {}
   for (var key in raw) if (has(raw, key)) out[key] = raw[key]
   for (var name in changes) {
@@ -424,8 +436,31 @@ function merge(raw, changes) {
     // Only a Konospaces bar entry's migration brings the old key in.
     if (name === "displayMode" && has(LEGACY_DISPLAY_MODES, changes[name])) { out[name] = changes[name]; continue }
     if (valid(name, changes[name]) === undefined) return null
-    out[name] = changes[name]
+    var type = SPEC[name].type
+    out[name] = settings && (type === "names" || type === "patterns" || type === "assign")
+      ? keepAsWritten(raw ? raw[name] : undefined, settings[name], changes[name], type === "patterns") : changes[name]
   }
+  return out
+}
+var PATTERN_FIELDS = ["layout", "weights", "alreadyOpen", "opens", "ifNotEmpty", "showInMenu", "places"]
+function sameValue(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
+function keepAsWritten(written, read, changed, patterns) {
+  if (!isPlainObject(written)) return changed
+  read = isPlainObject(read) ? read : {}
+  var out = {}
+  for (var key in changed) {
+    if (!has(changed, key)) continue
+    if (has(written, key) && has(read, key) && sameValue(changed[key], read[key])) { out[key] = written[key]; continue }
+    var value = changed[key]
+    if (patterns && has(written, key) && isPlainObject(written[key]) && isPlainObject(value)) {
+      var merged = {}
+      for (var f in written[key]) if (has(written[key], f) && PATTERN_FIELDS.indexOf(f) === -1) merged[f] = written[key][f]
+      for (var g in value) if (has(value, g)) merged[g] = value[g]
+      value = merged
+    }
+    out[key] = value
+  }
+  for (var w in written) if (has(written, w) && !has(read, w) && !has(changed, w)) out[w] = written[w]
   return out
 }
 

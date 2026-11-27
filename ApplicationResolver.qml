@@ -44,8 +44,30 @@ Item {
       className: ipc.class || "", initialClass: ipc.initialClass || ""
     }
   }
+  // One lookup per window identity, not one per binding on every
+  // change. `resolved` is replaced (so bindings ask again) only from signal
+  // handlers, when the apps, the process matches or the terminal change;
+  // a lookup only adds to the object and counts in a plain one, never writing
+  // a property while a binding runs (that would be a binding loop).
+  property var resolved: ({})
+  readonly property var resolvedCount: ({ n: 0 })
+  onEntriesChanged: forget()
+  onProcessApplicationsChanged: forget()
+  onDefaultTerminalIdChanged: forget()
+  function forget() { resolvedCount.n = 0; resolved = ({}) }
   function resolveWindow(window) {
-    return Identity.resolve(identity(window), entries, processApplications, defaultTerminalId)
+    var id = identity(window)
+    var key = [id.address, id.pid, id.appId, id.className, id.initialClass].join("\u0001")
+    var cache = resolved
+    if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key]
+    var out = Identity.resolve(id, entries, processApplications, defaultTerminalId)
+    if (resolvedCount.n >= 1024) {
+      for (var old in cache) delete cache[old]
+      resolvedCount.n = 0
+    }
+    cache[key] = out
+    resolvedCount.n++
+    return out
   }
   function diagnostics() {
     return {

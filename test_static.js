@@ -11,6 +11,14 @@ for (const file of files) {
     const code = line.replace(/\/\/.*$/, '');
     assert.ok(!/(^|[^.\w])Color\.[a-z]/.test(code), `${file}:${i + 1}: bare Color. (use Commons.Color)`);
     assert.ok(!/\bpython3?\b/.test(code), `${file}:${i + 1}: no Python (phase A2)`);
+    // R7: no native text input (Qt 6.12 fills them from the clipboard by
+    // itself; the marketplace reviewer blocks them). Omarchy's NumberField is
+    // an editable SpinBox with a TextInput inside.
+    assert.ok(!/\b(TextField|TextInput|TextEdit|TextArea|NumberField|SpinBox)\s*\{/.test(code), `${file}:${i + 1}: a native text input (use NameField or Stepper)`);
+    // R14: commands are argv, never a shell.
+    assert.ok(!/["']sh["']\s*,\s*["']-c["']/.test(code), `${file}:${i + 1}: sh -c (commands are argv)`);
+    // R1/R8: Lua reaches hyprctl only through Policy.hyprctl (no "/", padded).
+    assert.ok(!/["']hyprctl["']\s*,\s*["'](eval|repl|dispatch)["']/.test(code), `${file}:${i + 1}: Lua to hyprctl not through Policy.hyprctl`);
   });
 }
 console.log('Static QML checks passed (' + files.length + ' files)');

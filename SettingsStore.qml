@@ -38,6 +38,8 @@ Item {
   property bool readGood: false
   property string settingsError: ""
   property string saveError: ""
+  // What the reader refused: kept in the file, shown in the panel.
+  property var warnings: []
   readonly property string problem: settingsError !== "" ? settingsError : saveError
 
   // Konospaces kept its settings in the bar entry: copied into the file once,
@@ -68,6 +70,7 @@ Item {
     store.readGood = true
     store.raw = read.raw
     store.settings = read.settings
+    store.warnings = read.warnings
   }
 
   // Reads the file again before a save; anything new is applied first.
@@ -112,7 +115,7 @@ Item {
       return false
     }
     if (typeof changes === "function") changes = changes(store.settings)
-    var next = Settings.merge(store.fileExists ? store.raw : {}, changes)
+    var next = Settings.merge(store.fileExists ? store.raw : {}, changes, store.fileExists ? store.settings : null)
     if (next === null) {
       console.warn("Kumiko: not saved: a change Kumiko can't take: " + JSON.stringify(changes))
       return false
@@ -158,6 +161,7 @@ Item {
       store.fileExists = false
       store.diskText = ""
       store.settingsError = ""
+      store.warnings = []
       store.raw = ({})
       store.settings = Settings.defaults()
       store.migrate()

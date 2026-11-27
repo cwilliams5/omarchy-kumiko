@@ -109,7 +109,9 @@ function pick(windows, cls, used, where) {
 // windows are there: places [{ x, y }] (fractions), owner: { placeIndex:
 // address }, windows on the workspace [{ address, x, y, w, h }] (pixels, as
 // laid out now). For each place in order: the window now at its point (in
-// the current arrangement's bounding box) trades with the place's window.
+// the current arrangement's bounding box) trades with the place's window: a
+// window that isn't the pattern's gives way, as in the design's sorted
+// layouts (docs/PATTERNS.md, "How it works"), and stays on the workspace.
 // A window already settled into an earlier place is never moved again.
 // Returns [[a, b], ...], to run in order.
 function arrange(places, owner, windows) {
@@ -197,6 +199,44 @@ function keepRules(assign, patterns) {
   return rules
 }
 
+// The patterns with `pattern` saved as `name` (E2): over one of that
+// name (ignoring case), under its name as written (assignments point at it),
+// keeping every choice made for it and each app's keep here.
+function saveOver(patterns, name, pattern) {
+  var next = {}, savedAs = name
+  for (var key in patterns) {
+    if (!Object.prototype.hasOwnProperty.call(patterns, key)) continue
+    if (key.toLowerCase() !== String(name).toLowerCase()) { next[key] = patterns[key]; continue }
+    var old = patterns[key]
+    savedAs = key
+    var choices = ["alreadyOpen", "opens", "ifNotEmpty", "showInMenu"]
+    for (var c = 0; c < choices.length; c++) if (Object.prototype.hasOwnProperty.call(old, choices[c])) pattern[choices[c]] = old[choices[c]]
+    for (var i = 0; i < pattern.places.length; i++) {
+      for (var j = 0; j < (old.places || []).length; j++) {
+        if (old.places[j]["class"] === pattern.places[i]["class"]) { pattern.places[i].keep = old.places[j].keep; break }
+      }
+    }
+  }
+  next[savedAs] = pattern
+  return next
+}
+
+// The keep rules for Kumiko's Lua module (hypr/kumiko.lua reads them at each
+// config reload, so the rules come back with the config itself, with no eval
+// afterwards). One rule a line, "name<TAB>workspace<TAB>0|1<TAB>class"
+// (1: quietly); classes have no control characters (classProblem), so a tab
+// can't be part of one. A comment line first, so the file exists when empty.
+function keepFile(rules) {
+  var lines = ["# Kumiko: keep-here rules, re-added by hypr/kumiko.lua at each config reload"]
+  for (var i = 0; i < (rules || []).length; i++) {
+    var r = rules[i]
+    if (!/^kumiko-keep-[1-9][0-9]{0,2}-[0-9]{1,3}$/.test(String(r.name)) || !(r.workspace >= 1) || Math.floor(r.workspace) !== r.workspace) continue
+    if (typeof r.cls !== "string" || r.cls === "" || r.cls.length > 256 || /[\u0000-\u001f\u007f]/.test(r.cls)) continue
+    lines.push(r.name + "\t" + r.workspace + "\t" + (r.silent ? "1" : "0") + "\t" + r.cls)
+  }
+  return lines.join("\n") + "\n"
+}
+
 // The session's opened workspaces file: one workspace number a line.
 function parseOpened(text) {
   var out = []
@@ -207,12 +247,17 @@ function parseOpened(text) {
   }
   return out
 }
-// Rule names file (one a line): only names Kumiko gives.
-function parseRuleNames(text) {
-  var out = []
+// Rule names file (one a line): only names Kumiko gives. A claim's line
+// carries when it was added ("name<TAB>seconds").
+function parseRules(text) {
+  var names = [], times = {}
   var lines = String(text || "").split("\n")
-  for (var i = 0; i < lines.length && out.length < 2000; i++) {
-    if (/^kumiko-(keep|claim)-[1-9][0-9]{0,2}-[0-9]{1,3}$/.test(lines[i]) && out.indexOf(lines[i]) === -1) out.push(lines[i])
+  for (var i = 0; i < lines.length && names.length < 2000; i++) {
+    var m = /^(kumiko-(keep|claim)-[1-9][0-9]{0,2}-[0-9]{1,3})(\t([0-9]{1,12}))?$/.exec(lines[i])
+    if (!m || names.indexOf(m[1]) !== -1) continue
+    names.push(m[1])
+    if (m[4]) times[m[1]] = Number(m[4])
   }
-  return out
+  return { names: names, times: times }
 }
+function parseRuleNames(text) { return parseRules(text).names }

@@ -7,9 +7,15 @@ in Omarchy 4.5). This is what Kumiko sends there, and why each piece is safe.
 
 ## What reaches Hyprland's Lua
 
-Every command is built in one file, `WorkspaceModel.js`, and run as an argument
-list (`hyprctl dispatch <expression>`, `hyprctl eval <lua>`), never through a
-shell.
+Every piece of Lua the widget sends is built in one file, `WorkspaceModel.js`,
+and leaves through one function there, `hyprctl(verb, lua)`, as an argument
+list (`hyprctl dispatch|eval|repl <lua>`). Nothing runs through a shell
+(`test_static.js` fails on `sh -c`, and on any `hyprctl` eval, repl or
+dispatch not built by that function). The one other place that writes Lua is
+`bin/kumiko-layout`, Omarchy's own layout step: `o.workspace_mode({ workspace
+= "<id>", mode = "<mode>" })` from a numeric id and a mode from a fixed list,
+refused otherwise before anything runs (tested with hostile modes in
+`test_dispatch.js`).
 
 | Value | Where it comes from | How it's made safe |
 |---|---|---|
@@ -22,9 +28,12 @@ shell.
 | Window classes while a pattern opens in Kumiko's layouts (reserved places) | the pattern in the user's own `kumiko.json` | the same check as above, then `luaQuote` as plain Lua strings (`reserveCall`), which `hypr/kumiko.lua` only compares with `==` against a window's class; at most 16, each 1-256 characters |
 | Layout sizes in patterns | the user's own `kumiko.json` | numbers only: each must be a positive finite JSON number before it's written as a Lua number (`setWeights`); the Lua side checks again (`kumiko.set_weights`) |
 | Swaps and moves when a pattern opens | Hyprland (addresses, workspace ids) | `isAddress`, `Number()` (`swapWindows`, `moveWindow`) |
+| Any of the above, on its way to `hyprctl` | | `hyprctl` routes a request by searching all of its text for `/--batch`, `/hyprsunset`, `/plugin` and the like, before `/eval` (hyprctl's `main.cpp`), so a `/` inside a quoted name would split it into commands of its own. `luaQuote` writes `/` as `\047`, and `hyprctl()` refuses any chunk that still has one. It also pads a request that would be exactly k × 1023 bytes, which would stall Hyprland's IPC for 5 s |
 
 Window titles never reach Lua: they're only shown, as plain text. App
-classes reach it only as described above.
+classes reach it only as described above. Names are typed into Kumiko's own
+field (`NameField.qml`), and numbers set with `Stepper.qml`: no native text
+input anywhere, so nothing reads the clipboard by itself.
 
 ## What a pattern starts (not Lua)
 
@@ -40,8 +49,9 @@ separators, quotes, `$`, backticks, control characters, and no leading `-`
 ## The one quoting function
 
 `luaQuote` (`WorkspaceModel.js`) escapes `"` and `\`, and writes every
-control byte as a fixed-width decimal escape (`\010`), so a value can't end the
-string literal or start a new statement.
+control byte and `/` as a fixed-width decimal escape (`\010`, `\047`), so a
+value can't end the string literal, start a new statement, or reroute the
+request inside `hyprctl` (above).
 
 `test_dispatch.js` proves it two ways:
 - **Round trips:** hostile strings go through a real Lua interpreter, among
@@ -51,8 +61,13 @@ string literal or start a new statement.
   workspace names arrive as data, and nothing else runs, renames included
   (even a name that skipped the allow-list stays data).
 
-Mutation checks (2026-11-24) confirm the test fails if the quote or control
-escaping, the address check, or dispatch-by-id is removed.
+Every builder is also fed `x/--batch;eval kumikoPWN=1;` and similar, and no
+output may contain a `/`; the widget test applies such a name in the nested
+Hyprland and checks nothing ran.
+
+Mutation checks (2026-11-24, again 2026-11-25) confirm the tests fail if the
+quote, control or `/` escaping, the padding, the address check,
+dispatch-by-id or `kumiko-layout`'s whitelist is removed.
 
 `test_patterns.js` runs hostile window classes (`"); os.exit(1) --`, long
 brackets, backslashes, newlines, regex syntax, a NUL) through a real Lua
@@ -63,6 +78,14 @@ opens test windows there, never on the desktop.
 
 ## Files Kumiko writes outside its settings file
 
+The widget never writes `hyprland.lua` or `shell.json`. The optional
+`install.sh`, run by the user, links `~/.config/hypr/kumiko.lua` to the
+plugin's `hypr/kumiko.lua` and appends one marked block to
+`~/.config/hypr/hyprland.lua` (a guarded `require_optional` line that does
+nothing once the plugin is gone); `uninstall.sh` takes both out again, byte
+for byte (`tests/install.sh`). Both skip their `hyprctl reload` while Omarchy
+has reloads paused.
+
 - `~/.local/state/omarchy/workspace-layouts/<id>.lua`, only through
   `bin/kumiko-layout`, as Omarchy's own toggle writes it (a layout, from a
   fixed list).
@@ -70,5 +93,14 @@ opens test windows there, never on the desktop.
   (`$XDG_RUNTIME_DIR/hypr/<instance>/`), gone at logout: `kumiko-weights`
   (Grid/Columns/Rows sizes, written by `hypr/kumiko.lua`, parsed with
   patterns, never run), `kumiko-rules` (the names of the rules Kumiko added,
-  to turn off ones no longer wanted), `kumiko-opened` (workspaces whose
-  pattern opened this session).
+  to turn off ones no longer wanted; a claim's line has when it was added),
+  `kumiko-opened` (workspaces whose pattern opened this session),
+  `kumiko-keep` (the keep-here rules, `name<TAB>workspace<TAB>0|1<TAB>class`,
+  which `hypr/kumiko.lua` re-adds at each config reload: the classes are
+  parsed as data and escaped for the rule's regex, never run; emptied when
+  Kumiko is turned off).
+
+When the widget goes away (turned off, removed, the shell restarting), it
+turns off the window rules it added, lets go of any places it held, and
+empties `kumiko-keep`, with one detached `hyprctl eval` and `truncate`: nothing
+from the plugin folder, which `omarchy plugin remove` deletes at once.

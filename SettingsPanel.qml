@@ -12,7 +12,8 @@ import "PatternModel.js" as Patterns
 // `omarchy-shell kumiko settings`. Every row saves to ~/.config/omarchy/
 // kumiko.json through the widget's SettingsStore, never to the bar entry.
 // Built from Omarchy's own kit (KeyboardPanel, ButtonGroup, ToggleSwitch,
-// NumberField, TextField, Button), like the layout menu.
+// NumberField, Button; names in Kumiko's own NameField, not a native text
+// input), like the layout menu.
 //
 // Pages: the main one (the bar, one row per workspace, the look, the
 // windows, colour, spacing, and Patterns ›), a workspace's (its name and
@@ -174,7 +175,12 @@ Item {
     for (var g = 0; g < groups.length; g++)
       out.push({ key: "nav:" + groups[g], type: "nav", target: groups[g], label: t(groupTitles[groups[g]]), help: help(groupTitles[groups[g]]),
         value: summary(groups[g]), section: g === 0 ? t("sectionAppearance") : "" })
-    out.push({ key: "file", type: "file", label: t("openSettingsFile"), help: help("file"), section: " " })
+    // What Kumiko can't use in the file is kept there as written, and
+    // said here, not only in the journal.
+    var warnings = hostWidget.settingsWarnings || []
+    if (warnings.length) out.push({ key: "warnings", type: "hint", label: t("settingsIgnored").arg(warnings.length),
+      help: warnings.slice(0, 4).join("; ") + (warnings.length > 4 ? "; \u2026" : ""), section: " " })
+    out.push({ key: "file", type: "file", label: t("openSettingsFile"), help: help("file"), section: warnings.length ? "" : " " })
     return out
   }
 
@@ -267,8 +273,26 @@ Item {
     if (row.type === "patternField" || row.type === "patternSwitch") return patterns[row.name] ? patterns[row.name][row.field] : ""
     if (row.type === "oneWindowApp") return Patterns.oneWindowMode(row.cls, settings)
     if (row.type === "keep") return patterns[row.name] && patterns[row.name].places[row.place] ? patterns[row.name].places[row.place].keep : "off"
+    if (row.type === "number" && Object.prototype.hasOwnProperty.call(pendingNumbers, row.key)) return pendingNumbers[row.key]
     return settings[row.key]
   }
+  // A number steps at once on screen and is saved once it settles (a
+  // held arrow key or a turned wheel would otherwise rewrite kumiko.json on
+  // every step), and on closing.
+  property var pendingNumbers: ({})
+  function setNumber(key, value) {
+    var next = Object.assign({}, pendingNumbers)
+    next[key] = value
+    pendingNumbers = next
+    numberSettle.restart()
+  }
+  function flushNumbers() {
+    numberSettle.stop()
+    var list = pendingNumbers
+    pendingNumbers = ({})
+    for (var key in list) save(key, list[key])
+  }
+  Timer { id: numberSettle; interval: 350; onTriggered: panelOwner.flushNumbers() }
   function setRow(row, value) {
     if (row.type === "assign") return hostWidget.assignPattern(row.id, value)
     if (row.type === "patternField" || row.type === "patternSwitch") return hostWidget.changePattern(row.name, function(p) { p[row.field] = value })
@@ -356,6 +380,7 @@ Item {
   }
   function toggle(anchor) { open ? close() : show(anchor) }
   function close() { open = false }
+  onOpenChanged: if (!open) flushNumbers()
   function closeForPopoutSwitch() {
     popoutSwitchClosing = true
     close()
@@ -387,7 +412,7 @@ Item {
     var value = rowValue(row)
     if (row.type === "toggle") save(row.key, !value)
     else if (row.type === "patternSwitch") setRow(row, !value)
-    else if (row.type === "number") save(row.key, Math.max(row.from, Math.min(row.to, value + step)))
+    else if (row.type === "number") setNumber(row.key, Math.max(row.from, Math.min(row.to, value + step)))
     else if (["choice", "patternField", "keep", "assign", "oneWindowApp"].indexOf(row.type) !== -1) {
       var values = row.type === "assign" ? [""].concat(patternNames) : row.options.map(function(o) { return o.value })
       var index = values.indexOf(value)
@@ -603,21 +628,18 @@ Item {
                   onToggled: rowItem.type === "toggle" ? panelOwner.save(rowItem.modelData.key, !checked) : panelOwner.setRow(rowItem.modelData, !checked)
                 }
 
-                NumberField {
+                Stepper {
                   id: number
                   visible: rowItem.type === "number"
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
                   from: rowItem.modelData.from || 0
                   to: rowItem.modelData.to || 0
-                  value: Number(panelOwner.settings[rowItem.modelData.key]) || 0
+                  value: Number(panelOwner.rowValue(rowItem.modelData)) || 0
                   hasCursor: rowItem.cursored
                   foreground: panelOwner.foreground
                   fontFamily: panelOwner.fontFamily
-                  // A wheel or held arrow fires many steps: save once it settles.
-                  property int pending: 0
-                  onModified: function(v) { pending = v; settle.restart() }
-                  Timer { id: settle; interval: 350; onTriggered: panelOwner.save(rowItem.modelData.key, number.pending) }
+                  onModified: function(v) { panelOwner.setNumber(rowItem.modelData.key, v) }
                 }
 
                 // A workspace on the main page: its name, then its pattern (a
@@ -706,22 +728,21 @@ Item {
                   anchors.fill: parent
                   onClicked: rowItem.type === "rename" ? panelOwner.startRename(rowItem.modelData.name) : panelOwner.startEdit(rowItem.modelData.id)
                 }
-                TextField {
+                NameField {
                   id: nameField
                   visible: rowItem.editing
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
                   width: parent.width * 0.55
                   verticalPadding: Style.space(3)
-                  font.pixelSize: Style.font.bodySmall
-                  font.family: panelOwner.fontFamily
+                  fontSize: Style.font.bodySmall
+                  fontFamily: panelOwner.fontFamily
                   foreground: panelOwner.foreground
                   maximumLength: 32
                   readonly property bool forPattern: rowItem.type === "rename"
                   placeholderText: forPattern ? rowItem.modelData.name : panelOwner.slotOf(rowItem.modelData.id || 1)
                   onVisibleChanged: if (visible) {
                     text = forPattern ? rowItem.modelData.name : panelOwner.nameOf(rowItem.modelData.id)
-                    cursorPosition = text.length
                     Qt.callLater(function() { if (nameField.visible) nameField.forceActiveFocus() })
                   }
                   onActiveFocusChanged: panelOwner.fieldFocused = activeFocus
@@ -730,7 +751,7 @@ Item {
                     if (forPattern) panelOwner.finishRename(rowItem.modelData.name, text)
                     else panelOwner.finishEdit(rowItem.modelData.id, text)
                   }
-                  Keys.onEscapePressed: panelOwner.cancelEdit()
+                  onEscaped: panelOwner.cancelEdit()
                 }
 
                 // Buttons: open the pattern here, delete it, open the file.

@@ -49,8 +49,11 @@ or deleting a pattern.
   - **Commands** for keys of your own: `omarchy-shell kumiko openPattern
     <name>`, `savePattern <name>`. Kumiko binds no keys itself (CLAUDE.md,
     rule 4); the README gives lines to paste into `bindings.lua`.
-- Opening never closes anything, and never touches windows that aren't
-  the pattern's. Apps already in their place stay; missing ones start.
+- Opening never closes anything, and never takes a window from another
+  workspace unless it's one of the pattern's apps (what to do with those is
+  the pattern's choice). Apps already in their place stay; missing ones
+  start; a window of the user's in one of the places gives way to the
+  pattern's app, on the same workspace.
 
 ## How it works
 
@@ -59,19 +62,23 @@ or deleting a pattern.
    captured class), so apps land in their place whenever they appear, in any
    order, however slowly. Windows that aren't the pattern's take the
    remaining space after the places. For Hyprland's own layouts, places
-   follow the order apps open in, so they're started one at a time.
+   follow the order apps open in, so they're started one at a time. (As
+   built: apps start together, and a few swaps by geometry put each in its
+   place at the end, in any layout; in Kumiko's own layouts the places are
+   held while it opens, P4. See "As built".)
 2. **Starting apps:** by desktop entry, as argv, the way Omarchy starts apps
    (`uwsm-app -- <entry>.desktop`), onto the workspace (a `workspace` rule on
    the launch). Never a command string from the settings file.
 3. **Claims** for apps that open into a process that's already running
-   (Chrome and its web apps): "the next window of this class, within 20 s,
+   (Chrome and its web apps): "the next window of this class, within 30 s,
    goes to workspace N" (omaplace's tickets).
 4. **Keep here:** one named window rule per kept app
    (`kumiko-keep-<workspace>-<n>`), added when a pattern is assigned,
    re-added after every config reload, and re-added disabled when it's
    unassigned or switched off.
 5. **First visit:** Kumiko already sees Hyprland create a workspace
-   (`createworkspacev2`); an assigned pattern that hasn't opened this session
+   (as built: `workspacev2`, a workspace coming into view); an assigned
+   pattern that hasn't opened this session
    opens then. "This session" is a marker in `$XDG_RUNTIME_DIR`, so a shell
    restart doesn't open everything again.
 
@@ -130,7 +137,8 @@ E1-E7 has the details):
 
 ## Prior art (what we learned from)
 
-- Omarchy plugins reviewed 2026-11-24 (`~/Work/workspace-review/`):
+- Omarchy plugins reviewed 2026-11-24 (a review of 44 workspace plugins,
+  kept outside this repo):
   imryiuk's Workspace Profiles (drawn trees, rebuilt by preselect; fiddly),
   ReidenXerx's Tile Blueprints (apps land in their tile whenever they open:
   no race), bjarneo's Workspace Layout (learns a web app's real class),

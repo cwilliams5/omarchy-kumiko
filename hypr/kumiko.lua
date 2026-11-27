@@ -27,7 +27,7 @@ end
 
 -- --------------------------------------------------------------- pure layout math
 
--- `n` weights from `saved` (missing ones 1), each at least 0.15 of the mean.
+-- `n` weights from `saved` (missing or non-positive ones count as 1).
 function K.weights_of(saved, n)
   local out, total = {}, 0
   for i = 1, n do
@@ -228,6 +228,48 @@ function K.load(path)
   return true
 end
 
+-- Keep here: the widget writes the keep rules it wants to
+-- $XDG_RUNTIME_DIR/hypr/<signature>/kumiko-keep; they're re-added here at
+-- each load, so they come back with the config itself after a reload, and the
+-- widget needn't send an eval then (which would empty `hyprctl configerrors`).
+-- Lines: name, workspace, 0|1 (quietly), class, tab-separated. Classes are
+-- data: escaped for the regex here, never parsed as Lua.
+function K.keep_path()
+  local path = K.weights_path()
+  return path and (path:gsub("kumiko%-weights$", "kumiko-keep")) or nil
+end
+function K.escape_regex(text)
+  return (text:gsub("[%\\%.%^%$%|%?%*%+%(%)%[%]%{%}]", "\\%0"))
+end
+function K.parse_keep(text)
+  local out = {}
+  for line in tostring(text or ""):gmatch("[^\n]+") do
+    local name, ws, quiet, cls = line:match("^(kumiko%-keep%-[1-9]%d?%d?%-%d%d?%d?)\t([1-9]%d?%d?)\t([01])\t([^%c]+)$")
+    if name and #cls <= 256 and #out < 512 then
+      out[#out + 1] = { name = name, workspace = ws, quiet = quiet == "1", class = cls }
+    end
+  end
+  return out
+end
+function K.keep_rule(r)
+  return { name = r.name, match = { class = "^(" .. K.escape_regex(r.class) .. ")$" },
+    workspace = r.workspace .. (r.quiet and " silent" or ""), enabled = true }
+end
+K.kept = 0
+function K.load_keep(path)
+  path = path or K.keep_path()
+  if not path then return false end
+  local file = io.open(path, "r")
+  if not file then return false end
+  local text = file:read(262144)
+  file:close()
+  for _, r in ipairs(K.parse_keep(text)) do
+    local fine, problem = pcall(hl.window_rule, K.keep_rule(r))
+    if fine then K.kept = K.kept + 1 else note(problem) end
+  end
+  return true
+end
+
 -- Patterns (phase E): a workspace's sizes, read for a capture ("none" when it
 -- has none: hyprctl repl prints an empty answer as an error) and set when a
 -- pattern opens. Numbers only; anything else is refused.
@@ -307,8 +349,22 @@ function K.reserve(id, classes)
     if type(c) ~= "string" or c == "" or #c > 256 then return false end
     list[i] = c
   end
-  K.reserved[tostring(id)] = { classes = list, slot = {} }
+  K.reserved[tostring(id)] = { classes = list, slot = {}, at = K.now() }
   return true
+end
+
+-- A hold is for one opening (Kumiko waits at most 30 s for its apps): one the
+-- widget never released (the shell restarted or Kumiko was turned off
+-- mid-open) lapses, rather than leaving an empty tile until a config reload.
+K.RESERVE_SECONDS = 45
+function K.now() return os.time() end
+function K.reservation(key)
+  local res = key and K.reserved[key]
+  if res and K.now() - (res.at or 0) > K.RESERVE_SECONDS then
+    K.reserved[key] = nil
+    return nil
+  end
+  return res
 end
 
 function K.release(id)
@@ -363,7 +419,7 @@ local function recalculate(kind, ctx)
     for i, t in ipairs(ctx.targets) do order[i] = t.window and t.window.address or false end
     K.order[key] = order
   end
-  local res = key and K.reserved[key]
+  local res = K.reservation(key)
   if res then
     local slots = K.slotted(res, ctx.targets)
     local boxes = K.boxes(kind, ctx.area, #slots, state_for(key, kind))
@@ -421,7 +477,7 @@ K.RESIZE_KEYS = {
 
 function K.status()
   local parts = { "kumiko " .. K.version, "layouts " .. table.concat(K.registered or {}, ","),
-    "resize keys " .. K.resizes, "resize messages " .. K.messages }
+    "resize keys " .. K.resizes, "resize messages " .. K.messages, "keep rules " .. K.kept }
   if #K.errors > 0 then parts[#parts + 1] = "errors " .. #K.errors .. ": " .. K.errors[#K.errors] end
   return table.concat(parts, "; ")
 end
@@ -431,6 +487,8 @@ local ok, err = pcall(function()
   -- already has them.
   local loaded, problem = pcall(K.load)
   if not loaded then note(problem) end
+  local kept, trouble = pcall(K.load_keep)
+  if not kept then note(trouble) end
   K.registered = {}
   for _, kind in ipairs(KINDS) do
     hl.layout.register("kumiko-" .. kind, {

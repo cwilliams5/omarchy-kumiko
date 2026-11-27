@@ -52,6 +52,7 @@ WidgetButton {
     }
     return null
   }
+  onWheelMoved: function(delta) { hostWidget.scrollWorkspaces(delta) }
   onPressed: function(button) {
     if (button === Qt.RightButton) { hostWidget.openSettings(chip); return }
     if (button !== Qt.LeftButton) return
@@ -169,10 +170,14 @@ WidgetButton {
       Layout.alignment: Qt.AlignCenter
       Repeater {
         id: windowRepeater
-        model: chip.entries
+        // By count, so a change of focus or order updates the icons in
+        // place; they're made again only when their number changes.
+        model: chip.entries.length
         Item {
           id: windowItem
-          required property var modelData
+          required property int index
+          readonly property var modelData: chip.entries[index] || ({})
+          Component.onCompleted: chip.hostWidget.iconsCreated++
           // Null for a moment when the window closes, before the list updates.
           readonly property var window: modelData.window || null
           readonly property bool minimized: modelData.minimized === true

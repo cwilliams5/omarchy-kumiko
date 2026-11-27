@@ -94,6 +94,8 @@ id=\${3%.desktop}
 case \$id in
   # A one-window app: started again, it only shows the window it has.
   test-solo) if "$dir/bin/hyprctl" clients -j | grep -q '"class": "test-solo"'; then "$dir/bin/hyprctl" dispatch 'hl.dsp.focus({ window = "class:test-solo" })' >/dev/null; exit 0; fi ;&
+  # An app that never opens a window (R2/R3: an opening cut off mid-way).
+  test-ghost) ;;
   test-[a-z]*) "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id \$id --title launched-\${id#test-} -e sh -c 'sleep 36000'\")" >/dev/null ;;
 esac
 STANDIN
@@ -101,7 +103,7 @@ chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 # Test apps, installed in the scratch HOME (the widget's DesktopEntries).
 mkdir -p "$nested_home/.local/share/applications"
-for app in alpha beta gamma solo; do
+for app in alpha beta gamma solo ghost delta; do
   printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
 done
 
@@ -275,6 +277,17 @@ ShellRoot {
     // Remove the widget and add it back, with an empty bar entry (Omarchy
     // deletes the entry when a widget is removed).
     function readd(): string { barEntry = ({ id: "io.github.cwilliams5.kumiko" }); widgetLoader.active = false; widgetLoader.active = true; return "readded" }
+    // The widget removed (Kumiko turned off: Omarchy unloads it) and back.
+    function unload(): string { widgetLoader.active = false; return "unloaded" }
+    function load(): string { widgetLoader.active = true; return "loaded" }
+    // R5: a bar that isn't the notifier when it starts (the other monitor's
+    // is), then becomes it.
+    function loadAsSecondBar(): string { widgetLoader.active = true; w.patternEngine.notifier = false; return "loaded" }
+    function becomeNotifier(): string { w.patternEngine.notifier = true; return "notifier" }
+    // Q5 (P13's race): two saves in a row, before the first write lands.
+    function twoSaves(): string { w.saveSetting("iconSize", 21); w.saveSetting("iconSpacing", 7); return "saved" }
+    function iconsCreated(): int { return w.iconsCreated }
+    function wheel(name: string, delta: int): string { var c = w.chipItem(name); if (!c) return "no chip"; c.wheelMoved(delta); return "wheel" }
   }
 }
 EOF
@@ -879,11 +892,127 @@ check "E4: at login (a setting), an assigned pattern opens though its workspace 
 check "E4: and you stay where you are" 1 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
 editcfg '.patternsAtLogin = false | del(.assign)'
 
+# --- Strict review round 1 (docs/PLAN.md R1-R22)
+nopen() { # nopen APP-ID TITLE: a window with no rule of the test's, where Hyprland puts it
+  nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id $1 --title $2 -e sh -c 'sleep 36000'\")" >/dev/null
+  for _ in $(seq 80); do [[ $(wsof "$2") =~ ^[0-9]+$ ]] && return 0; sleep 0.1; done; return 1
+}
+since() { tail -n +"$(( $1 + 1 ))" "$dir/calls.txt"; }
+# R1: hyprctl routes a request on "/--batch" (and other "/" words) anywhere
+# in it: a name with one runs nothing, and no request Kumiko sends has a "/".
+mark=$(wc -l < "$dir/calls.txt")
+editcfg '.names["8"] = "x/--batch;eval kumikoPWN=1;"'
+ndispatch 'hl.dsp.focus({ workspace = "8" })'; settle 1
+check "R1: a name with /--batch runs nothing" nil "$(neval 'return tostring(kumikoPWN)')"
+check "R1: it is only a name" "x/--batch;eval kumikoPWN=1;" "$(nrun hyprctl workspaces -j | jq -r '.[] | select(.id == 8) | .name')"
+check "R1: no request from Kumiko had a /" 0 "$(since "$mark" | grep -E '^hyprctl (eval|repl|dispatch) ' | grep -v 'kumikoPWN)' | grep -c '/')"
+editcfg 'del(.names["8"])'
+# R18: the wheel moves along the row, as on Omarchy's own widget.
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+ipc wheel 1 -120 >/dev/null; settle
+check "R18: a wheel notch down: the next workspace" 2 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+ipc wheel 1 120 >/dev/null; settle
+check "R18: and back up" 1 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+# R13: a change of focus remakes no icons.
+"$N" window fa 3 >/dev/null; "$N" window fb 3 >/dev/null
+ndispatch 'hl.dsp.focus({ workspace = "3" })'; settle
+n0=$(ipc iconsCreated)
+for _ in 1 2 3 4; do ndispatch 'hl.dsp.focus({ window = "title:fa" })'; ndispatch 'hl.dsp.focus({ window = "title:fb" })'; done; settle
+check "R13: eight focus changes remade no icons" "$n0" "$(ipc iconsCreated)"
+# Q5 (P13's race): two saves in a row both land.
+ipc twoSaves >/dev/null; settle 1
+check "Q5: two saves in a row both land" "21|7" "$(jq -r '"\(.iconSize)|\(.iconSpacing)"' "$cfgfile")"
+setcfg 'del(.iconSize, .iconSpacing)'
+# A keep rule for what follows: beta, kept quietly on 5.
+editcfg '.patterns.Keeper = {"places": [{"app": "test-beta", "class": "test-beta", "keep": "quiet"}]} | .patterns.Keeper.opens = "manual" | .assign = {"5": "Keeper"}'
+settle 1
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-beta kept1
+check "R6 setup: the keep rule holds (beta opened from 1 lands on 5)" 5 "$(wsof kept1)"
+check "R6: Kumiko's Lua module gets the keep rules in a file" yes "$(grep -q "^kumiko-keep-5-1	5	1	test-beta$" "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep" && echo yes || echo no)"
+# R6: Kumiko leaves Hyprland's config errors alone: no eval or repl after a
+# reload (the module re-adds the keep rules itself) or on a workspace switch.
+ncfg="$XDG_RUNTIME_DIR/kumiko-nested/hyprland.lua"
+cp "$ncfg" "$dir/nested.lua.bak"
+echo 'hl.config({ general = { kumiko_review_bogus = 1 } })' >> "$ncfg"
+mark=$(wc -l < "$dir/calls.txt")
+nrun hyprctl reload >/dev/null; settle 2
+check "R6: the module is seen after the reload (hyprctl binds)" true "$(st | jq -r .luaLayouts)"
+check "R6: a config error is still listed 2 s after a reload" yes "$(/usr/bin/env HYPRLAND_INSTANCE_SIGNATURE=$nested_sig /usr/bin/hyprctl configerrors | grep -q kumiko_review_bogus && echo yes || echo no)"
+check "R6: and Kumiko sent no eval or repl" "" "$(since "$mark" | grep -E '^hyprctl (eval|repl)' | head -2)"
+mark=$(wc -l < "$dir/calls.txt")
+for ws in 3 1 9 1; do ndispatch "hl.dsp.focus({ workspace = \"$ws\" })"; done; settle 1
+check "R6: four workspace switches: no eval, repl or process of Kumiko's" "" "$(since "$mark" | grep -vE '^hyprctl dispatch hl.dsp.focus\(\{ workspace' | grep -E '^(hyprctl|sh|sed)' | head -2)"
+check "R6: the layout still reads right (9 is Columns)" lua:kumiko-columns "$(ndispatch 'hl.dsp.focus({ workspace = "9" })'; settle; st | jq -r .layout)"
+check "R6: the module re-added the keep rule at the reload" 1 "$(neval 'return kumiko.kept')"
+nopen test-beta kept2
+check "R6: and it holds" 5 "$(wsof kept2)"
+cp "$dir/nested.lua.bak" "$ncfg"; nrun hyprctl reload >/dev/null; settle 1.5
+# R10: a claim another bar added a moment ago is its own; a stale one is
+# turned off.
+rules="$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-rules"
+now=$(date +%s)
+printf 'kumiko-claim-12-1\t%s\nkumiko-claim-13-1\t%s\n' "$now" "$((now - 600))" >> "$rules"; settle 1
+mark=$(wc -l < "$dir/calls.txt")
+editcfg '.patterns.Keeper.showInMenu = false'; settle 1
+check "R10: a stale claim is turned off" yes "$(since "$mark" | grep -q 'kumiko-claim-13-1' && echo yes || echo no)"
+check "R10: another bar's live claim is left alone" "" "$(since "$mark" | grep 'kumiko-claim-12-1' | head -1)"
+check "R10: and stays listed" yes "$(grep -q '^kumiko-claim-12-1	' "$rules" && echo yes || echo no)"
+# R2/R3: the widget removed mid-open takes back what it added.
+editcfg '.patterns.Ghost = {"layout": "lua:kumiko-columns", "opens": "manual", "places": [{"app": "test-alpha", "class": "test-alpha"}, {"app": "test-ghost", "class": "test-ghost"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "8" })'; settle
+ipc openPattern Ghost >/dev/null; sleep 2.5
+check "R2 setup: opening, places held" true "$(neval 'return tostring(kumiko.reserved["8"] ~= nil)')"
+mark=$(wc -l < "$dir/calls.txt")
+ipc unload >/dev/null; settle 1.5
+check "R2: the widget gone mid-open: its held places are let go" true "$(neval 'return tostring(kumiko.reserved["8"] == nil)')"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-ghost ghostly
+check "R3: and its claim is off (a ghost window stays where it opens)" 1 "$(wsof ghostly)"
+nopen test-beta kept3
+check "R3: and the keep rules are off" 1 "$(wsof kept3)"
+check "R3: the module won't bring them back at a reload" 0 "$(wc -c < "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep")"
+check "R3: the on-screen display says it stopped (not stuck on waiting)" yes "$(since "$mark" | grep -q 'osd show .*Stopped opening Ghost' && echo yes || echo no)"
+check "R3: every progress message has an end" "" "$(grep -E '^omarchy-shell osd show .*"duration":0[,}]' "$dir/calls.txt" | head -1)"
+ipc load >/dev/null; settle 2
+nopen test-beta kept4
+check "R3: the widget back: its keep rules too" 5 "$(wsof kept4)"
+# R11: the one-window probe brings you back only if the app pulled you away:
+# go somewhere yourself meanwhile and you stay there.
+editcfg '.oneWindowAlways = [] | .oneWindowNever = [] | .oneWindowApps = [] | .oneWindowSeconds = 2'
+nrun hyprctl dispatch 'hl.dsp.window.move({ workspace = "3", follow = false, window = "title:solo" })' >/dev/null; settle
+ndispatch 'hl.dsp.focus({ workspace = "2" })'; settle
+ipc openPattern Uno >/dev/null; sleep 1
+ndispatch 'hl.dsp.focus({ workspace = "6" })'
+waitidle; settle
+check "R11: you went to 6 yourself while it opened: you stay on 6" 6 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
+check "R11: and the app was still moved to the pattern's workspace" 2 "$(wsof solo)"
+editcfg 'del(.oneWindowSeconds)'
+# R12: an automatic opening that changes nothing leaves the layout alone
+# (no o.workspace_mode: it would undo a Super+L choice every visit).
+editcfg '.patterns.Every = {"opens": "everyVisit", "layout": "master", "places": [{"app": "", "class": "test-fa"}]} | .assign = {"3": "Every"}'
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+mark=$(wc -l < "$dir/calls.txt")
+ndispatch 'hl.dsp.focus({ workspace = "3" })'; waitidle; settle
+check "R12: a visit that finds the pattern's app there sets no layout" "" "$(since "$mark" | grep 'o.workspace_mode' | head -1)"
+editcfg 'del(.assign) | del(.patterns.Every)'
+# R5: a bar that wasn't the notifier at login, made the notifier later
+# (undocking), doesn't run the login openings again.
+editcfg '.patterns.Late = {"opens": "login", "places": [{"app": "test-delta", "class": "test-delta"}]} | .assign = {"15": "Late"}'
+ipc unload >/dev/null; settle 1
+rm -f "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened"
+ipc loadAsSecondBar >/dev/null; settle 1
+printf '# Kumiko: workspaces whose pattern opened this session\n' > "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-opened"
+ipc becomeNotifier >/dev/null; settle 2
+check "R5: the session had started: nothing opened at login again" 0 "$(grep -c 'gtk-launch test-delta.desktop' "$dir/calls.txt")"
+ipc readd >/dev/null; settle 1.5
+editcfg 'del(.assign) | del(.patterns.Late) | del(.patterns.Ghost) | del(.patterns.Keeper)'
+
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
 check "Hyprland refused nothing" "" "$(grep '^REPLY-ERROR' "$dir/calls.txt" | head -2)"
 check "no hyprctl call outside the nested Hyprland" 0 "$(grep -c '^REFUSED' "$dir/calls.txt")"
-check "no QML errors" "" "$(grep -E 'ReferenceError|TypeError|is not defined|Cannot assign|Unable to assign|unavailable|Failed to load|is not a type' "$dir/qs.log" | head -3)"
+check "no QML errors" "" "$(grep -E 'ReferenceError|TypeError|is not defined|Cannot assign|Unable to assign|unavailable|Failed to load|is not a type|Binding loop' "$dir/qs.log" | head -3)"
 
 echo "$passed passed, $failed failed"
 [ -n "${KEEP:-}" ] && echo "log: $dir/qs.log, calls: $dir/calls.txt"

@@ -13,8 +13,7 @@ Cody's work setup.
 In development, **installed and in daily use on Cody's bar** (since
 2026-11-24, in place of Omarchy's workspace widget). Done (`docs/PLAN.md`):
 phase A (foundation), U (Cody's options, the settings panel, and U7: his
-YASB-style tweak list, 2026-11-25), B (names: Main, Media, Com, RDP, Game on
-his machine), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
+YASB-style tweak list, 2026-11-25), B (names), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
 installed with `install.sh`, resizing confirmed with Cody's real keys).
 D3 (focus and swap checked), D5 (layout sizes survive a config reload).
 C3 (the real layout read back), phase E, patterns (built 2026-11-25:
@@ -22,8 +21,9 @@ save, open, arrange, keep here, first visit; `docs/PATTERNS.md` "As built"),
 and phase P, Cody's first pattern test (P1-P13, 2026-11-25: reserved places,
 per-pattern opening, one-window apps under his control, the settings panel
 in pages, key hooks). **Cody's manual tests of all of it passed
-(2026-11-25).** **Next: F (strict review), then `go-public`.** The repo is
-private; the marketplace comes after F.
+(2026-11-25).** **Now: F1, the strict review** (round 1's findings in
+`docs/PLAN.md`), then F2, then `go-public`. The repo is private; the
+marketplace comes after F.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (126), `tests/install.sh` (20),
@@ -51,8 +51,9 @@ Cody had on Windows with YASB (a bar) and komorebi (a tiling window manager):
    names, so Transom, Latch, `hyprctl` and any other tool read them.
 
 It is not a tiling window manager. Hyprland does the tiling; Kumiko adds a
-few layouts, a bar, and launching. It never edits the user's Hyprland config
-or `shell.json`, and takes no keys away from Omarchy.
+few layouts, a bar, and launching. The widget never edits the user's
+Hyprland config or `shell.json` (the optional `install.sh`, run by the user,
+adds one guarded block), and takes no keys away from Omarchy.
 
 ## The people and the projects around it
 
@@ -149,7 +150,9 @@ Omarchy facts behind each answer.
   Its manifest declares `omarchy.clonedFrom: "omarchy.workspaces"`, so
   Omarchy puts Kumiko in the built-in widget's place when it's enabled and
   restores the built-in when it's disabled (`PluginRegistry.qml` 514-587).
-  Removing the widget is turning Kumiko off, and the stock widget comes back.
+  Dragging the widget off the bar only removes it (`Bar.qml` splices the
+  entry): the stock widget comes back on disable, not then. Either way the
+  widget's teardown takes back the rules it added.
 - **Settings live in the plugin's own file,** `~/.config/omarchy/kumiko.json`.
   The widget only views and edits it. Konospaces kept them in its bar entry
   in `shell.json`, which Omarchy deletes on disable: phase A5 migrates them
@@ -179,28 +182,38 @@ Omarchy facts behind each answer.
    exception is the optional Lua module's resize binds: they sit beside
    Omarchy's own resize keys and act only on a Kumiko layout. A reviewed
    layout plugin unbound Omarchy's lock key and Latch's Alt+Tab.
-5. **Never write the user's Hyprland config or `shell.json`.** The Lua
-   module loads only through a `require` line the user adds. Reviewed
-   plugins that edited `hyprland.lua` left lines behind that outlive an
-   uninstall.
-6. **Text reaches Hyprland's Lua only through `WorkspaceModel.js`.**
-   Omarchy 4.5's `hyprctl dispatch`/`eval` take Lua, window titles are set
-   by whatever runs in the window (any web page), and the marketplace
-   reviewer blocks untrusted text reaching Hyprland's Lua (Transom's rule
-   18). So: ids are numbers, addresses must pass `isAddress`, every string
-   goes through `luaQuote` (one function, tested against a real Lua with
-   hostile input in `test_dispatch.js`), names the user types are checked
-   against an allow-list first (B1), titles never go in at all, and a
-   window class only inside a rule's `match`, regex-escaped then quoted
-   (patterns, `windowRule`), or as a quoted plain string the Lua module
-   compares with `==` (reserved places, `reserveCall`); both tested in
-   `test_patterns.js`. Sizes go in as
-   checked numbers. Commands run as argv, never a shell string; an app a
-   pattern starts is an installed desktop entry id that passed
-   `appProblem`. `docs/review-notes.md` is the explanation for the
-   reviewer: keep it current.
-7. **Event-driven, no polling.** At most one short process per user action.
-   Most reviewed plugins polled every 1 to 5 seconds all day.
+5. **The widget never writes the user's Hyprland config or `shell.json`.**
+   The Lua module loads only through a `require` line the user adds, by hand
+   or by running `install.sh` (opt-in, documented, one marked block that
+   `uninstall.sh` removes byte for byte, and a guarded line that does nothing
+   once the plugin is gone). Reviewed plugins that edited `hyprland.lua` by
+   themselves left lines behind that outlive an uninstall.
+6. **Text reaches Hyprland's Lua only through `WorkspaceModel.js`, and
+   leaves through its `hyprctl()`.** Omarchy 4.5's `hyprctl dispatch`/`eval`
+   take Lua, window titles are set by whatever runs in the window (any web
+   page), and the marketplace reviewer blocks untrusted text reaching
+   Hyprland's Lua (Transom's rule 18). So: ids are numbers, addresses must
+   pass `isAddress`, every string goes through `luaQuote` (one function,
+   tested against a real Lua with hostile input in `test_dispatch.js`),
+   names the user types are checked against an allow-list first (B1), titles
+   never go in at all, and a window class only inside a rule's `match`,
+   regex-escaped then quoted (patterns, `windowRule`), or as a quoted plain
+   string the Lua module compares with `==` (reserved places,
+   `reserveCall`); both tested in `test_patterns.js`. Sizes go in as checked
+   numbers. **No `/` ever reaches `hyprctl`** (it routes a request by
+   searching the whole text for `/--batch` and the like): `luaQuote` writes
+   it as `\047`, and `hyprctl()` refuses a chunk with one and pads a
+   1023-byte-multiple request. Commands run as argv, never a shell
+   (`test_static.js`); the one Lua built elsewhere is `bin/kumiko-layout`'s,
+   from a number and a whitelisted mode (tested). An app a pattern starts is
+   an installed desktop entry id that passed `appProblem`. Names are typed
+   into `NameField.qml`, never a native text input.
+   `docs/review-notes.md` is the explanation for the reviewer: keep it
+   current.
+7. **Event-driven, no polling, nothing per workspace switch.** A click is one
+   short process (a layout pick, Omarchy's own steps in `bin/kumiko-layout`);
+   only a pattern opening runs several in a row. Most reviewed plugins polled
+   every 1 to 5 seconds all day.
 8. **Custom layouts are selected as `lua:<name>`.** A plain name silently
    gives dwindle. (Spike.)
 9. **Never launch test windows on a hidden workspace of the real desktop.**
@@ -209,6 +222,16 @@ Omarchy facts behind each answer.
 10. **Floating is Omarchy's mode, not ours.** Titlebars, the dock and Sash
     depend on it; Kumiko switches to it through Omarchy's own
     `o.workspace_mode`, never by floating windows itself.
+11. **An eval or repl only to do something**. Hyprland's `eval` (and
+    in Lua mode every `dispatch`) empties `hyprctl configerrors`, which
+    Omarchy's own keyboard-layout check and every "reload, then check the
+    errors" relies on. So never one to read state: not on a workspace switch
+    (the layout comes from files and the workspace list), not to find the Lua
+    module (`hyprctl binds`), not for an unrelated setting (keep rules are
+    sent only when they change), and not after a config reload when the
+    module is loaded (it re-adds the keep rules itself). What remains acts:
+    a click, a pattern opening, keep rules added or changed, and, without the
+    module, the keep rules re-added after a reload.
 
 ## How it works, in one screen
 
@@ -230,13 +253,15 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   **Per-monitor blocks** come from Omarchy's state file, both paths (4.5's
   `monitor-workspaces`, the next release's `monitors/workspaces`, which
   wins), re-read on every refresh.
-- **The layout button** shows the active workspace's mode, read by
-  `modeReader` (C3: floating from Omarchy's mode file or its default file,
-  any tiled layout from Hyprland's Lua `tiled_layout`) and cached per
-  workspace.
-  The cache is cleared on a refresh: Kumiko answers the stock widget's IPC
-  target, `omarchy.workspaces`, whose `refresh` Omarchy's layout scripts
-  send after Super+L (Kumiko replaces that widget, `clonedFrom`), and on
+- **The layout button** shows the active workspace's mode,
+  `Policy.layoutFrom` (C3): no process and no eval. Floating from
+  Omarchy's mode file or its default file (read in place by FileViews), a
+  tiled layout from Hyprland's workspace list (Quickshell's
+  `lastIpcObject.tiledLayout`), except that Hyprland names every Lua layout
+  after the first one registered, so for those the mode file says which.
+  Read again on a refresh: Kumiko answers the stock widget's IPC target,
+  `omarchy.workspaces`, whose `refresh` Omarchy's layout scripts send after
+  Super+L (Kumiko replaces that widget, `clonedFrom`), and on
   `configreloaded` and its own clicks. Left-click opens the layout menu
   (`LayoutMenu.qml`, Omarchy's KeyboardPanel and Button rows), or runs
   Omarchy's toggle if `layoutClick` is "cycle"; right-click cycles the
@@ -271,7 +296,8 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   `o.workspaces.focus(slot, monitor)`, a guest by id, a special workspace by
   `toggle_special`, a minimized window moved back by id, focused and raised
   (as Omarchy's dock does). Several steps go as one Lua function
-  (`chunk`). Every process runs under `timeout`.
+  (`chunk`). Every `hyprctl` call runs under `timeout`. The wheel moves
+  along the row, as on Omarchy's own widget.
 - **Settings** (`Settings.js` SPEC: the layout button's side, look and
   click; which workspaces show (in use only, or 1 to N); special workspace
   chips (off by default); what a workspace shows, the number with the name,
@@ -288,7 +314,10 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   through `SettingsStore.qml` (file I/O, one per widget instance) and
   `Settings.js` (pure: read, merge, the old bar entry). A file Kumiko can't
   read pauses saving and is notified once, by the first monitor's bar, and
-  shown in the layout button's tooltip; unknown keys and bad values are kept;
+  shown in the layout button's tooltip; unknown keys and bad values are kept,
+  and so are names, patterns and assignments the reader refused and pattern
+  fields it doesn't know (`merge`'s `settings`), listed on the panel's
+  main page; numbers are saved once they settle;
   the file is read again before every save (except while a write of its own
   is still landing: two quick saves once lost the first), and a change that depends on the
   settings (a toggle) is computed after that read; a failed save rolls back
@@ -332,9 +361,12 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   view's pattern); `openPattern <name>`
   and `savePattern <name>`, on the focused monitor's workspace in view),
   and `omarchy.workspaces` (`refresh`).
-- **Cost:** nothing resident; per workspace switch, one `refreshMonitors`
-  (no process) and, for a workspace not seen since the last refresh, one
-  layout read (`sh`, `sed`, `hyprctl repl`).
+- **Cost:** nothing resident, no timers; per workspace switch, one
+  `refreshMonitors` (no process) and the mode file read in place (and
+  `refreshWorkspaces`, a socket request, for a workspace Hyprland hasn't
+  described yet). Icons are made again only when a workspace's count of them
+  changes, and app lookups are cached per window. The focus order is
+  read only for a setting that uses it. F2 measures this.
 
 ## Platform facts this depends on (re-check after updates)
 
@@ -405,6 +437,21 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
 - Omarchy starts apps with `uwsm-app -- gtk-launch <id>.desktop`, terminal
   ones with `omarchy-launch-tui` (its `services/AppLibrary.qml`); a rule tied
   to the launch's process can't follow the window, a rule by class can.
+- **`hyprctl` routes a request by substring** (`hyprctl/src/main.cpp`): it
+  searches the whole text for `/--batch`, `/hyprpaper`, `/hyprsunset`,
+  `/plugin`, `/dispatch`, ... before `/eval`, and a batch is split on every
+  `;`. Every route starts with `/`, so no `/` may reach it.
+- **Hyprland's `eval` empties the config error list** (`ConfigManager.cpp`
+  `eval()` clears `m_errors`), and with the Lua config every
+  `hyprctl dispatch` is an eval (`HyprCtl.cpp` `dispatchRequest`). Omarchy's
+  keyboard-layout picker compares `configerrors` around its reload. Plain
+  requests (`binds -j`, `workspaces -j`, `clients -j`) don't clear it.
+- **A request of exactly k × 1023 bytes** stalls Hyprland's IPC for 5 s (it
+  reads 1023 bytes at a time and waits after a full read): pad.
+- Omarchy's `Ui/TextField` is a QtQuick Controls `TextField`, and its
+  `NumberField` an editable `SpinBox` with a `TextInput` inside: both native
+  text inputs, which Qt 6.12 fills from the clipboard by itself and the
+  marketplace reviewer blocks. Kumiko uses `NameField` and `Stepper`.
 
 ## Working on it
 

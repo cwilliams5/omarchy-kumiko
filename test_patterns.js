@@ -143,4 +143,52 @@ if (lua) {
   }
 } else console.log('SKIP: no lua binary for the hostile class checks');
 
+// --- R9: saving over a pattern keeps its choices and its name as written
+{
+  const old = { Work: { layout: 'master', alreadyOpen: 'leave', opens: 'manual', ifNotEmpty: 'empty', showInMenu: false,
+    places: [{ app: 'a', class: 'A', x: 0.2, y: 0.5, keep: 'quiet' }] }, Chat: { places: [] } };
+  const fresh = { alreadyOpen: 'new', places: [{ app: 'a', class: 'A', x: 0.7, y: 0.5, keep: 'off' }, { app: 'b', class: 'B', x: 0.3, y: 0.5, keep: 'off' }] };
+  const saved = clean(P.saveOver(old, 'work', fresh));
+  assert.deepEqual(Object.keys(saved).sort(), ['Chat', 'Work'], 'saved under its name as written: assignments still point at it');
+  const w = saved.Work;
+  assert.equal(w.opens, 'manual'); assert.equal(w.ifNotEmpty, 'empty'); assert.equal(w.showInMenu, false); assert.equal(w.alreadyOpen, 'leave');
+  assert.equal(w.places[0].keep, 'quiet', 'an app it still has keeps its keep here');
+  assert.equal(w.places[1].keep, 'off');
+  assert.equal(w.places[0].x, 0.7, 'the arrangement is the new one');
+  assert.deepEqual(Object.keys(clean(P.saveOver(old, 'New', { places: [] }))).sort(), ['Chat', 'New', 'Work'], 'a new name: added');
+}
+
+// --- R6: the keep rules file Kumiko's Lua module reads at each reload
+assert.equal(P.keepFile([]), '# Kumiko: keep-here rules, re-added by hypr/kumiko.lua at each config reload\n');
+assert.equal(P.keepFile([{ name: 'kumiko-keep-2-1', cls: 'Spotify', workspace: 2, silent: false }, { name: 'kumiko-keep-3-2', cls: 'a.b c', workspace: 3, silent: true }]).split('\n').slice(1).join('\n'),
+  'kumiko-keep-2-1\t2\t0\tSpotify\nkumiko-keep-3-2\t3\t1\ta.b c\n');
+for (const bad of [{ name: 'kumiko-claim-2-1', cls: 'x', workspace: 2 }, { name: 'kumiko-keep-2-1', cls: 'a\tb', workspace: 2 }, { name: 'kumiko-keep-2-1', cls: 'a\nkumiko-keep-9-9\t9\t0\tz', workspace: 2 },
+  { name: 'kumiko-keep-2-1', cls: '', workspace: 2 }, { name: 'kumiko-keep-2-1', cls: 'x', workspace: 0 }, { name: 'kumiko-keep-2-1', cls: 'x', workspace: 1.5 }])
+  assert.equal(P.keepFile([bad]).split('\n').length, 2, 'refused: ' + JSON.stringify(bad));
+
+// --- R10: claims carry when they were added
+{
+  const read = clean(P.parseRules('# header\nkumiko-keep-2-1\nkumiko-claim-3-4\t1764045000\nkumiko-claim-3-5\tsoon\nkumiko-claim-3-4\t1\n'));
+  assert.deepEqual(read.names, ['kumiko-keep-2-1', 'kumiko-claim-3-4']);
+  assert.deepEqual(read.times, { 'kumiko-claim-3-4': 1764045000 });
+}
+
+// --- R6: the layout with no process and no eval
+const modeFile = mode => 'o.workspace_mode({ workspace = "3", mode = "' + mode + '" })\n';
+assert.equal(W.layoutFrom(modeFile('floating'), '', 'dwindle'), 'floating', 'floating is Omarchy\'s mode: the file says');
+assert.equal(W.layoutFrom('', 'return { default = "floating" }', 'scrolling'), 'floating', 'the default file, for a workspace with none');
+assert.equal(W.layoutFrom(modeFile('master'), '', 'dwindle'), 'dwindle', 'Hyprland is right about its own layouts');
+assert.equal(W.layoutFrom('', '', 'scrolling'), 'scrolling');
+assert.equal(W.layoutFrom(modeFile('lua:kumiko-rows'), '', 'lua:kumiko-grid'), 'lua:kumiko-rows', 'Hyprland names every Lua layout after the first: the file says which');
+assert.equal(W.layoutFrom('', '', 'lua:kumiko-grid'), 'lua:kumiko-grid', 'no file: what Hyprland said');
+assert.equal(W.layoutFrom(modeFile('lua:kumiko-rows'), '', 'dwindle'), 'dwindle', 'the module not loaded: Hyprland fell back');
+assert.equal(W.layoutFrom(modeFile('master'), '', ''), 'master', 'Hyprland has not described it yet: the file');
+assert.equal(W.layoutFrom('', '', ''), 'dwindle');
+assert.equal(W.layoutFrom(modeFile('lua:other'), '', 'lua:other'), 'dwindle', 'a layout Kumiko does not know');
+// The module, from Hyprland's binds (not an eval)
+assert.equal(W.moduleLoaded(JSON.stringify([{ description: 'x' }, { description: 'Kumiko: resize in Grid, Columns or Rows' }])), true);
+assert.equal(W.moduleLoaded(JSON.stringify([{ description: 'Kumiko' }])), false);
+assert.equal(W.moduleLoaded('not json'), false);
+assert.equal(W.moduleLoaded('{"description": "Kumiko: resize in Grid, Columns or Rows"}'), false, 'a list only');
+
 console.log('Pattern model and dispatch tests passed');
