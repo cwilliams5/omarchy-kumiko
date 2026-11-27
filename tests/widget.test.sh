@@ -1124,9 +1124,12 @@ nrun hyprctl dispatch "hl.dsp.exec_cmd(\"foot --app-id test-storm --title storm 
 t1a=$(nrun hyprctl clients -j | jq -r '[.[] | select(.class == "test-storm")][0].title'); sleep 0.35
 t1b=$(nrun hyprctl clients -j | jq -r '[.[] | select(.class == "test-storm")][0].title')
 check "R31 setup: the storm window's title keeps changing" yes "$([[ -n $t1a && $t1a != null && $t1a != "$t1b" ]] && echo yes || echo "no: '$t1a' '$t1b'")"
-editcfg '.patterns.Quick = {"opens": "manual", "places": [{"app": "test-beta", "class": "test-beta"}]}'
+# An app with no window anywhere, so the opening really has to wait for one.
+editcfg '.patterns.Quick = {"opens": "manual", "places": [{"app": "test-delta", "class": "test-delta"}]}'
 ndispatch 'hl.dsp.focus({ workspace = "10" })'; settle
+n=$(grep -c 'gtk-launch test-delta.desktop' "$dir/calls.txt")
 t0=$(date +%s%N); ipc openPattern Quick >/dev/null; waitidle; t1=$(date +%s%N)
+check "R31 setup: the opening started its app" $((n + 1)) "$(grep -c 'gtk-launch test-delta.desktop' "$dir/calls.txt")"
 check "R31: with a title changing ten times a second, the opening still ends at once (under 4 s)" yes "$( (( (t1 - t0) / 1000000 < 4000 )) && echo yes || echo "no: $(( (t1 - t0) / 1000000 )) ms")"
 nrun hyprctl dispatch 'hl.dsp.window.close({ window = "class:test-storm" })' >/dev/null
 editcfg 'del(.patterns.Quick)'

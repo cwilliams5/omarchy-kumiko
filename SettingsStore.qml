@@ -70,23 +70,19 @@ Item {
   property int writesPending: 0
   // In case a write's signal never comes: never stop re-reading for long.
   Timer { id: pendingReset; interval: 2000; onTriggered: store.writesPending = 0 }
-  // False when it mustn't be saved over: it was there and now reads as
-  // nothing (gone, or no longer readable). The watcher is asked which.
   function refreshFromDisk() {
-    if (store.writesPending > 0) return true
+    if (store.writesPending > 0) return
     diskCheck.path = store.path
     diskCheck.reload()
     var text = diskCheck.text()
     // Found on disk: it exists, even if the first load hasn't landed yet (a
     // save then must build on it, never on nothing).
     if (text !== "") store.fileExists = true
-    else if (store.fileExists) { userFile.reload(); return false }
     if (text !== "" && text !== store.diskText) {
       console.log("Kumiko: " + store.path + " changed on disk unseen; read it again before saving")
       store.apply(text)
       store.reattach()
     }
-    return true
   }
 
   // Points the watching FileView at the path afresh after a change it missed
@@ -105,10 +101,7 @@ Item {
   // on what's really there. False, and nothing saved, while the file has a
   // problem or for a change it can't take.
   function save(changes) {
-    if (!store.refreshFromDisk()) {
-      console.warn("Kumiko: not saved: " + store.path + " can't be read right now")
-      return false
-    }
+    store.refreshFromDisk()
     if (store.settingsError !== "") {
       console.warn("Kumiko: not saved: " + store.path + ": " + store.settingsError)
       return false

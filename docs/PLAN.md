@@ -725,10 +725,12 @@ and should have been). Setting names are his drafts, "not golden tablets".
     checks, Lua 138, node suites; `tests/mutations.md`). R25 verified first
     in the nested Hyprland: `default_name` rules merge with Omarchy's own.
     R28's first test passed for the wrong reason (the ghost app got learned
-    as one-window); it uses an app with no window anywhere now. Writing Q3's
-    test found a real hole, fixed: a save re-read the file, got nothing back
-    from an unreadable one, and wrote over it; a file that was there and now
-    reads as nothing is never saved over. R43: N1, N9, B1, B2, Q1, Q3 tested
+    as one-window); it uses an app with no window anywhere now. For Q3 I
+    added a pre-save guard against an unreadable file before running the
+    test; the mutation check showed the file watcher already catches a
+    permission change (it pauses saving), so the guard was redundant and is
+    gone. R31's test first passed for the wrong reason too (its app was
+    already on the workspace). R43: N1, N9, B1, B2, Q1, Q3 tested
     (each mutation killed); Q2 can't be tested offscreen (the widget has no
     window, so its monitor is the focused one), with R22's second-instance
     gap. R32 built with Cody's agreement. Round 2's weight: see the commit.

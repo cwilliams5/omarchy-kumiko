@@ -82,7 +82,8 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 | A Kumiko layout written without the module | PatternEngine.qml `begin` | "no module: ... isn't written" |
 | A failed probe taken as an answer | Workspaces.qml `luaProbe` | "still offered" |
 | A guest's number opens this slot's pattern | PatternEngine.qml `visited` | "opens nothing" |
-| An unreadable file saved over | SettingsStore.qml `refreshFromDisk` | "the file is as it was" |
+| An unreadable file read as a missing one (defaults, saves allowed) | SettingsStore.qml `onLoadFailed` | "a change isn't saved" |
+| A slow app learned as one-window (no raise needed) | PatternEngine.qml `probe` | "a slow app's open window wasn't moved" |
 
 Not covered yet: the icon HoverHandler (offscreen can't hover; the harness
 sets `pointerIcon` itself) and a real second widget instance.
