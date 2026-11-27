@@ -302,6 +302,8 @@ ShellRoot {
     // Q5 (P13's race): two saves in a row, before the first write lands.
     function twoSaves(): string { w.saveSetting("iconSize", 21); w.saveSetting("iconSpacing", 7); return "saved" }
     function iconsCreated(): int { return w.iconsCreated }
+    function saveSettingNumber(key: string, value: int): bool { return w.saveSetting(key, value) }
+    function patternField(name: string, field: string, value: string): bool { return w.changePattern(name, [field], value) }
     // As if Kumiko's Lua module weren't loaded (R40).
     function setLua(on: bool): bool { w.luaLayouts = on; return w.luaLayouts }
     function wheel(name: string, delta: int): string { var c = w.chipItem(name); if (!c) return "no chip"; c.wheelMoved(delta); return "wheel" }
@@ -1181,6 +1183,22 @@ check "R32: a slow app's open window wasn't moved" 3 "$(wsof slowtwin)"
 check "R32: nor learned as one-window" no "$(jq -r 'if ((.oneWindowApps // []) | index("test-slowtwin")) != null then "yes" else "no" end' "$cfgfile")"
 check "R32: and its new window came to the pattern's workspace" 2 "$(wsof slowtwin2)"
 editcfg 'del(.oneWindowSeconds) | del(.patterns.Slow)'
+
+# --- Redesign C: saves are edits on the file as it is on disk
+# A save that failed (the folder read-only) and is tried again lands.
+cfgdir=$(dirname "$cfgfile")
+chmod 555 "$cfgdir"
+ipc saveSettingNumber iconSize 23 >/dev/null; settle 1
+check "C: a save into a read-only folder doesn't land" - "$(pat iconSize)"
+chmod 755 "$cfgdir"; settle 0.5
+ipc saveSettingNumber iconSize 23 >/dev/null; settle 1
+check "C: the same change tried again lands" 23 "$(pat iconSize)"
+setcfg 'del(.iconSize)'
+# A pattern's place field Kumiko doesn't know survives an edit in the panel.
+editcfg '.patterns.Edit = {"opens": "manual", "places": [{"app": "", "class": "test-fa", "mine": 7}]}'
+ipc patternField Edit opens everyVisit >/dev/null; settle 1
+check "C: one field edited, a place's unknown field kept" "everyVisit|7" "$(jq -r '"\(.patterns.Edit.opens)|\(.patterns.Edit.places[0].mine)"' "$cfgfile")"
+editcfg 'del(.patterns.Edit)'
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

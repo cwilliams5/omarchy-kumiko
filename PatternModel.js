@@ -160,12 +160,14 @@ function oneWindowMode(cls, settings) {
 // The three lists after setting an app's mode: { oneWindowAlways,
 // oneWindowNever, oneWindowApps }. Choosing one or several drops it from
 // the learned list; auto keeps what was learned.
-function withOneWindowMode(cls, mode, settings) {
-  var drop = function(list) { return (list || []).filter(function(c) { return c !== cls }) }
-  var out = { oneWindowAlways: drop(settings.oneWindowAlways), oneWindowNever: drop(settings.oneWindowNever), oneWindowApps: (settings.oneWindowApps || []).slice() }
-  if (mode === "one") { out.oneWindowAlways.push(cls); out.oneWindowApps = drop(out.oneWindowApps) }
-  if (mode === "several") { out.oneWindowNever.push(cls); out.oneWindowApps = drop(out.oneWindowApps) }
-  return out
+// How an app is treated (P11) as edits: one window (the always list), several
+// (the never list) or Kumiko decides ("auto": on neither; what it learned
+// stays). Setting one or several forgets what was learned.
+function oneWindowEdits(cls, mode) {
+  var edits = [{ drop: ["oneWindowAlways"], value: cls }, { drop: ["oneWindowNever"], value: cls }]
+  if (mode === "one") edits.push({ add: ["oneWindowAlways"], value: cls }, { drop: ["oneWindowApps"], value: cls })
+  if (mode === "several") edits.push({ add: ["oneWindowNever"], value: cls }, { drop: ["oneWindowApps"], value: cls })
+  return edits
 }
 
 // Whether an automatic opening goes ahead on a workspace with these windows
@@ -207,26 +209,29 @@ function keepRules(assign, patterns, guests) {
   return rules
 }
 
-// The patterns with `pattern` saved as `name` (E2): over one of that
-// name (ignoring case), under its name as written (assignments point at it),
-// keeping every choice made for it and each app's keep here.
+// Saving `pattern` (a capture) as `name`, over the file's patterns as written:
+// { key, value }. Over one of that name (ignoring case) it keeps that name as
+// written (assignments point at it) and everything about it but the
+// arrangement: its choices, each app's keep here, and fields Kumiko doesn't
+// know. The layout, sizes and places are the new capture's.
 function saveOver(patterns, name, pattern) {
-  var next = {}, savedAs = name
-  for (var key in patterns) {
-    if (!Object.prototype.hasOwnProperty.call(patterns, key)) continue
-    if (key.toLowerCase() !== String(name).toLowerCase()) { next[key] = patterns[key]; continue }
-    var old = patterns[key]
-    savedAs = key
-    var choices = ["alreadyOpen", "opens", "ifNotEmpty", "showInMenu"]
-    for (var c = 0; c < choices.length; c++) if (Object.prototype.hasOwnProperty.call(old, choices[c])) pattern[choices[c]] = old[choices[c]]
-    for (var i = 0; i < pattern.places.length; i++) {
-      for (var j = 0; j < (old.places || []).length; j++) {
-        if (old.places[j]["class"] === pattern.places[i]["class"]) { pattern.places[i].keep = old.places[j].keep; break }
-      }
-    }
+  var key = String(name), old = null
+  for (var k in patterns || {}) {
+    if (Object.prototype.hasOwnProperty.call(patterns, k) && k.toLowerCase() === key.toLowerCase()) { key = k; old = patterns[k] }
   }
-  next[savedAs] = pattern
-  return next
+  if (!old || typeof old !== "object" || Array.isArray(old)) return { key: key, value: pattern }
+  var value = JSON.parse(JSON.stringify(old))
+  var oldPlaces = Array.isArray(old.places) ? old.places : []
+  value.places = pattern.places.map(function(place) {
+    var copy = JSON.parse(JSON.stringify(place))
+    for (var j = 0; j < oldPlaces.length; j++) {
+      if (oldPlaces[j] && oldPlaces[j]["class"] === place["class"] && oldPlaces[j].keep !== undefined) { copy.keep = oldPlaces[j].keep; break }
+    }
+    return copy
+  })
+  if (pattern.layout) value.layout = pattern.layout; else delete value.layout
+  if (pattern.weights) value.weights = pattern.weights; else delete value.weights
+  return { key: key, value: value }
 }
 
 // A name for a new pattern from `base` that no pattern has yet (names ignore

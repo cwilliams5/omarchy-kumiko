@@ -217,50 +217,33 @@ BarWidget {
     return patternEngine.capture(name, id, function() { root.assignPattern(id, name) })
   }
   // E6: assigning, the per-pattern choices, deleting: saved like any setting.
+  // Each saves the one thing it changes (Settings.applyEdits).
   function assignPattern(workspaceId, name) {
-    return settingsStore.save(function(current) {
-      var assign = {}
-      for (var key in current.assign) assign[key] = current.assign[key]
-      if (name) assign[String(workspaceId)] = name
-      else delete assign[String(workspaceId)]
-      return { assign: assign }
-    })
+    var path = ["assign", String(workspaceId)]
+    return settingsStore.save([name ? { set: path, value: name } : { remove: path }])
   }
-  function changePattern(name, edit) {
-    return settingsStore.save(function(current) {
-      if (!current.patterns[name]) return {}
-      var patterns = {}
-      for (var key in current.patterns) patterns[key] = current.patterns[key]
-      var copy = JSON.parse(JSON.stringify(current.patterns[name]))
-      edit(copy)
-      patterns[name] = copy
-      return { patterns: patterns }
-    })
+  // One field of a pattern: `path` inside it (["opens"], ["places", 2, "keep"]).
+  function changePattern(name, path, value) {
+    if (!settingsStore.settings.patterns[name]) return false
+    return settingsStore.save([{ set: ["patterns", name].concat(path), value: value }])
   }
   // P11: how an app is treated (one window, several, or Kumiko decides);
   // forgetting what Kumiko learned about it.
-  function setOneWindowMode(cls, mode) {
-    return settingsStore.save(function(current) { return Patterns.withOneWindowMode(cls, mode, current) })
-  }
-  function forgetOneWindow(cls) {
-    return settingsStore.save(function(current) { return { oneWindowApps: (current.oneWindowApps || []).filter(function(c) { return c !== cls }) } })
-  }
+  function setOneWindowMode(cls, mode) { return settingsStore.save(Patterns.oneWindowEdits(cls, mode)) }
+  function forgetOneWindow(cls) { return settingsStore.save([{ drop: ["oneWindowApps"], value: cls }]) }
   // The pattern renamed, its assignments with it.
   function renamePattern(old, name) {
-    return settingsStore.save(function(current) {
-      if (!current.patterns[old]) return {}
-      var patterns = {}, assign = {}
-      for (var key in current.patterns) patterns[key === old ? name : key] = current.patterns[key]
-      for (var ws in current.assign) assign[ws] = current.assign[ws] === old ? name : current.assign[ws]
-      return { patterns: patterns, assign: assign }
+    return settingsStore.save(function(current, raw) {
+      var edits = [{ rename: ["patterns", old], to: name }]
+      for (var ws in raw.assign || {}) if (raw.assign[ws] === old) edits.push({ set: ["assign", ws], value: name })
+      return edits
     })
   }
   function deletePattern(name) {
-    return settingsStore.save(function(current) {
-      var patterns = {}, assign = {}
-      for (var key in current.patterns) if (key !== name) patterns[key] = current.patterns[key]
-      for (var ws in current.assign) if (current.assign[ws] !== name) assign[ws] = current.assign[ws]
-      return { patterns: patterns, assign: assign }
+    return settingsStore.save(function(current, raw) {
+      var edits = [{ remove: ["patterns", name] }]
+      for (var ws in raw.assign || {}) if (raw.assign[ws] === name) edits.push({ remove: ["assign", ws] })
+      return edits
     })
   }
   function translate(key) { return strings.t(key) }
@@ -304,13 +287,8 @@ BarWidget {
   function openSettings(anchor) { settingsPanel.toggle(anchor) }
   // B3: a workspace's name from the settings panel; "" removes it.
   function saveName(id, name) {
-    return settingsStore.save(function(current) {
-      var names = {}
-      for (var key in current.names) names[key] = current.names[key]
-      if (name) names[String(id)] = name
-      else delete names[String(id)]
-      return { names: names }
-    })
+    var path = ["names", String(id)]
+    return settingsStore.save([name ? { set: path, value: name } : { remove: path }])
   }
   readonly property alias settingsPanel: settingsPanel
   // Opens kumiko.json in the user's editor (Omarchy's own launcher), creating
@@ -328,11 +306,7 @@ BarWidget {
   // The next value of a choice (or a flipped switch), worked out from the
   // file as it is when saving.
   function cycleSetting(key) {
-    return settingsStore.save(function(current) {
-      var change = {}
-      change[key] = SettingsModel.nextValue(key, current[key])
-      return change
-    })
+    return settingsStore.save(function(current) { return [{ set: [key], value: SettingsModel.nextValue(key, current[key]) }] })
   }
   // Runs one command (argv, never a shell string) under a deadline, and
   // `after` (argv) once it has succeeded; a click while the last one is still

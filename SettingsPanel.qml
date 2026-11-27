@@ -295,9 +295,9 @@ Item {
   Timer { id: numberSettle; interval: 350; onTriggered: panelOwner.flushNumbers() }
   function setRow(row, value) {
     if (row.type === "assign") return hostWidget.assignPattern(row.id, value)
-    if (row.type === "patternField" || row.type === "patternSwitch") return hostWidget.changePattern(row.name, function(p) { p[row.field] = value })
+    if (row.type === "patternField" || row.type === "patternSwitch") return hostWidget.changePattern(row.name, [row.field], value)
     if (row.type === "oneWindowApp") return hostWidget.setOneWindowMode(row.cls, value)
-    if (row.type === "keep") return hostWidget.changePattern(row.name, function(p) { if (p.places[row.place]) p.places[row.place].keep = value })
+    if (row.type === "keep") return hostWidget.changePattern(row.name, ["places", row.place, "keep"], value)
     return save(row.key, value)
   }
   function save(key, value) { return hostWidget.saveSetting(key, value) }

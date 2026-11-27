@@ -16,7 +16,8 @@ import "Settings.js" as Settings
 // - The file is read again right before every save (`refreshFromDisk`), so a
 //   change the watcher missed (a replaced symlink) is never saved over.
 // - A failed save rolls back to what's on disk and says so (`saveError`).
-// - The old bar entry's values are copied in once, if the file doesn't exist.
+// - A save is a list of edits on the file as it is (Settings.applyEdits): one
+//   change each, nothing else rebuilt; a failed write re-points the view.
 Item {
   id: store
   visible: false
@@ -95,9 +96,10 @@ Item {
     store.reattaching = false
   }
 
-  // Applies `changes` and saves: { key: value } (undefined removes), or a
-  // function from the current settings to that, for a change that depends on
-  // them (a toggle): it's called after the file is read again, so it builds
+  // Applies `changes` and saves: a list of edits (Settings.applyEdits), a
+  // `{ key: value }` change (undefined removes), or a function from the
+  // settings and the file's object as read to either, for a change that
+  // depends on them: it's called after the file is read again, so it builds
   // on what's really there. False, and nothing saved, while the file has a
   // problem or for a change it can't take.
   function save(changes) {
@@ -106,8 +108,9 @@ Item {
       console.warn("Kumiko: not saved: " + store.path + ": " + store.settingsError)
       return false
     }
-    if (typeof changes === "function") changes = changes(store.settings)
-    var next = Settings.merge(store.fileExists ? store.raw : {}, changes, store.fileExists ? store.settings : null)
+    if (typeof changes === "function") changes = changes(store.settings, store.fileExists ? store.raw : {})
+    var edits = Array.isArray(changes) ? changes : Settings.editsFromChanges(changes || {})
+    var next = Settings.applyEdits(store.fileExists ? store.raw : {}, edits)
     if (next === null) {
       console.warn("Kumiko: not saved: a change Kumiko can't take: " + JSON.stringify(changes))
       return false
@@ -179,6 +182,9 @@ Item {
     onSaved: { store.writesPending = Math.max(0, store.writesPending - 1); store.saveError = "" }
     onSaveFailed: function(error) {
       store.writesPending = Math.max(0, store.writesPending - 1)
+      // The view now holds the text that didn't land: pointed at the file
+      // afresh, so the same change tried again is written, not skipped.
+      Qt.callLater(store.reattach)
       // Back to what's on disk (memory had moved on), then say so.
       diskCheck.path = store.path
       diskCheck.reload()

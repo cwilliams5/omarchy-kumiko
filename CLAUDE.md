@@ -112,7 +112,7 @@ AppIcon.qml              one app icon: true colour, grayscale, theme or plain; f
 PatternEngine.qml        patterns: save, open (plan, claims, launch, arrange), keep rules, first visits
 PatternModel.js          pure pattern decisions: capture, plan, arrange, keepRules (tested)
 SettingsStore.qml        kumiko.json: read, watch, re-read before save, problems
-Settings.js              pure settings: spec, read, merge, the old bar entry
+Settings.js              pure settings: spec, read, the edits a save applies
 WorkspaceModel.js        pure policy: grouping, labels, block file, every
                          dispatch Kumiko sends and luaQuote (tested)
 ApplicationResolver.qml  window → desktop entry → icon
@@ -155,9 +155,10 @@ Omarchy facts behind each answer.
   entry): the stock widget comes back on disable, not then. Either way the
   widget's teardown takes back the rules it added.
 - **Settings live in the plugin's own file,** `~/.config/omarchy/kumiko.json`.
-  The widget only views and edits it. Konospaces kept them in its bar entry
-  in `shell.json`, which Omarchy deletes on disable: phase A5 migrates them
-  once and stops reading the entry.
+  The widget only views and edits it; the bar entry in `shell.json` (which
+  Omarchy deletes on disable) is never read or written. (A5 once copied a
+  Konospaces-era entry in; removed: it could overwrite the
+  file, and Kumiko's own entry never held those settings.)
 
 ## Rules that must not be broken (and why)
 
@@ -268,8 +269,8 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   Super+L (Kumiko replaces that widget, `clonedFrom`), and on
   `configreloaded` and its own clicks. Left-click opens the layout menu
   (`LayoutMenu.qml`, Omarchy's KeyboardPanel and Button rows), or runs
-  Omarchy's toggle if `layoutClick` is "cycle"; right-click cycles the
-  display mode. A pick runs `bin/kumiko-layout <id> <mode>`: Omarchy's toggle
+  Omarchy's toggle if `layoutClick` is "cycle"; right-click opens the
+  settings panel. A pick runs `bin/kumiko-layout <id> <mode>`: Omarchy's toggle
   steps (o.workspace_mode, its mode file, bar and dock refresh, title bars
   for floating) to a chosen mode, whitelisted, with the monitor focused
   first if needed.
@@ -316,16 +317,21 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   row under the cursor at the bottom, scrolls with the cursor, and goes back
   on Esc. They live in `~/.config/omarchy/kumiko.json`,
   through `SettingsStore.qml` (file I/O, one per widget instance) and
-  `Settings.js` (pure: read, merge, the old bar entry). A file Kumiko can't
-  read pauses saving and is notified once, by the first monitor's bar, and
-  shown in the layout button's tooltip; unknown keys and bad values are kept,
-  and so are names, patterns and assignments the reader refused and pattern
-  fields it doesn't know (`merge`'s `settings`), listed on the panel's
-  main page; numbers are saved once they settle;
+  `Settings.js` (pure: read, and the edits a save applies). **A save is a
+  list of edits** (`Settings.applyEdits`: set, remove, rename a pattern, add
+  to or drop from a class list), each changing one thing, applied to the
+  file's object as read from disk just before, and checked on its own, so
+  nothing Kumiko doesn't understand is ever rebuilt or dropped: unknown keys,
+  bad values, entries the reader refused and fields it doesn't know (inside
+  places too) stay as written; the refusals are listed on the panel's main
+  page. A file Kumiko can't read pauses saving and is notified once, by the
+  first monitor's bar, and shown in the layout button's tooltip; a failed
+  write points the file view at the file afresh, so trying again lands;
+  numbers are saved once they settle;
   the file is read again before every save (except while a write of its own
   is still landing: two quick saves once lost the first), and a change that depends on the
   settings (a toggle) is computed after that read; a failed save rolls back
-  and says so; a Konospaces-era bar entry is copied in once. `displayMode`
+  and says so. `displayMode`
   (one key before U7) still reads as what it meant, for keys the file doesn't
   set. Nothing is ever written to `shell.json`.
 - **Names** (B1, B2): `names` in `kumiko.json`, by workspace number

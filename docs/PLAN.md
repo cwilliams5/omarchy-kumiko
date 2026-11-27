@@ -813,7 +813,13 @@ and should have been). Setting names are his drafts, "not golden tablets".
       can't tell an app's raise from the user's focus, and Cody prefers the
       automatic learning). B's one-window part is therefore only moving
       the decision into the shared assign function, not changing it.
-    - [ ] C built  - [ ] B built  - [ ] A built  - [ ] round 4
+    - **A revised (Cody, 2026-11-27):** Kumiko's code goes inside Hyprland
+      only with the module the user installs (the Nov 24 opt-in decision
+      stands). With the module: the module owns the state and its timers as
+      proposed. Without it: no code is loaded; the widget keeps sending the
+      small quoted rule calls it sends today (names, keep rules, claims),
+      including after each reload, and the README says so.
+    - [x] C built (2026-11-27: `Settings.applyEdits`; +177 -127 lines; widget 324)  - [ ] B built  - [ ] A built  - [ ] round 4
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)

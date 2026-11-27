@@ -8,8 +8,8 @@
 //   exactly as written: a save only replaces the keys it changes. A bad value
 //   reads as that key's default and is reported as a warning. Inside names,
 //   patterns and assign, entries Kumiko refuses (and pattern fields it
-//   doesn't know) are kept as written too (merge's `settings`); a one-window
-//   list keeps only the classes it can use.
+//   doesn't know) are kept as written too: a save is a list of edits on the
+//   file as it is (applyEdits), never a map rebuilt from what was read.
 
 // What each key takes. The settings panel lists them in its own order
 // (SettingsPanel.qml rows).
@@ -419,52 +419,118 @@ function read(text) {
   return { settings: settings, raw: parsed, problems: [], warnings: warnings }
 }
 
-// The file's object with `changes` applied: a key set to undefined is
-// removed, every other key is kept as it was. Changes to unknown keys or
-// with bad values are refused (null).
-//
-// `settings` (what was read from `raw`; optional): for names, patterns and
-// assign, a change is a whole map built from what was read, so on its own it
-// would drop every entry the reader refused (a typo in a hand-edited pattern,
-// a name used twice) and every field a pattern has that this Kumiko doesn't
-// know (a newer one's). With `settings`, those are kept as written: an
-// entry the change left as it was read is written as it is in the file, an
-// edited pattern keeps the fields Kumiko doesn't know, and a refused entry
-// stays unless the change sets that key itself.
-function merge(raw, changes, settings) {
-  var out = Object.create(null)
-  for (var key in raw) if (has(raw, key)) out[key] = raw[key]
-  for (var name in changes) {
-    if (!has(changes, name)) continue
-    if (changes[name] === undefined) { delete out[name]; continue }
-    if (valid(name, changes[name]) === undefined) return null
-    var type = SPEC[name].type
-    out[name] = settings && (type === "names" || type === "patterns" || type === "assign")
-      ? keepAsWritten(raw ? raw[name] : undefined, settings[name], changes[name], type === "patterns") : changes[name]
-  }
-  return out
+// Saving: a list of edits applied to the file's object as it is on disk (read
+// again just before), each changing one thing and checked on its own, so a
+// save never rebuilds a whole map from what Kumiko understood of it: entries
+// it refuses, fields it doesn't know and keys it has never heard of stay
+// exactly as written.
+//   { set: path, value }        path: ["iconSize"], ["names", "3"],
+//                               ["patterns", "Work", "opens"],
+//                               ["patterns", "Work", "places", 0, "keep"]
+//   { remove: path }
+//   { rename: ["patterns", old], to: name }
+//   { add: [listKey], value, max } / { drop: [listKey], value }  (a class list)
+// Returns the new object, or null (nothing saved) if an edit isn't one Kumiko
+// can make: an unknown key, a bad value, a name that clashes.
+function copyOf(value) {
+  if (Array.isArray(value)) return value.slice()
+  if (isPlainObject(value)) { var o = Object.create(null); for (var k in value) if (has(value, k)) o[k] = value[k]; return o }
+  return undefined
 }
-var PATTERN_FIELDS = ["layout", "weights", "alreadyOpen", "opens", "ifNotEmpty", "showInMenu", "places"]
-function sameValue(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
-function keepAsWritten(written, read, changed, patterns) {
-  if (!isPlainObject(written)) return changed
-  read = isPlainObject(read) ? read : {}
-  var out = Object.create(null)
-  for (var key in changed) {
-    if (!has(changed, key)) continue
-    if (has(written, key) && has(read, key) && sameValue(changed[key], read[key])) { out[key] = written[key]; continue }
-    var value = changed[key]
-    if (patterns && has(written, key) && isPlainObject(written[key]) && isPlainObject(value)) {
-      var merged = {}
-      for (var f in written[key]) if (has(written[key], f) && PATTERN_FIELDS.indexOf(f) === -1) merged[f] = written[key][f]
-      for (var g in value) if (has(value, g)) merged[g] = value[g]
-      value = merged
+function setAt(root, path, value) {
+  var node = root
+  for (var i = 0; i < path.length - 1; i++) {
+    var next = copyOf(node[path[i]])
+    if (next === undefined) {
+      if (typeof path[i + 1] === "number") return false
+      next = Object.create(null)
     }
-    out[key] = value
+    node[path[i]] = next
+    node = next
   }
-  for (var w in written) if (has(written, w) && !has(read, w) && !has(changed, w)) out[w] = written[w]
+  var last = path[path.length - 1]
+  if (Array.isArray(node) && !(typeof last === "number" && last >= 0 && last < node.length)) return false
+  node[last] = value
+  return true
+}
+function removeAt(root, path) {
+  var node = root
+  for (var i = 0; i < path.length - 1; i++) {
+    var next = copyOf(node[path[i]])
+    if (next === undefined) return
+    node[path[i]] = next
+    node = next
+  }
+  if (!Array.isArray(node)) delete node[path[path.length - 1]]
+}
+function folded(map, except) {
+  var seen = {}
+  for (var k in map) if (has(map, k) && k !== except && typeof map[k] === "string") seen[map[k].toLowerCase()] = true
+  return seen
+}
+// The one thing an edit touched, checked as the reader would check it.
+function editOk(out, edit, path) {
+  var top = path[0]
+  if (edit.remove) return true
+  if (path.length === 1 && edit.set) return valid(top, edit.value) !== undefined
+  var type = SPEC[top].type
+  if (type === "names") {
+    if (path.length !== 2 || !isWorkspaceKey(String(path[1])) || nameProblem(edit.value)) return false
+    var others = {}
+    for (var k in out.names) if (has(out.names, k) && k !== String(path[1]) && !nameProblem(out.names[k])) others[out.names[k].toLowerCase()] = true
+    return !others[edit.value.toLowerCase()]
+  }
+  if (type === "assign") return path.length === 2 && isWorkspaceKey(String(path[1])) && typeof edit.value === "string" && !nameProblem(edit.value)
+  if (type === "patterns") {
+    var name = String(edit.rename ? edit.to : path[1])
+    if (nameProblem(name)) return false
+    var keys = Object.keys(out.patterns || {})
+    if (keys.filter(function(k) { return k.toLowerCase() === name.toLowerCase() }).length > 1) return false
+    if (keys.length > MAX_PATTERNS) return false
+    return !readPattern(out.patterns[name]).problem
+  }
+  if (type === "classes") return true
+  return false
+}
+function applyEdits(raw, edits) {
+  var out = copyOf(isPlainObject(raw) ? raw : {})
+  for (var i = 0; i < (edits || []).length; i++) {
+    var e = edits[i], path = e.set || e.remove || e.rename || e.add || e.drop
+    if (!Array.isArray(path) || !path.length) return null
+    var top = String(path[0])
+    if (!has(SPEC, top)) {
+      // Only a key Kumiko knows is changed; one it doesn't is never written.
+      if (e.remove && path.length === 1) { delete out[top]; continue }
+      return null
+    }
+    if (e.set) { if (!setAt(out, path, e.value)) return null }
+    else if (e.remove) removeAt(out, path)
+    else if (e.rename) {
+      if (top !== "patterns" || path.length !== 2 || !isPlainObject(out.patterns) || !has(out.patterns, path[1])) return null
+      var renamed = Object.create(null)
+      for (var k in out.patterns) if (has(out.patterns, k)) renamed[k === path[1] ? String(e.to) : k] = out.patterns[k]
+      out.patterns = renamed
+    } else {
+      if (path.length !== 1 || SPEC[top].type !== "classes") return null
+      var list = (Array.isArray(out[top]) ? out[top] : []).filter(function(c) { return c !== e.value })
+      if (e.add) {
+        if (classProblem(e.value)) return null
+        list.push(e.value)
+        if (e.max > 0) list = list.slice(-e.max)
+      }
+      out[top] = list
+    }
+    if (!editOk(out, e, path)) return null
+  }
   return out
 }
+// A `{ key: value }` change (undefined removes) as edits.
+function editsFromChanges(changes) {
+  var edits = []
+  for (var key in changes) if (has(changes, key)) edits.push(changes[key] === undefined ? { remove: [key] } : { set: [key], value: changes[key] })
+  return edits
+}
+function merge(raw, changes) { return applyEdits(raw, editsFromChanges(changes || {})) }
 
 function serialize(raw) { return JSON.stringify(raw, null, 2) + "\n" }
 

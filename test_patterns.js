@@ -89,9 +89,11 @@ assert.equal(P.oneWindowMode('a', { oneWindowNever: ['a'], oneWindowAlways: ['a'
 assert.equal(P.oneWindowMode('a', { oneWindowAlways: ['a'] }), 'one');
 assert.equal(P.oneWindowMode('a', { oneWindowApps: ['a'] }), 'auto', 'learned is still auto');
 const lists = { oneWindowAlways: ['x'], oneWindowNever: ['a'], oneWindowApps: ['a', 'b'] };
-assert.deepEqual(clean(P.withOneWindowMode('a', 'one', lists)), { oneWindowAlways: ['x', 'a'], oneWindowNever: [], oneWindowApps: ['b'] }, 'one window: into always, out of never and learned');
-assert.deepEqual(clean(P.withOneWindowMode('b', 'several', lists)), { oneWindowAlways: ['x'], oneWindowNever: ['a', 'b'], oneWindowApps: ['a'] }, 'several: into never');
-assert.deepEqual(clean(P.withOneWindowMode('a', 'auto', lists)), { oneWindowAlways: ['x'], oneWindowNever: [], oneWindowApps: ['a', 'b'] }, 'auto: out of the user lists, learned kept');
+// P11 as edits: one window, several, or Kumiko decides.
+assert.deepEqual(clean(P.oneWindowEdits('a', 'one')), [{ drop: ['oneWindowAlways'], value: 'a' }, { drop: ['oneWindowNever'], value: 'a' },
+  { add: ['oneWindowAlways'], value: 'a' }, { drop: ['oneWindowApps'], value: 'a' }]);
+assert.deepEqual(clean(P.oneWindowEdits('b', 'several')).slice(2), [{ add: ['oneWindowNever'], value: 'b' }, { drop: ['oneWindowApps'], value: 'b' }]);
+assert.deepEqual(clean(P.oneWindowEdits('a', 'auto')), [{ drop: ['oneWindowAlways'], value: 'a' }, { drop: ['oneWindowNever'], value: 'a' }], 'auto: on neither list, what was learned stays');
 assert.deepEqual(clean(lists), { oneWindowAlways: ['x'], oneWindowNever: ['a'], oneWindowApps: ['a', 'b'] }, 'the input is left alone');
 
 // --- an automatic opening on a workspace with windows (P6)
@@ -147,19 +149,22 @@ if (lua) {
   }
 } else console.log('SKIP: no lua binary for the hostile class checks');
 
-// --- R9: saving over a pattern keeps its choices and its name as written
+// --- R9: saving over a pattern keeps its choices, its name as written and
+// what Kumiko doesn't know; the arrangement is the new capture's
 {
-  const old = { Work: { layout: 'master', alreadyOpen: 'leave', opens: 'manual', ifNotEmpty: 'empty', showInMenu: false,
+  const old = { Work: { layout: 'master', alreadyOpen: 'leave', opens: 'manual', ifNotEmpty: 'empty', showInMenu: false, future: 1,
     places: [{ app: 'a', class: 'A', x: 0.2, y: 0.5, keep: 'quiet' }] }, Chat: { places: [] } };
   const fresh = { alreadyOpen: 'new', places: [{ app: 'a', class: 'A', x: 0.7, y: 0.5, keep: 'off' }, { app: 'b', class: 'B', x: 0.3, y: 0.5, keep: 'off' }] };
   const saved = clean(P.saveOver(old, 'work', fresh));
-  assert.deepEqual(Object.keys(saved).sort(), ['Chat', 'Work'], 'saved under its name as written: assignments still point at it');
-  const w = saved.Work;
+  assert.equal(saved.key, 'Work', 'saved under its name as written: assignments still point at it');
+  const w = saved.value;
   assert.equal(w.opens, 'manual'); assert.equal(w.ifNotEmpty, 'empty'); assert.equal(w.showInMenu, false); assert.equal(w.alreadyOpen, 'leave');
+  assert.equal(w.future, 1, "a field Kumiko doesn't know stays");
+  assert.equal(w.layout, undefined, 'the new capture has no layout: none');
   assert.equal(w.places[0].keep, 'quiet', 'an app it still has keeps its keep here');
   assert.equal(w.places[1].keep, 'off');
   assert.equal(w.places[0].x, 0.7, 'the arrangement is the new one');
-  assert.deepEqual(Object.keys(clean(P.saveOver(old, 'New', { places: [] }))).sort(), ['Chat', 'New', 'Work'], 'a new name: added');
+  assert.deepEqual(clean(P.saveOver(old, 'New', { places: [] })), { key: 'New', value: { places: [] } }, 'a new name: the capture as it is');
 }
 
 // --- R6: the keep rules file Kumiko's Lua module reads at each reload

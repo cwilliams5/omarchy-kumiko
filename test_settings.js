@@ -176,50 +176,55 @@ assert.deepEqual(clean(S.merge({}, { assign: { 2: 'Music' } })), { assign: { 2: 
 assert.equal(S.merge({}, { assign: { 2: 'e+1' } }), null);
 assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
 
-// --- R4: a save keeps what the reader refused, as written
+// --- R4 (and redesign C): a save is edits on the file as written; what the
+// reader refused, and fields it doesn't know, stay byte for byte
 {
   const file = {
     names: { 1: 'Main', 2: 'Main', 3: 'Chat' },                     // 2: a name used twice
     patterns: {
       Work: { places: [{ app: 'a', class: 'A', keep: 'folow' }] },   // a typo: refused
-      Music: { opens: 'manual', futureField: { x: 1 }, places: [{ app: 'm', class: 'M' }] },
+      Music: { opens: 'manual', futureField: { x: 1 }, places: [{ app: 'm', class: 'M', placeFuture: true }] },
       Old: { places: [] } },
     assign: { 4: 'Work', 5: 'Music', 6: 'Old' },
     someFutureKey: true };
   const read = S.read(JSON.stringify(file));
   assert.ok(read.warnings.length >= 2, 'the refusals are reported');
   assert.deepEqual(Object.keys(clean(read.settings.patterns)).sort(), ['Music', 'Old'], 'Work is not used');
-  const save = change => clean(S.merge(read.raw, change(read.settings), read.settings));
-  // A name edit (Workspaces.qml saveName): rebuilt from what was read.
-  let out = save(current => { const names = Object.assign({}, current.names); names[7] = 'Games'; return { names }; });
+  const save = edits => clean(S.applyEdits(read.raw, edits));
+  let out = save([{ set: ['names', '7'], value: 'Games' }]);
   assert.deepEqual(out.names, { 1: 'Main', 2: 'Main', 3: 'Chat', 7: 'Games' }, 'the refused name stays');
   assert.equal(out.someFutureKey, true);
-  // A name set over a refused one: the new one wins.
-  out = save(current => { const names = Object.assign({}, current.names); names[2] = 'Media'; return { names }; });
-  assert.equal(out.names[2], 'Media');
-  // Deleting a pattern (deletePattern): Work and its assignment survive, Old goes.
-  out = save(current => {
-    const patterns = {}, assign = {};
-    for (const k in current.patterns) if (k !== 'Old') patterns[k] = current.patterns[k];
-    for (const w in current.assign) if (current.assign[w] !== 'Old') assign[w] = current.assign[w];
-    return { patterns, assign };
-  });
+  assert.equal(save([{ set: ['names', '2'], value: 'Media' }]).names[2], 'Media', 'a name set over a refused one: the new one wins');
+  assert.equal(S.applyEdits(read.raw, [{ set: ['names', '8'], value: 'chat' }]), null, 'a name another workspace has (ignoring case): refused');
+  // Deleting a pattern and its assignments: Work and its assignment survive.
+  out = save([{ remove: ['patterns', 'Old'] }, { remove: ['assign', '6'] }]);
   assert.deepEqual(Object.keys(out.patterns).sort(), ['Music', 'Work']);
   assert.deepEqual(out.patterns.Work, file.patterns.Work, 'the refused pattern, byte for byte');
-  assert.deepEqual(out.patterns.Music, file.patterns.Music, 'an untouched pattern as written (its unknown field too)');
+  assert.deepEqual(out.patterns.Music, file.patterns.Music, 'an untouched pattern as written');
   assert.deepEqual(out.assign, { 4: 'Work', 5: 'Music' });
-  // Editing a pattern (changePattern): the fields Kumiko doesn't know stay.
-  out = save(current => {
-    const patterns = Object.assign({}, current.patterns);
-    patterns.Music = Object.assign(JSON.parse(JSON.stringify(current.patterns.Music)), { opens: 'everyVisit' });
-    return { patterns };
-  });
+  // One field of a pattern: everything else in it stays, inside places too.
+  out = save([{ set: ['patterns', 'Music', 'opens'], value: 'everyVisit' }]);
   assert.equal(out.patterns.Music.opens, 'everyVisit');
-  assert.deepEqual(out.patterns.Music.futureField, { x: 1 }, 'a newer Kumiko\'s field survives an edit');
-  // Without `settings` (no file read yet): the change as given.
-  assert.deepEqual(clean(S.merge({}, { names: { 1: 'A' } })).names, { 1: 'A' });
-  // The change itself is still checked: a bad new name is refused.
-  assert.equal(S.merge(read.raw, { names: { 1: 'x/../' + '\u0000' } }, read.settings), null);
+  assert.deepEqual(out.patterns.Music.futureField, { x: 1 });
+  out = save([{ set: ['patterns', 'Music', 'places', 0, 'keep'], value: 'quiet' }]);
+  assert.equal(out.patterns.Music.places[0].keep, 'quiet');
+  assert.equal(out.patterns.Music.places[0].placeFuture, true, "a place's field Kumiko doesn't know stays");
+  assert.equal(S.applyEdits(read.raw, [{ set: ['patterns', 'Music', 'places', 5, 'keep'], value: 'quiet' }]), null, 'no such place: refused');
+  assert.equal(S.applyEdits(read.raw, [{ set: ['patterns', 'Music', 'opens'], value: 'sometimes' }]), null, 'a bad value: refused');
+  // Renaming a pattern keeps it whole, and refuses a clash.
+  out = save([{ rename: ['patterns', 'Music'], to: 'Tunes' }, { set: ['assign', '5'], value: 'Tunes' }]);
+  assert.deepEqual(out.patterns.Tunes, file.patterns.Music);
+  assert.equal(out.assign[5], 'Tunes');
+  assert.equal(S.applyEdits(read.raw, [{ rename: ['patterns', 'Music'], to: 'old' }]), null, 'a name another pattern has: refused');
+  // A class list: added once, dropped, capped; a bad class refused.
+  out = save([{ add: ['oneWindowApps'], value: 'signal' }, { add: ['oneWindowApps'], value: 'signal' }]);
+  assert.deepEqual(out.oneWindowApps, ['signal']);
+  assert.deepEqual(save([{ add: ['oneWindowApps'], value: 'a' }, { add: ['oneWindowApps'], value: 'b', max: 1 }]).oneWindowApps, ['b']);
+  assert.equal(S.applyEdits(read.raw, [{ add: ['oneWindowApps'], value: 'a\nb' }]), null);
+  // Unknown keys: never set, but a remove of one is fine; the change itself is still checked.
+  assert.equal(S.applyEdits(read.raw, [{ set: ['someFutureKey'], value: false }]), null);
+  assert.equal(S.applyEdits(read.raw, [{ set: ['names', '1'], value: 'x/../\u0000' }]), null);
+  assert.equal(clean(S.merge({}, { names: { 1: 'A' } })).names[1], 'A', 'a whole-key change still works');
 }
 
 // --- R35/R36: words that can't be names
@@ -232,7 +237,7 @@ for (const ok of ['nexter', 'Next steps', 'proto']) assert.equal(S.nameProblem(o
   const read = S.read(text);
   assert.deepEqual(Object.keys(read.settings.patterns), ['Work']);
   assert.ok(read.warnings.some(w => w.includes('__proto__')));
-  const out = S.merge(read.raw, { patterns: Object.assign({}, read.settings.patterns, { Home: { places: [] } }) }, read.settings);
+  const out = S.applyEdits(read.raw, [{ set: ['patterns', 'Home'], value: { places: [] } }]);
   assert.deepEqual(Object.keys(JSON.parse(S.serialize(out)).patterns).sort(), ['Home', 'Work', '__proto__']);
 }
 

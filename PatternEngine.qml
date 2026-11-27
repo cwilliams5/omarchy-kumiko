@@ -169,7 +169,10 @@ Item {
   // it: what to do with an app open elsewhere, when it opens, on a busy
   // workspace, in the layout menu, and each app's keep here.
   function store(name, pattern) {
-    var ok = host.savePatterns(function(current) { return { patterns: Patterns.saveOver(current.patterns, name, pattern) } })
+    var ok = host.savePatterns(function(current, raw) {
+      var saved = Patterns.saveOver(raw.patterns, name, pattern)
+      return [{ set: ["patterns", saved.key], value: saved.value }]
+    })
     lastResult = ok ? "saved " + name + " (" + pattern.places.length + " places)" : ""
     if (!ok) failed(host.translate("patternNotSaved"))
     return ok
@@ -372,11 +375,7 @@ Item {
       // went somewhere else themselves stays there.
       var now = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : host.activeWorkspaceId
       if (j.viewing >= 1 && now !== j.viewing && from.indexOf(now) !== -1) engine.dispatch([Policy.focusWorkspaceId(j.viewing)])
-      if (settings.oneWindowRemember !== false) host.savePatterns(function(current) {
-        var list = (current.oneWindowApps || []).slice()
-        for (var n = 0; n < learned.length; n++) if (list.indexOf(learned[n]) === -1) list.push(learned[n])
-        return { oneWindowApps: list.slice(-64) }
-      })
+      if (settings.oneWindowRemember !== false) host.savePatterns(learned.map(function(c) { return { add: ["oneWindowApps"], value: c, max: 64 } }))
       engine.check()
     })
   }
