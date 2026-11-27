@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -170,9 +171,10 @@ WidgetButton {
       Layout.alignment: Qt.AlignCenter
       Repeater {
         id: windowRepeater
-        // By count, so a change of focus or order updates the icons in
-        // place; they're made again only when their number changes.
-        model: chip.entries.length
+        // Keyed by window address (a Quickshell ScriptModel): a window
+        // coming or going adds or removes its own icon only, and a change of
+        // focus or order updates the icons in place.
+        model: ScriptModel { values: chip.entries; objectProp: "address" }
         Item {
           id: windowItem
           required property int index

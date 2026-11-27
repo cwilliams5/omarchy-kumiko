@@ -690,9 +690,21 @@ Item {
     for (var i = 0; i < job.steps.length; i++) if (job.steps[i].action === "launch" && job.steps[i].probe === a) job.steps[i].raised = true
   }
 
+  property int pendingVisit: 0
+  Timer {
+    id: visitTimer
+    interval: 400
+    onTriggered: {
+      var now = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : engine.host.activeWorkspaceId
+      if (now === engine.pendingVisit) engine.visited(engine.pendingVisit)
+    }
+  }
+
   // Hyprland's events, from the widget.
   function event(name, data) {
-    if (name === "workspacev2") visited(Number(String(data).split(",")[0]))
+    // A visit is a workspace still in view a moment later: one passed
+    // through (scrolling the wheel, Super+N in quick succession) isn't.
+    if (name === "workspacev2") { pendingVisit = Number(String(data).split(",")[0]); visitTimer.restart() }
     if (job && job.launched && (name === "activewindowv2" || name === "urgent")) raised(String(data))
     if (job && !job.finishing && (name === "openwindow" || name === "movewindowv2" || name === "closewindow" || name === "windowtitlev2") && !checkTimer.running) checkTimer.start()
     // After a config reload: reloaded(), once the widget knows whether the

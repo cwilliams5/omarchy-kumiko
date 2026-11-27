@@ -57,7 +57,12 @@ omarchy-shell -q omarchy.dock refresh
 
 # A workspace starting to float needs Omarchy's title-bar plugin, which only
 # loads with the config (the toggle does the same).
+# Never past Omarchy's reload guard (paused around updates).
 if [[ $mode == floating ]] && ! timeout 3 hyprctl plugin list -j 2>/dev/null | jq -e 'any(.[]?; .name == "hyprbars")' >/dev/null 2>&1; then
-  omarchy-restart-hyprctl
+  if command -v omarchy-hyprland-reload-guard >/dev/null 2>&1 && omarchy-hyprland-reload-guard paused; then
+    echo "kumiko-layout: Omarchy has reloads paused; title bars load at the next reload" >&2
+  else
+    omarchy-restart-hyprctl
+  fi
 fi
 exit 0

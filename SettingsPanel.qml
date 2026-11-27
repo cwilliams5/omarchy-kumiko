@@ -199,7 +199,7 @@ Item {
     if (!patternNames.length) out.push({ key: "patternsHint", type: "hint", label: t("patternsHint"), help: "" })
     for (var i = 0; i < patternNames.length; i++)
       out.push({ key: "pattern:" + patternNames[i], type: "patternItem", name: patternNames[i], label: patternNames[i], help: help("patternItem"),
-        value: whereAssigned(patternNames[i]) })
+        value: confirmDelete === patternNames[i] ? t("patternDeleteConfirm").arg(patternNames[i]) : whereAssigned(patternNames[i]) })
     var known = (settings.oneWindowAlways || []).concat(settings.oneWindowApps || [])
     out.push({ key: "nav:oneWindow", type: "nav", target: "oneWindow", label: t("oneWindowApps"), help: help("oneWindow"), section: " ",
       value: known.length ? known.map(appLabelForClass).join(", ") : t("noneYet") })
@@ -354,8 +354,24 @@ Item {
   }
   function refocus() { Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() }) }
 
-  // --- Deleting asks twice: the first press arms it, the second deletes.
+  // --- Deleting asks twice: the first press arms it, the second deletes. A
+  // key held down repeats (Omarchy's key catcher passes the repeats on as
+  // presses): only a press after a pause counts, so holding the key arms and
+  // never deletes.
   property string confirmDelete: ""
+  property real lastDestructiveKey: 0
+  function freshPress() {
+    var now = Date.now(), fresh = now - lastDestructiveKey > 250
+    lastDestructiveKey = now
+    return fresh
+  }
+  // x (or Delete) on the row under the cursor.
+  function deleteKey() {
+    if (!freshPress()) return
+    var row = rows[cursor]
+    if (row && (row.type === "patternItem" || row.type === "delete")) pressDelete(row.name)
+    else if (row && row.type === "oneWindowApp") hostWidget.forgetOneWindow(row.cls)
+  }
   function pressDelete(name) {
     if (confirmDelete !== name) { confirmDelete = name; return false }
     confirmDelete = ""
@@ -428,7 +444,7 @@ Item {
     else if (row.type === "patternItem") go("pattern:" + row.name)
     else if (row.type === "name") startEdit(row.id)
     else if (row.type === "rename") startRename(row.name)
-    else if (row.type === "delete") pressDelete(row.name)
+    else if (row.type === "delete") { if (freshPress()) pressDelete(row.name) }
     else if (row.type === "oneWindow") pressForget()
     else if (row.type === "action") { close(); hostWidget.openPattern(row.name) }
     else if (row.type !== "hint") adjust(1)
@@ -465,11 +481,7 @@ Item {
       }
       onActivateRequested: panelOwner.activate()
       onCloseRequested: panelOwner.back()
-      onDeleteRequested: {
-        var row = panelOwner.rows[panelOwner.cursor]
-        if (row && (row.type === "patternItem" || row.type === "delete")) panelOwner.pressDelete(row.name)
-        else if (row && row.type === "oneWindowApp") panelOwner.hostWidget.forgetOneWindow(row.cls)
-      }
+      onDeleteRequested: panelOwner.deleteKey()
       onTabRequested: function(direction) { panelOwner.jumpToPattern() }
 
       // The page's title, and the way back.

@@ -165,6 +165,7 @@ for (const ch of ['研', '🦉', 'é']) {
   const stub = (name, body) => { fs.writeFileSync(path.join(bin, name), '#!/bin/sh\necho "' + name + ' $*" >> "' + log + '"\n' + (body || '') + '\nexit 0\n'); fs.chmodSync(path.join(bin, name), 0o755); };
   stub('hyprctl', '[ "$1" = eval ] && echo "${STUB_EVAL:-ok}"\n[ "$1" = plugin ] && echo "${STUB_PLUGINS:-[]}"');
   stub('omarchy-shell'); stub('omarchy-restart-hyprctl');
+  stub('omarchy-hyprland-reload-guard', 'exit 1');  // not paused (never the real one's state)
   stub('omarchy-hyprland-workspace-layout-default', 'echo dwindle');
   const env = { PATH: bin + ':/usr/bin:/bin', HOME: tmp, XDG_STATE_HOME: path.join(tmp, 'state') };
   const layout = (...args) => { try { execFileSync(path.join(__dirname, 'bin/kumiko-layout'), args, { env, stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
@@ -190,6 +191,13 @@ for (const ch of ['研', '🦉', 'é']) {
   fs.rmSync(log, { force: true });
   assert.equal(layout('5', 'floating'), 0);
   assert.ok(calls().includes('omarchy-restart-hyprctl'), 'no hyprbars: Omarchy reloads to load them');
+  fs.rmSync(log, { force: true });
+  // Omarchy's reload guard paused: no reload, even on a first float.
+  fs.writeFileSync(path.join(bin, 'omarchy-hyprland-reload-guard'), '#!/bin/sh\n[ "$1" = paused ]\n'); fs.chmodSync(path.join(bin, 'omarchy-hyprland-reload-guard'), 0o755);
+  fs.rmSync(log, { force: true });
+  assert.equal(layout('7', 'floating'), 0);
+  assert.ok(!calls().includes('omarchy-restart-hyprctl'), 'reloads paused: no reload');
+  stub('omarchy-hyprland-reload-guard', 'exit 1');
   fs.rmSync(log, { force: true });
   env.STUB_PLUGINS = '[{"name": "hyprbars"}]';
   assert.equal(layout('6', 'floating'), 0);

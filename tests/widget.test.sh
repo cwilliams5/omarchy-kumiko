@@ -302,6 +302,9 @@ ShellRoot {
     // Q5 (P13's race): two saves in a row, before the first write lands.
     function twoSaves(): string { w.saveSetting("iconSize", 21); w.saveSetting("iconSpacing", 7); return "saved" }
     function iconsCreated(): int { return w.iconsCreated }
+    function panelDeleteKey(): string { w.settingsPanel.deleteKey(); return w.settingsPanel.confirmDelete }
+    // A held key: the press and its repeats, milliseconds apart.
+    function panelDeleteKeyHeld(n: int): string { for (var i = 0; i < n; i++) w.settingsPanel.deleteKey(); return w.settingsPanel.confirmDelete }
     function saveSettingNumber(key: string, value: int): bool { return w.saveSetting(key, value) }
     function patternField(name: string, field: string, value: string): bool { return w.changePattern(name, [field], value) }
     // As if Kumiko's Lua module weren't loaded (R40).
@@ -1215,6 +1218,27 @@ ndispatch 'hl.dsp.focus({ workspace = "1" })'
 nopen test-beta kept5
 check "A: and they still hold" 5 "$(wsof kept5)"
 editcfg 'del(.assign) | del(.patterns.Keeper)'
+
+# A key held down on a pattern arms the delete and never confirms it (its
+# repeats come too fast to count); a press after a pause confirms.
+editcfg '.patterns.Held = {"opens": "manual", "places": []}'
+ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
+ipc panelGo patterns >/dev/null; ipc panelCursor pattern:Held >/dev/null
+armed=$(ipc panelDeleteKeyHeld 8); settle 1
+check "held x: armed, not deleted" "Held|yes" "$armed|$(jq -r 'if .patterns.Held then "yes" else "no" end' "$cfgfile")"
+settle 0.5
+ipc panelDeleteKey >/dev/null; settle 1
+check "a press after a pause deletes it" null "$(jq -r '.patterns.Held' "$cfgfile")"
+ipc panelBack >/dev/null; ipc panelBack >/dev/null
+
+# A window opening (and closing) on one workspace makes its own icon and
+# nothing else: the chips aren't made again (round 3: every window event
+# remade every chip and icon).
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+n0=$(ipc iconsCreated)
+"$N" window churn 3 >/dev/null; settle 1
+nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:churn" })' >/dev/null; settle 1
+check "a window opened and closed: one icon made, no chip remade" $((n0 + 1)) "$(ipc iconsCreated)"
 
 # --- safety and health
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"

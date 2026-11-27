@@ -87,6 +87,23 @@ Item {
       onActivateRequested: menu.pick(menu.cursor)
       onCloseRequested: menu.close()
 
+      // Scrolls once the patterns outgrow the card; the cursor's row stays
+      // in view.
+      Flickable {
+        id: scroller
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        function keepCursorInView() {
+          var item = menu.cursor >= 0 ? entries.itemAt(menu.cursor) : null
+          if (!item) return
+          if (item.y < contentY) contentY = item.y
+          else if (item.y + item.height > contentY + height)
+            contentY = Math.min(item.y + item.height - height, Math.max(0, column.implicitHeight - height))
+        }
+        Connections { target: menu; function onCursorChanged() { Qt.callLater(scroller.keepCursorInView) } }
       Column {
         id: column
         width: parent.width
@@ -100,6 +117,7 @@ Item {
         }
 
         Repeater {
+          id: entries
           model: menu.items
           Column {
             id: entry
@@ -158,6 +176,7 @@ Item {
             }
           }
         }
+      }
       }
     }
   }

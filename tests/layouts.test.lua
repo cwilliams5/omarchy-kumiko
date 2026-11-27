@@ -65,6 +65,7 @@ check("no keep file: nothing, no error", K.load_keep(scratch .. "/nowhere") == f
 check("names: the good lines, as data", #wsrules == 3 and K.named == 3 and wsrules[1].workspace == "2" and wsrules[1].default_name == "Media"
   and wsrules[2].default_name == "研发 🦉" and wsrules[3].default_name == "\")} os.exit(1) --")
 check("no names file: nothing, no error", K.load_names(scratch .. "/nowhere") == false)
+check("a name with a control character is refused", #K.parse_names("4\tbad\1name\n5\tgood\n") == 1 and K.parse_names("4\tbad\1name\n5\tgood\n")[1].workspace == "5")
 -- Redesign A: the widget leaving. A restart (a widget starting again within
 -- the time) leaves everything; no widget: keep rules off, names stopped,
 -- both files emptied.

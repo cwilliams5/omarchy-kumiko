@@ -93,8 +93,10 @@ or deleting a pattern.
 - Pattern names pass the same allow-list as workspace names.
 - Apps are desktop entry ids from the user's own installed apps, checked
   against `DesktopEntries` before use; launched as argv.
-- Window classes reach Hyprland only inside a rule's `match`, through
-  `luaQuote`, with regex characters escaped (a class is matched exactly).
+- Window classes reach Hyprland inside a rule's `match` (regex characters
+  escaped, through `luaQuote`: matched exactly), or as plain quoted strings
+  the Lua module compares with `==` (held places); no `/` ever reaches
+  `hyprctl` (`docs/review-notes.md`).
 - Nothing from a window's title reaches Lua.
 
 ## Not in the first version
@@ -119,9 +121,11 @@ E1-E7 has the details):
 - **An app open elsewhere: start another, by default** (Cody, after his first
   test: being moved surprised him), or move it here, or leave it. **The
   exception: a one-window app** (Signal) can't start another, so it's moved
-  here instead. Kumiko learns which apps those are the first time (no new
-  window comes; it moves the open one and brings you back) and remembers them
-  (`oneWindowApps`).
+  here instead. Kumiko learns which apps those are the first time (started
+  again, the app raised the window it has and no new one came; it moves the
+  open one and brings you back if it pulled you away) and remembers them
+  (`oneWindowApps`). An app that's only slow to open a second window raised
+  nothing, so it's neither moved nor learned (Cody, 2026-11-26).
 - **Claims for every app a pattern starts**, not only single-process ones.
   Omarchy starts apps in a uwsm scope, so a rule tied to the launch's process
   can't follow them; a short-lived rule by class does.

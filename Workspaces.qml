@@ -692,23 +692,27 @@ BarWidget {
     columnSpacing: root.vertical ? 0 : root.workspaceSpacing
     rowSpacing: root.vertical ? root.workspaceSpacing : 0
     LayoutButton { id: layoutButton; hostWidget: root; visible: !root.layoutButtonRight }
+    // A Quickshell ScriptModel keyed by workspace id: a list that changes
+    // inserts or removes only the chips that came or went (a Repeater over a
+    // fresh array, or over a count, remakes them all); each chip reads its
+    // entry by index, so what changes inside it shows in place.
     Repeater {
       id: workspaceRepeater
-      model: root.groups.regular
+      model: ScriptModel { values: root.groups.regular; objectProp: "id" }
       WorkspaceChip {
-        required property var modelData
+        required property int index
         hostWidget: root
-        group: modelData
+        group: root.groups.regular[index] || ({ id: 0, name: "", windows: [] })
         shown: Policy.isViewed(group, root.activeWorkspaceId, root.activeSpecial)
       }
     }
     Repeater {
       id: overlayRepeater
-      model: root.shownOverlays
+      model: ScriptModel { values: root.shownOverlays; objectProp: "id" }
       WorkspaceChip {
-        required property var modelData
+        required property int index
         hostWidget: root
-        group: modelData
+        group: root.shownOverlays[index] || ({ id: 0, name: "", windows: [] })
         shown: Policy.isViewed(group, root.activeWorkspaceId, root.activeSpecial)
       }
     }
