@@ -807,6 +807,13 @@ and should have been). Setting names are his drafts, "not golden tablets".
       every whole-map rebuild in Workspaces.qml and the engine, the
       unknown-fields and refused-entries classes; a failed write re-points
       the watcher.
+    - **Decided (Cody, 2026-11-27): all three, in the order C, B, A, then a
+      fresh review round. One-window detection stays as it is** (any raise
+      of the open window after the start counts; S3-F1 accepted: Kumiko
+      can't tell an app's raise from the user's focus, and Cody prefers the
+      automatic learning). B's one-window part is therefore only moving
+      the decision into the shared assign function, not changing it.
+    - [ ] C built  - [ ] B built  - [ ] A built  - [ ] round 4
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)
