@@ -569,11 +569,12 @@ and should have been). Setting names are his drafts, "not golden tablets".
     pattern fields of an edited pattern; the panel's main page lists the
     refusals. Node tests. (State: `SettingsStore.warnings`, the reader's
     warnings, which existed but weren't kept.)
-  - [x] R5 high (S H4) `sessionStart` never cleared. *Done:* the login
-    openings check the opened file at that moment (`sessionAlreadyStarted`,
-    a blocking FileView read) instead of trusting the flag set at startup.
-    Widget test (a bar made the notifier after the file appeared opens
-    nothing).
+  - [x] R5 high (S H4) `sessionStart` never cleared. *Done:* the opened
+    file appearing (another bar wrote it at login) clears it: one line in
+    the watcher (the watch fires for a file created after it started,
+    platform.md). Widget test (a bar made the notifier after the file
+    appeared opens nothing). A second, blocking read at the moment of acting
+    was built first and dropped: the mutation check showed it redundant.
   - [x] R6 high (F H1, S M2, F M4/M5) Kumiko emptied `configerrors`.
     *Done:* the layout from Omarchy's mode files (FileViews) +
     `lastIpcObject.tiledLayout` (`Policy.layoutFrom`): no process or eval per
@@ -637,19 +638,21 @@ and should have been). Setting names are his drafts, "not golden tablets".
     (explanations are English only, P7's decision).
   - [x] R21 low *Done:* `tests/nested.sh` takes the instance started with its
     own config.
-  - [ ] R22 tests (F) *Killed now:* M18, M21 (Lua), M27 (`kumiko-layout`'s
-    whitelist, stand-ins), Q2 (R10's test), Q5 (two saves in a row). *Still
-    untested:* Q3 (the icon HoverHandler: offscreen can't hover; the harness
-    still sets `pointerIcon`), Q4 (a pattern with the same app twice), and a
-    real second widget instance (R5 and R10 are tested through one instance
-    made to act as the second bar).
+  - [ ] R22 tests (F) *Killed now (each mutation run):* M18, M21 (Lua), M27
+    (`kumiko-layout`'s whitelist, stand-ins), Q2 (R10's test), Q4 (the same
+    app in two places, a stand-in whose second start is late), Q5 (two saves
+    in a row). *Still untested:* Q3 (the icon HoverHandler: offscreen can't
+    hover; the harness still sets `pointerIcon`) and a real second widget
+    instance (R5 and R10 are tested through one instance made to act as the
+    second bar).
   - [x] R23 privacy Cody's names list, `~/Work` paths and a review path
     scrubbed from tracked docs and a test; history is go-public's call.
   - Round 1's weight: code +764 -191 lines (NameField and Stepper are 169 of
     them, replacing Omarchy's inputs; the layout reader went from a process
     chain to pure code), properties +21 -9 plus five FileViews; tests +372.
-    New mutations: 12 node/Lua (all killed) plus 8 QML in the widget test
-    (`tests/mutations.md`).
+    Mutations (`tests/mutations.md`): 18 node/Lua, all killed; 11 in the
+    widget test (288 checks), all killed (one survivor at first was
+    redundant code, now removed).
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)

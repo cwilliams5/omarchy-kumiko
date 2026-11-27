@@ -562,28 +562,19 @@ Item {
     onFileChanged: reload()
     onLoaded: {
       engine.opened = Patterns.parseOpened(text())
-      // The file exists: this session has started, whoever wrote it.
+      // The file exists: this session has started, whoever wrote it (the
+      // other monitor's bar, at login). A bar that becomes the notifier later
+      // (undocking) mustn't run the login openings again. (The watch fires
+      // for a file that appears after it started.)
       engine.sessionStart = false
       if (!engine.openedRead) { engine.openedRead = true; sessionCheck.restart() }
     }
     onLoadFailed: { if (!engine.openedRead) { engine.sessionStart = true; engine.openedRead = true; sessionCheck.restart() } }
   }
   Timer { id: sessionCheck; interval: 300; onTriggered: engine.startOfSession() }
-  // A bar that becomes the notifier later (undocking) found no file when
-  // it started, at login, but another bar has written it since: the session
-  // has started, and its login openings mustn't run again. Decided now,
-  // from the file as it is, not from what this bar saw when it started.
-  FileView { id: openedCheck; blockAllReads: true; printErrors: false }
-  function sessionAlreadyStarted() {
-    if (!instanceDir) return false
-    openedCheck.path = instanceDir + "/kumiko-opened"
-    openedCheck.reload()
-    return openedCheck.text() !== ""
-  }
   function startOfSession() {
     if (!notifier || !openedRead || sessionHandled) return
     sessionHandled = true
-    if (sessionStart && sessionAlreadyStarted()) sessionStart = false
     if (!sessionStart) return
     writeOpened()
     var keys = Object.keys(assign).sort(function(a, b) { return Number(a) - Number(b) })

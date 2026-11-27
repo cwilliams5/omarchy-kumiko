@@ -96,6 +96,9 @@ case \$id in
   test-solo) if "$dir/bin/hyprctl" clients -j | grep -q '"class": "test-solo"'; then "$dir/bin/hyprctl" dispatch 'hl.dsp.focus({ window = "class:test-solo" })' >/dev/null; exit 0; fi ;&
   # An app that never opens a window (R2/R3: an opening cut off mid-way).
   test-ghost) ;;
+  # The same app in two places (Q4): the second start opens 2 s after the first.
+  test-twice) mkdir "$dir/twice.first" 2>/dev/null || sleep 2
+    "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id test-twice --title twice-\$\$ -e sh -c 'sleep 36000'\")" >/dev/null ;;
   test-[a-z]*) "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id \$id --title launched-\${id#test-} -e sh -c 'sleep 36000'\")" >/dev/null ;;
 esac
 STANDIN
@@ -103,7 +106,7 @@ chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 # Test apps, installed in the scratch HOME (the widget's DesktopEntries).
 mkdir -p "$nested_home/.local/share/applications"
-for app in alpha beta gamma solo ghost delta; do
+for app in alpha beta gamma solo ghost delta twice; do
   printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
 done
 
@@ -996,6 +999,15 @@ mark=$(wc -l < "$dir/calls.txt")
 ndispatch 'hl.dsp.focus({ workspace = "3" })'; waitidle; settle
 check "R12: a visit that finds the pattern's app there sets no layout" "" "$(since "$mark" | grep 'o.workspace_mode' | head -1)"
 editcfg 'del(.assign) | del(.patterns.Every)'
+# Q4: the same app in two places waits for two windows (one window doesn't
+# fill both): go elsewhere meanwhile, and the late second one still comes.
+editcfg '.patterns.Twice = {"opens": "manual", "places": [{"app": "test-twice", "class": "test-twice"}, {"app": "test-twice", "class": "test-twice"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "10" })'; settle
+ipc openPattern Twice >/dev/null; sleep 0.5
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+waitidle; settle
+check "Q4: both windows of an app that's in two places came to its workspace" 2 "$(nrun hyprctl clients -j | jq '[.[] | select(.class == "test-twice" and .workspace.id == 10)] | length')"
+editcfg 'del(.patterns.Twice)'
 # R5: a bar that wasn't the notifier at login, made the notifier later
 # (undocking), doesn't run the login openings again.
 editcfg '.patterns.Late = {"opens": "login", "places": [{"app": "test-delta", "class": "test-delta"}]} | .assign = {"15": "Late"}'
