@@ -6,7 +6,7 @@
 > brought), patterns are saved from the layout menu, gaps were left out, and
 > one-window apps are learned (not a fixed list).
 
-Decided with Cody, 2026-11-24 (phase E of `docs/PLAN.md`). A **pattern** is a
+Decided with Cody, 2026-11-24. A **pattern** is a
 workspace's arrangement saved for reuse: its layout and spacing, and the app
 in each place. Kumiko craftsmen give their patterns names (asanoha, goma); so
 does Kumiko ("Music", "Code").
@@ -73,7 +73,7 @@ or deleting a pattern.
    follow the order apps open in, so they're started one at a time. (As
    built: apps start together, and a few swaps by geometry put each in its
    place at the end, in any layout; in Kumiko's own layouts the places are
-   held while it opens, P4. See "As built".)
+   held while it opens. See "As built".)
 2. **Starting apps:** by desktop entry, as argv, the way Omarchy starts apps
    (`uwsm-app -- <entry>.desktop`), onto the workspace (a `workspace` rule on
    the launch). Never a command string from the settings file.
@@ -109,8 +109,7 @@ or deleting a pattern.
 
 ## As built (2026-11-25)
 
-The design above, with these changes found while building (`docs/PLAN.md`
-E1-E7 has the details):
+The design above, with these changes found while building:
 
 - **Placement.** In Kumiko's own layouts (Grid, Columns, Rows) the places
   are held open while a pattern opens: a slot per place, empty ones too, and
@@ -137,7 +136,7 @@ E1-E7 has the details):
   none of its own to record.
 - **Rename** is a row per pattern in the settings panel; its workspace
   assignments follow it.
-- **After Cody's first test (plan phase P, 2026-11-25):** each pattern says
+- **After Cody's first test (2026-11-25):** each pattern says
   when it opens by itself (first visit, every visit, at login, by hand: for
   patterns kept only to save), what an automatic opening does on a workspace
   that has windows (fill in, only its own apps, only if empty), and whether

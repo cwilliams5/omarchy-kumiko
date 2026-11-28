@@ -12,6 +12,24 @@ layouts, and patterns (saved workspace arrangements).
 [Konospaces](https://github.com/xvvhang/omarchy-konospaces-plugin) by Alec Xu
 (MIT), which is derived from Omarchy's own workspaces widget.
 
+## Install
+
+```bash
+omarchy plugin add https://github.com/cwilliams5/omarchy-kumiko --enable
+```
+
+Kumiko takes the place of Omarchy's workspaces widget on the bar (turning it
+off brings Omarchy's back). Right-click it for its settings: workspace names,
+what each workspace shows, and patterns. Click the layout button for the
+layout menu. Its settings live in `~/.config/omarchy/kumiko.json`, which you
+can also edit by hand.
+
+The extra layouts (Grid, Columns and Rows) take one more step: see
+[Optional: Grid, Columns and Rows](#optional-grid-columns-and-rows).
+
+**Dependencies:** none beyond Omarchy 4.5 (Hyprland 0.56 with its Lua
+config, Quickshell).
+
 ## Patterns
 
 A pattern is a workspace's arrangement, saved to open again: its layout, its
@@ -98,6 +116,8 @@ which a plugin can't set up by itself, so they take one step:
 It links `~/.config/hypr/kumiko.lua` to the plugin and adds one guarded line
 to `~/.config/hypr/hyprland.lua` (if the plugin is ever removed, the line does
 nothing). `uninstall.sh` takes both out again. Neither reloads Hyprland while
-Omarchy has its reloads paused (during an update). The layout menu then offers
+Omarchy has its reloads paused (during an update). Run `uninstall.sh` before
+`omarchy plugin remove`, which deletes it (the line left behind does
+nothing). The layout menu then offers
 Grid, Columns and Rows; Super+arrows and Super+Shift+arrows move focus and
 windows as usual, and Super+minus / Super+equals resize them.

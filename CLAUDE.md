@@ -1,8 +1,8 @@
 # CLAUDE.md: Kumiko
 
 For an agent (or the maintainer, months later) picking this up with no memory
-of how it was built. Read this first. Then read `docs/PLAN.md` (what's left
-to build), `README.md` (what users see) and `branding/BRANDING.md` (the
+of how it was built. Read this first. Then read `docs/PLAN.md` (what's left,
+the decisions not to reopen, the review findings already accepted), `README.md` (what users see) and `branding/BRANDING.md` (the
 name, logo and palette). The reasons below matter as much as the rules.
 
 This file becomes public with the repo: no personal details, nothing about
@@ -11,16 +11,12 @@ Cody's work setup.
 ## Status (2026-11-27)
 
 In development, **installed and in daily use on Cody's bar** (since
-2026-11-24, in place of Omarchy's workspace widget). Done (`docs/PLAN.md`):
-phases A, U, B, C, D, E (patterns) and P (Cody's first pattern test), all
-passed by his manual tests (2026-11-25). **Now: F1, the strict review**:
-rounds 1-3 fixed; round 3 led to three redesigns (settings saves as edits,
-one answer to which window fills which place, the Lua module owning
-Kumiko's Hyprland state); round 4 (2026-11-27) found that area failing a
-fourth time and its consolidation is built (`syncState`, the last widget's
-teardown, `Live.js`); round 5 found no critical or high, and every planted
-mutation is killed: **F1 done (2026-11-27).** Next: F2 (cost), then
-`go-public`. The repo is private; the marketplace comes after F.
+2026-11-24, in place of Omarchy's workspace widget): names, icons, the
+layout button and menu, Grid/Columns/Rows, patterns, the settings panel, all
+passed by his manual tests (2026-11-25). The strict review is done (five
+rounds; the last two found no critical or high, and every planted mutation
+is killed). **Next:** measuring cost (F2), then the README and `go-public`
+(`docs/PLAN.md`). The repo is private; the marketplace comes after.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (156), `tests/install.sh` (25),
@@ -91,9 +87,9 @@ adds one guarded block), and takes no keys away from Omarchy.
   - plugin id `io.github.cwilliams5.kumiko`
   - settings file `~/.config/omarchy/kumiko.json` (hand-editable, so dotfile
     managers can track names and patterns)
-  - IPC target `kumiko` (plus `omarchy.workspaces`, see phase A4)
+  - IPC target `kumiko` (plus `omarchy.workspaces`, which Super+L refreshes)
   - log prefix `Kumiko`
-  - Lua module (phase D): `hypr/kumiko.lua`, global `kumiko`, layouts named
+  - Lua module: `hypr/kumiko.lua`, global `kumiko`, layouts named
     `lua:kumiko-grid`, `lua:kumiko-columns`, `lua:kumiko-rows`
 - Version: 0.1.0 (restarted from Konospaces' 1.4.3: a different product).
 - Branding: `branding/` (`python3 branding/build.py` regenerates it). See
@@ -115,13 +111,13 @@ WorkspaceModel.js        pure policy: grouping, labels, block file, every
 ApplicationResolver.qml  window → desktop entry → icon
 ApplicationIdentity.js   pure identity policy, PID fallback matching (tested)
 LayoutButton.qml         the layout button (two instances, left/right; one shows)
-LayoutMenu.qml           the layout button's dropdown (U3, C1)
-SettingsPanel.qml        Kumiko's settings on right-click (U8)
+LayoutMenu.qml           the layout button's dropdown
+SettingsPanel.qml        Kumiko's settings on right-click
 bin/kumiko-layout        sets a workspace's layout through Omarchy's own mode
 hypr/kumiko.lua          the optional Lua layouts (Grid, Columns, Rows) + resize binds
 install.sh, uninstall.sh link hypr/kumiko.lua and add/remove its hyprland.lua block
 tests/layouts.test.lua   the layout math and wiring in real Lua (lua tests/layouts.test.lua)
-tests/layouts.nested.sh  Grid in a nested Hyprland: focus, swap, a reload (D3)
+tests/layouts.nested.sh  Grid in a nested Hyprland: focus, swap, a reload
 tests/install.sh         the installer round trip + the block in a nested Hyprland
 MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
 shaders/                 icon shaders (.frag source + compiled .qsb): monochrome
@@ -134,7 +130,7 @@ tests/nested.sh          a hidden nested Hyprland (scratch HOME)
 docs/review-notes.md     what reaches Hyprland's Lua, for the marketplace
 TESTING.md               Konospaces' test log (before the fork)
 branding/                logo kit; icon.svg at the root is the app tile
-docs/PLAN.md             the development plan
+docs/PLAN.md             what's left, decisions, accepted findings
 docs/research/           the native spike (names, Lua layouts, Super keys)
 ```
 
@@ -153,7 +149,7 @@ Omarchy facts behind each answer.
   widget's teardown takes back the rules it added.
 - **Settings live in the plugin's own file,** `~/.config/omarchy/kumiko.json`.
   The widget only views and edits it; the bar entry in `shell.json` (which
-  Omarchy deletes on disable) is never read or written. (A5 once copied a
+  Omarchy deletes on disable) is never read or written. (An early version copied a
   Konospaces-era entry in; removed: it could overwrite the
   file, and Kumiko's own entry never held those settings.)
 
@@ -194,7 +190,7 @@ Omarchy facts behind each answer.
    Hyprland's Lua (Transom's rule 18). So: ids are numbers, addresses must
    pass `isAddress`, every string goes through `luaQuote` (one function,
    tested against a real Lua with hostile input in `test_dispatch.js`),
-   names the user types are checked against an allow-list first (B1), titles
+   names the user types are checked against an allow-list first, titles
    never go in at all, and a window class only inside a rule's `match`,
    regex-escaped then quoted (patterns, `windowRule`), or as a quoted plain
    string the Lua module compares with `==` (reserved places,
@@ -237,7 +233,7 @@ Omarchy facts behind each answer.
 
 ## How it works, in one screen
 
-Updated after phase A2 (2026-11-24): no Python, no polling.
+No Python, no polling.
 
 - **One widget per bar** (`Workspaces.qml`, a `BarWidget`). It draws a layout
   button, one chip per workspace, overlay chips (scratchpad, Quake console,
@@ -256,7 +252,7 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   `monitor-workspaces`, the next release's `monitors/workspaces`, which
   wins), re-read on every refresh.
 - **The layout button** shows the active workspace's mode,
-  `Policy.layoutFrom` (C3): no process and no eval. Floating from
+  `Policy.layoutFrom`: no process and no eval. Floating from
   Omarchy's mode file or its default file (read in place by FileViews), a
   tiled layout from Hyprland's workspace list (Quickshell's
   `lastIpcObject.tiledLayout`), except that Hyprland names every Lua layout
@@ -282,7 +278,7 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   (`shaders/tint.frag`, Transom's), or plain, the bar's text colour
   (`shaders/monochrome.frag`, byte-identical to a rebuild, checked
   2026-11-24), and maybe faded.
-- **Which icons, in what order, how they look** (U7): pure functions in
+- **Which icons, in what order, how they look**: pure functions in
   `WorkspaceModel.js`: `shownWindows` (iconsShown, iconsOn, iconSort),
   `iconLook` (iconColour, colourType, focusedTrueColour), `iconDimmed`
   (dimIcons). Launch order is Hyprland's own window order; "recent" comes
@@ -303,7 +299,7 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
 - **Settings** (`Settings.js` SPEC: the layout button's side, look and
   click; which workspaces show (in use only, or 1 to N); special workspace
   chips (off by default); what a workspace shows, the number with the name,
-  the highlight, pill padding, hover, tooltips; U7's icon options; spacings;
+  the highlight, pill padding, hover, tooltips; the icon options; spacings;
   names; patterns, their assignments and the one-window lists and
   detection) are edited in the settings panel (`SettingsPanel.qml`:
   right-click anywhere on Kumiko, or `omarchy-shell kumiko settings` /
@@ -329,9 +325,9 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   is still landing: two quick saves once lost the first), and a change that depends on the
   settings (a toggle) is computed after that read; a failed save rolls back
   and says so. `displayMode`
-  (one key before U7) still reads as what it meant, for keys the file doesn't
+  (one key before the icon options) still reads as what it meant, for keys the file doesn't
   set. Nothing is ever written to `shell.json`.
-- **Names** (B1, B2): `names` in `kumiko.json`, by workspace number
+- **Names**: `names` in `kumiko.json`, by workspace number
   (`{ "1": "Main" }`; a second monitor's are 11-20). `Settings.readNames`
   checks them (the allow-list in `docs/review-notes.md`). They're given to
   Hyprland as `default_name` workspace rules, so a workspace is born with
@@ -347,8 +343,8 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   from an unplugged monitor (Omarchy's `monitor-workspaces-merged` file, both
   paths) keeps its home name. Each monitor's block belongs to the physical
   monitor (Omarchy keeps make/model/serial → block), so names by number are
-  per-screen names (Cody's choice, B4).
-- **Patterns** (phase E, `docs/PATTERNS.md`): `PatternEngine.qml`, one per
+  per-screen names (Cody's choice).
+- **Patterns** (`docs/PATTERNS.md`): `PatternEngine.qml`, one per
   bar (the notifying bar does the automatic part), runs one command at a
   time. Save: the workspace in view's layout, sizes and windows (app and
   class, centre as a fraction) into `patterns` in kumiko.json. Each pattern
@@ -361,10 +357,10 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
   app to start, the launches (Omarchy's way, argv), then once every place is
   filled (or 30 s) the claims off. In Kumiko's own layouts the places are
-  held open meanwhile (`kumiko.reserve`/`release`, P4), so each app lands in
+  held open meanwhile (`kumiko.reserve`/`release`), so each app lands in
   its tile; in Hyprland's, a few swaps by geometry (`PatternModel.arrange`)
   at the end. Omarchy's on-screen display shows the progress while something
-  is coming (P5). Keep here: named rules per kept app of each
+  is coming. Keep here: named rules per kept app of each
   assigned pattern, re-added after every reload. First visit: `workspacev2`
   to an assigned workspace not opened this session. State in the Hyprland
   instance's runtime folder: `kumiko-rules`, `kumiko-opened`. Turning
@@ -454,7 +450,7 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   monitor plug/unplug, theme changes, bar and window toggles, a workspace's
   first float in a session, and a new default layout. So `hypr/kumiko.lua`
   keeps its sizes (`kumiko.weights`) in
-  `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/kumiko-weights` (D5):
+  `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/kumiko-weights`:
   written on each resize, read when the module loads, gone with the session.
   Hyprland's Lua has `io` and `os`, and sees its own instance signature.
 - Hyprland 0.56.2 can leave a window's content smaller than its tile after a
@@ -465,7 +461,7 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   MouseArea inside a widget never gets a click on the real bar. Hover still
   arrives (HoverHandler), so per-item clicks are "the item under the pointer"
   plus the button's press (WorkspaceChip `pointerIcon`). Test clicks that
-  way, never by calling the action directly (U6 passed its test for a day
+  way, never by calling the action directly (the icon click passed its test for a day
   without ever working).
 - `hl.dsp.window.swap({ window = A, target = B })` swaps two named windows,
   in any tiled layout (Lua ones too); it reorders Hyprland's own target list,
@@ -541,7 +537,7 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   `Kumiko`) and `omarchy-shell kumiko status`. Turning Kumiko off:
   `omarchy plugin disable io.github.cwilliams5.kumiko` brings the stock widget
   back.
-- **Before Hyprland Lua work (phase D), read Latch's CLAUDE.md** rules 2
+- **Before Hyprland Lua work, read Latch's CLAUDE.md** rules 2
   and 3: load once and tear nothing down (removing a stale keybind object
   segfaults 0.56.2), and one guarded `loadfile` line in `hyprland.lua`,
   never `require(...).setup()`. **Transom's CLAUDE.md "Platform facts"**
