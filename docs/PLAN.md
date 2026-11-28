@@ -541,7 +541,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
 
 ### F. Hardening
 
-- [ ] F1 strict-review rounds until clean (land all planned work first).
+- [x] F1 strict-review rounds until clean (land all planned work first).
   Round 1 (2026-11-25, at a4e5f9b): reports `kumiko-review1-safety.md` and
   `-fit.md`, kept outside the repo (S = safety report, F = fit report). Every item below was
   checked against the code (and Hyprland 0.56.2's source) before it was
@@ -977,6 +977,10 @@ and should have been). Setting names are his drafts, "not golden tablets".
     bindings (`settingsRead` from the store, `appsKnown` from
     DesktopEntries, no state of their own) and `armedAt` (when the delete
     was armed: `confirmDelete` says which pattern, not when). Widget 357.
+    Mutations of the round: 13/13 killed (node/Lua/static 5, uninstall 1,
+    widget 7 in four runs).
+  - **F1 done (2026-11-27):** rounds 4 and 5 found no critical or high, and
+    every planted mutation of rounds 4-5 is killed (the skill's stop rule).
   - Accepted (with reasons): S5-F3 the teardown's eval isn't confirmed (the
     widget is going; a lost eval with the module leaves rules until logout,
     needs Hyprland to fail that one call); S5-F5 wall-clock deadlines (a
@@ -1023,6 +1027,7 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-27: Strict review round 5 (on the deployed round-4 build): no critical or high; R55-R62 fixed (no sync before the settings are read, uninstall refuses a block with no end line, openings wait for desktop entries, double-click delete, 20 s leave wait); mutations 13/13, widget 357. F1 done. Round 5 fixes pushed, not deployed. Next: deploy, F2, release prep.
 - 2026-11-27: Strict review round 4: no critical or high; area A (Kumiko's Hyprland state) failed a fourth time, consolidated with Cody's go (`syncState`, the last widget's teardown via `Live.js`, token + `kumiko-leaving`); R44-R54 done, mutations 21/21 killed, widget 345. Not deployed. Next: deploy (shell restart + hyprctl reload), round 5 on the consolidation, F2.
 - 2026-11-27: Rounds 2-3 and redesigns C, B, A (revised) done (see F1).
 - 2026-11-26: Strict review round 1: R1-R23 fixed or documented (R22 partly; R11's stricter learning is a question for Cody). All suites pass (widget 290+). Next: round 2 with fresh reviewers.
