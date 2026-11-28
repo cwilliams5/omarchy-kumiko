@@ -1,6 +1,9 @@
 # Changelog
 
-## Kumiko 0.1.0 (unreleased)
+## Kumiko 1.0.0 (2026-11-27)
+
+The first public release.
+
 
 A new product on Konospaces' code (a hard fork; see the README): names, app
 icons with looks and order, a layout button and menu, Grid, Columns and Rows

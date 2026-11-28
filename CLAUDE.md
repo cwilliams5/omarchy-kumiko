@@ -16,7 +16,8 @@ layout button and menu, Grid/Columns/Rows, patterns, the settings panel, all
 passed by his manual tests (2026-11-25). The strict review is done (five
 rounds; the last two found no critical or high, and every planted mutation
 is killed), and its cost measured (no process at idle, the dGPU asleep).
-**Next:** the README, then `go-public` (`docs/PLAN.md`). The repo is private; the marketplace comes after.
+**1.0.0 is public** (2026-11-27, GitHub release `v1.0.0`). **Next:** the
+Omarchy marketplace submission (go-public stage 5), then its review.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (156), `tests/install.sh` (25),
@@ -91,7 +92,8 @@ adds one guarded block), and takes no keys away from Omarchy.
   - log prefix `Kumiko`
   - Lua module: `hypr/kumiko.lua`, global `kumiko`, layouts named
     `lua:kumiko-grid`, `lua:kumiko-columns`, `lua:kumiko-rows`
-- Version: 0.1.0 (restarted from Konospaces' 1.4.3: a different product).
+- Version: 1.0.0, the first public release (2026-11-27); numbering restarted
+  from Konospaces' 1.4.3 (a different product). Tag `v1.0.0`.
 - Branding: `branding/` (`python3 branding/build.py` regenerates it). See
   BRANDING.md for words to avoid in later renames.
 

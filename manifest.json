@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.cwilliams5.kumiko",
   "name": "Kumiko",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "author": "Cody Williams",
   "license": "MIT",
   "description": "Workspaces for the Omarchy bar: names, app icons, a layout button, more tiling layouts, and patterns (saved workspace arrangements).",

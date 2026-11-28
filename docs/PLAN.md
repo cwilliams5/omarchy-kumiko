@@ -25,29 +25,12 @@ process and no dGPU wake.
   Per event: a workspace switch starts no process and sends no eval, and
   focus changes make no icon (widget tests); the PID fallback pass is about
   1 ms per window event (node, 5 windows by 141 entries).
-- [ ] **Release prep**, then the `go-public` skill:
-  - README: a showcase (its own session with Cody): an overview of names,
-    icons and the layout button, screenshots; `preview.png` is still
-    Konospaces' bar.
-  - `docs/review-notes.md` current, ready to paste for the marketplace
-    reviewer (what reaches Hyprland's Lua and why it's safe).
-  - `TESTING.md` is Konospaces' pre-fork log (labelled): keep or drop.
-  - CLAUDE.md current (status, rules, platform facts, Credits).
-
-Release review (go-public stage 3, 2026-11-27): a correctness review of the
-changes since round 5 and the README's claims, and a prediction of the
-marketplace reviewer (`kumiko-release-*.md`, outside the repo). No critical
-or high. Fixed, each with a test: a pattern save with unread sizes refused
-(it replaced them with none); helpers die with the plugin (`Policy.bounded`,
-`setpriv --pdeathsig`); shader provenance (`shaders/README.md`, a rebuild
-test); nothing synced before the settings' first read; the sweep waits while
-they're unread; a reload without the module while unread empties the
-records; an app learned only once its move worked; the command hint in
-single quotes; tooltips without visible entities; `install.sh` and
-`uninstall.sh` touch only Kumiko's own link, install stops only on its own
-config errors and takes its changes back on failure, uninstall cleans up its
-temporary copy; the manifest's default bar section is "left" (the install
-question's Enter kept Kumiko off its slot); the README corrected (14 claims).
+- [x] **Release prep and go-public stages 1-4** (2026-11-27): README and
+  media (made offscreen, `media/make/`), the release review (see below),
+  1.0.0 public with its GitHub release.
+- [ ] **Marketplace** (go-public stage 5): the submission (Konospaces is
+  listed: say it's a hard fork), then the reviewer's rounds.
+- [ ] `TESTING.md` is Konospaces' pre-fork log (labelled): keep or drop.
 
 ## Decisions (don't reopen)
 
