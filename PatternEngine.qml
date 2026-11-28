@@ -197,8 +197,12 @@ Item {
     startNext()
     return true
   }
+  // The desktop entries, read: at login they come a moment after the shell,
+  // and an opening before that would find every app missing.
+  property bool appsKnown: DesktopEntries.applications.values.length > 0
+  onAppsKnownChanged: if (appsKnown) startNext()
   function startNext() {
-    if (job || !queue.length) return
+    if (job || !queue.length || !appsKnown) return
     var item = queue[0]
     queue = queue.slice(1)
     var pattern = patterns[item.name]
@@ -278,7 +282,10 @@ Item {
     }
     // The display shows only when something has to come (an app started or
     // a window moved), so a visit that finds everything there shows nothing.
+    // An opening asked for by hand also says so when nothing can come (every
+    // app missing), rather than nothing at all.
     job.showing = job.steps.some(function(s) { return s.action === "launch" || s.action === "bring" })
+      || (!job.auto && job.steps.some(function(s) { return s.action === "missing" }))
     if (job.showing) osd(host.translate("osdOpening").arg(job.name), job.steps.filter(function(s) { return s.action === "here" }).length, waiting(job).length)
     run(["true"], function() {
       engine.job.launched = true
@@ -418,7 +425,7 @@ Item {
       var count = function(action) { return j.steps.filter(function(s) { return s.action === action }).length }
       var learnedCount = j.steps.filter(function(s) { return s.learned }).length
       if (j.showing) {
-        var absent = j.steps.filter(function(s) { return s.action !== "missing" && s.action !== "elsewhere" && owner[s.place] === undefined })
+        var absent = j.steps.filter(function(s) { return s.action !== "elsewhere" && owner[s.place] === undefined })
         engine.osd(absent.length ? engine.host.translate("osdIncomplete").arg(j.name).arg(absent.map(function(s) { return engine.appName(j.pattern.places[s.place]) }).join(", "))
           : engine.host.translate("osdReady").arg(j.name), 0, 0, absent.length ? 4000 : 1500)
       }
@@ -537,7 +544,9 @@ Item {
   // `force`: Hyprland has lost them whatever the records say (a reload
   // without the module).
   function syncState(afterReload, force) {
-    if (!notifier || !rulesRead) return
+    // Not before the user's settings were read: a file Kumiko can't read at
+    // start leaves it on defaults, which would take everything back.
+    if (!notifier || !rulesRead || !host.settingsRead) return
     var wanted = Patterns.keepRules(assign, patterns, guests)
     var names = wanted.map(function(r) { return r.name })
     var keepRecord = Patterns.keepFile(wanted), keepNow = recordNow(keepCheck, "kumiko-keep")
@@ -738,10 +747,10 @@ Item {
       if (job) lua = lua.concat(job.claims.filter(function(c) { return !c.off }).map(function(c) { return Policy.windowRule(c.name, c.cls, engine.job.ws, true, false) }))
       if (job && job.reserved) lua.push(Policy.releaseCall(job.ws))
       if (token && host.luaLayouts) lua.push(Policy.leavingCall(engine.leavingSeconds, token))
-      else if (token) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns, guests), false), [Policy.nameRules({}, host.wantedNames)])
+      else if (token && host.settingsRead) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns, guests), false), [Policy.nameRules({}, host.wantedNames)])
       var argv = Policy.hyprctl("eval", lua.filter(function(l) { return !!l }).join("; "))
       if (argv.length) Quickshell.execDetached(["timeout", "5"].concat(argv))
-      if (token && !host.luaLayouts && instanceDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", instanceDir + "/kumiko-keep", instanceDir + "/kumiko-names"])
+      if (token && !host.luaLayouts && host.settingsRead && instanceDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", instanceDir + "/kumiko-keep", instanceDir + "/kumiko-names"])
       if (job && job.showing) Quickshell.execDetached(["omarchy-shell", "osd", "show",
         JSON.stringify({ icon: "\u{f0b2a}", message: host.translate("osdStopped").arg(job.name), duration: 2000 })])
     } catch (error) {
@@ -752,7 +761,10 @@ Item {
   // This run of Kumiko's mark in kumiko-alive (Live.js), written as each
   // widget starts, for the module's "did Kumiko start again?" after the last
   // one left.
-  readonly property int leavingSeconds: 6
+  // Longer than a shell restart takes on a large bar (Omarchy's own restart
+  // script waits "well past ten seconds" for plugins). KUMIKO_LEAVING_SECONDS
+  // is a test seam.
+  readonly property int leavingSeconds: Math.max(1, Math.min(30, Number(Quickshell.env("KUMIKO_LEAVING_SECONDS")) || 20))
   FileView { id: aliveFile; path: engine.instanceDir ? engine.instanceDir + "/kumiko-alive" : ""; printErrors: false }
   Component.onCompleted: {
     var token = Live.arrive()

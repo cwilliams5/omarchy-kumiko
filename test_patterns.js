@@ -251,8 +251,8 @@ assert.equal(W.reserveCall(4, ['A'], 'x'), 'if kumiko and kumiko.reserve then ku
 
 // Redesign A: the leaving notice.
 assert.equal(W.leavingCall(6, '1700000000000123'), 'if kumiko and kumiko.leaving then kumiko.leaving(6, "1700000000000123") end');
-assert.equal(W.leavingCall('x', '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(6, "42") end');
-assert.equal(W.leavingCall(99, '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(6, "42") end');
+assert.equal(W.leavingCall('x', '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(20, "42") end');
+assert.equal(W.leavingCall(99, '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(20, "42") end');
 assert.equal(W.leavingCall(6, ''), '', 'no token: nothing (the module would have nothing to compare)');
 assert.equal(W.leavingCall(6, '4") os.exit(1) --'), '', 'a token is digits only');
 // Live.js: only the last widget in the shell gets the token back; a widget

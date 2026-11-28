@@ -18,6 +18,12 @@ say() { printf '  %s\n' "$*"; }
 echo "Kumiko: uninstalling"
 
 if [[ -f $HYPR_MAIN ]] && grep -qF -e '-- >>> kumiko' "$HYPR_MAIN"; then
+  # A block whose end line was edited away: removing it would take everything
+  # after it. Change nothing.
+  if ! awk '/^-- >>> kumiko/ { open = 1; next } /^-- <<< kumiko/ { open = 0 } END { exit open }' "$HYPR_MAIN"; then
+    echo "Kumiko's block in $HYPR_MAIN has no end line (-- <<< kumiko): nothing changed. Remove the block by hand." >&2
+    exit 1
+  fi
   tmp=$(mktemp)
   # Drop the block and the blank line install.sh put before it.
   awk '

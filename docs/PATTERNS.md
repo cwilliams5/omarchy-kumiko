@@ -57,7 +57,9 @@ or deleting a pattern.
     rule 4); the README gives lines to paste into `bindings.lua`.
 - Opening never closes anything, and never takes a window from another
   workspace unless it's one of the pattern's apps (what to do with those is
-  the pattern's choice). Apps already in their place stay; missing ones
+  the pattern's choice). While it waits for an app, a window of that app you
+  open yourself goes to its place too (a rule by class can't tell them
+  apart). Apps already in their place stay; missing ones
   start; a window of the user's in one of the places gives way to the
   pattern's app, on the same workspace.
 

@@ -25,6 +25,10 @@ BarWidget {
   readonly property var settingsValues: settingsStore.settings
   readonly property var settingsWarnings: settingsStore.warnings
   readonly property string settingsProblem: settingsStore.problem
+  // The user's settings are known: read once, or no file (the defaults are
+  // then the user's). A file that couldn't be read at start isn't.
+  readonly property bool settingsRead: settingsStore.readGood || settingsStore.settingsError === ""
+  onSettingsReadChanged: namesTimer.restart()
   readonly property string settingsPath: settingsStore.path
   // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
   // in the bar entry, which Omarchy deletes when the widget is removed.

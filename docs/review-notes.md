@@ -10,8 +10,10 @@ in Omarchy 4.5). This is what Kumiko sends there, and why each piece is safe.
 Every piece of Lua the widget sends is built in one file, `WorkspaceModel.js`,
 and leaves through one function there, `hyprctl(verb, lua)`, as an argument
 list (`hyprctl dispatch|eval|repl <lua>`). Nothing runs through a shell
-(`test_static.js` fails on `sh -c`, and on any `hyprctl` eval, repl or
-dispatch not built by that function). The one other place that writes Lua is
+(`test_static.js`, a pattern check of the QML, fails on a shell started
+with `-c` and on a literal `hyprctl` eval, repl or dispatch argument list
+built anywhere else; the behaviour tests in `test_dispatch.js` and the
+widget test carry the real weight). The one other place that writes Lua is
 `bin/kumiko-layout`, Omarchy's own layout step: `o.workspace_mode({ workspace
 = "<id>", mode = "<mode>" })` from a numeric id and a mode from a fixed list,
 refused otherwise before anything runs (tested with hostile modes in
@@ -111,8 +113,8 @@ are taken back only by the last Kumiko widget in the shell (a count every
 bar's widget shares, `Live.js`), so one monitor's bar going leaves them to the
 other: without the Lua module they go off in the same eval and their records
 are emptied (`truncate`); with the module the eval only tells it Kumiko left
-(`kumiko.leaving(6, "<token>")`, the token digits only, quoted), and the
-module turns them off and empties the records itself after 6 seconds, only if
+(`kumiko.leaving(20, "<token>")`, the token digits only, quoted), and the
+module turns them off and empties the records itself after 20 seconds, only if
 `kumiko-alive` still holds that token (a widget starting writes its run's
 token there), so a shell restart or a plugin reload undoes nothing. The
 notice is kept in `kumiko-leaving` (`token<TAB>time`, read as data), so a

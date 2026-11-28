@@ -74,7 +74,7 @@ Item {
   readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns") : page === "oneWindow" ? t("oneWindowApps")
     : groupTitles[page] ? t(groupTitles[page])
     : workspacePage ? workspaceTitle(workspacePage) : patternPage
-  readonly property string pageHelp: patternPage ? help("pagePattern") + " " + t("patternKeyHint").arg(patternPage)
+  readonly property string pageHelp: patternPage ? help("pagePattern") + " " + t("patternKeyHint").arg("\"" + patternPage + "\"")
     : groupTitles[page] ? help("pageGroup")
     : help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : page === "oneWindow" ? "pageOneWindow" : "pageWorkspace")
 
@@ -373,8 +373,11 @@ Item {
     if (row && (row.type === "patternItem" || row.type === "delete")) pressDelete(row.name)
     else if (row && row.type === "oneWindowApp") hostWidget.forgetOneWindow(row.cls)
   }
+  property real armedAt: 0
   function pressDelete(name) {
-    if (confirmDelete !== name) { confirmDelete = name; return false }
+    if (confirmDelete !== name) { confirmDelete = name; armedAt = Date.now(); return false }
+    // A double-click is one gesture: the confirming press comes a moment later.
+    if (Date.now() - armedAt < 400) return false
     confirmDelete = ""
     var ok = hostWidget.deletePattern(name)
     if (ok && page === "pattern:" + name) back()

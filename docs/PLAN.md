@@ -934,6 +934,67 @@ and should have been). Setting names are his drafts, "not golden tablets".
     without moving the first time). **Cody (2026-11-27): keep as decided.** F4-F9 release: `preview.png`, his email
     as the author of every commit (history rewrite before go-public), README
     install and overview, TESTING.md.
+  Round 5 (2026-11-27, at a8648df, deployed): `kumiko-review5-safety.md`,
+  `-fit.md` (outside the repo; S5 = safety, F5 = fit). Verdicts: injection,
+  config writes, layout state, keys, polling, theming, inputs all good, best
+  of the 44; round 4's teardown (count, token, notice across a reload)
+  works as written; live bar: 5 icons made in 30 minutes, log clean. No
+  critical or high. Mutations: F5 node/Lua 40/42 (two survivors impossible
+  with real data); QML 0/4 (W1 a reload never reaching `reloaded()`, W5 the
+  key-release wiring, W2 the 400 ms visit filter, W4 the focus-order gate).
+  - [x] R55 medium, plausible (S5-F1) A kumiko.json that can't be read at
+    start (a typo, then a restart or login): Kumiko runs on defaults and
+    `syncState` acts on them (keep rules off, names reset, records
+    rewritten). Fix: no sync until the user's settings were read (a missing
+    file counts as read).
+  - [x] R56 medium, rare but can't be undone (S5-F2) `uninstall.sh` with the
+    block's end line edited away deletes the rest of hyprland.lua. Fix:
+    refuse, change nothing, say so.
+  - [x] R57 low (S5-F4) Openings that can't start an app say nothing: an app
+    whose desktop entry is gone is "missing", left out of the end message
+    ("ready" with a place empty), and an opening of only such places shows
+    nothing; at login DesktopEntries is empty for a moment, so a login or
+    first-visit opening can find every app missing (and is marked opened).
+    Fix: openings wait until the desktop entries are read; the end message
+    names missing places; one opened by hand says so even when nothing came.
+  - [x] R58 low (S5-N1) A double-click on Delete pattern deletes it. Fix: the
+    confirm counts only once the arm is 400 ms old.
+  - [x] R59 low (F5-F5) The settings panel's command hint doesn't quote the
+    pattern name ("Workspace 3" breaks it). Fix: quoted.
+  - [x] R60 low (S5-N7) The module's 6 s wait is shorter than a shell
+    restart on a large bar (Omarchy's own script: "well past ten seconds"):
+    rules off for a moment and re-sent. Fix: 20 s.
+  - [x] R61 tests (F5-F2, S5-T, F5 W1/W2, S5-N5/N6) The real reload chain
+    (`configreloaded` -> probe -> `reloaded()`) with an opening under way
+    (its claim re-sent); the 400 ms visit filter; `origin()`'s guard;
+    `test_static` catching any shell with `-c`.
+  - [x] R62 docs PATTERNS.md "never takes" (a claim takes a window of the
+    app the user opens during an opening, R27's residual); review-notes'
+    static-check wording; renames of existing workspaces aren't taken back
+    (names stay until the workspace closes, as the README says); the
+    teardown's guess while the module probe hasn't answered.
+  - Round 5's weight: code +35 -10, tests +112 -10. New properties: two
+    bindings (`settingsRead` from the store, `appsKnown` from
+    DesktopEntries, no state of their own) and `armedAt` (when the delete
+    was armed: `confirmDelete` says which pattern, not when). Widget 357.
+  - Accepted (with reasons): S5-F3 the teardown's eval isn't confirmed (the
+    widget is going; a lost eval with the module leaves rules until logout,
+    needs Hyprland to fail that one call); S5-F5 wall-clock deadlines (a
+    clock jump mid-opening); S5-F6 a stale claim blocks reopening its
+    workspace's pattern for up to 45 s; S5-N2 a refused edit on most rows
+    snaps back without a message (only a file with two keys differing in
+    case); S5-N3 class caps in characters vs bytes (no real app); S5-N4 =
+    F5-F4 a held arrow on a choice row saves per step (cost, not safety);
+    F5-F1 a keep rule created after a claim of the same app wins over it
+    until the next reload (needs a pattern opened before its app got a keep
+    rule, in one session; any reload puts claims last); F5-F3 a widget
+    removed before its module probe answers takes the no-module path
+    (right for a turn-off; a restart then costs one more eval); F5-F6 zh-CN
+    help (P7) and IME (F2-L8); F5-F7 two bars' writes of `kumiko-rules`
+    (the owner still turns its claims off); W4 the focus-order gate (cost
+    only, no behaviour to observe); W5 real key events (offscreen nothing
+    takes keyboard focus: the release is tested through the panel's
+    function).
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)

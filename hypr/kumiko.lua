@@ -344,7 +344,7 @@ function K.off()
 end
 function K.leaving(seconds, token)
   local s = tonumber(seconds)
-  if not s or s < 1 or s > 30 then s = 6 end
+  if not s or s < 1 or s > 30 then s = 20 end
   token = tostring(token or "")
   if not token:match("^%d+$") then return false end
   local path = K.leaving_path()

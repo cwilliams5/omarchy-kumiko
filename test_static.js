@@ -15,8 +15,8 @@ for (const file of files) {
     // itself; the marketplace reviewer blocks them). Omarchy's NumberField is
     // an editable SpinBox with a TextInput inside.
     assert.ok(!/\b(TextField|TextInput|TextEdit|TextArea|NumberField|SpinBox)\s*\{/.test(code), `${file}:${i + 1}: a native text input (use NameField or Stepper)`);
-    // R14: commands are argv, never a shell.
-    assert.ok(!/["']sh["']\s*,\s*["']-c["']/.test(code), `${file}:${i + 1}: sh -c (commands are argv)`);
+    // R14: commands are argv, never a shell (sh, bash, dash, zsh, ksh, fish, with -c).
+    assert.ok(!/["'](?:[\w./-]*\/)?(?:ba|da|z|k|fi)?sh["']\s*,\s*["']-[a-z]*c["']/.test(code), `${file}:${i + 1}: a shell with -c (commands are argv)`);
     // R1/R8: Lua reaches hyprctl only through Policy.hyprctl (no "/", padded).
     assert.ok(!/["']hyprctl["']\s*,\s*["'](eval|repl|dispatch)["']/.test(code), `${file}:${i + 1}: Lua to hyprctl not through Policy.hyprctl`);
   });

@@ -116,6 +116,25 @@ two mutations whose catching checks are far apart can share a run).
 | A held key's repeats count as presses | SettingsPanel.qml `freshPress` | "held x (slow repeats)" |
 | Enter on Delete pattern skips the check | SettingsPanel.qml `activate` | "held Enter on Delete pattern" |
 
+## Round 5
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| `origin()` counts the same home twice | WorkspaceModel.js `origin` | test_workspace_model.js |
+| `origin()` takes an id past a workspace's | WorkspaceModel.js `origin` | test_workspace_model.js |
+| A `bash -c` / `/bin/sh -lc` call in QML | any QML | test_static.js |
+| The module's default wait back to 6 s | hypr/kumiko.lua `K.leaving` | layouts.test.lua |
+| uninstall takes a block with no end line | uninstall.sh | tests/install.sh |
+| Synced before the settings were read | PatternEngine.qml `syncState` | "unreadable at start: nothing sent" |
+| A double-click deletes | SettingsPanel.qml `pressDelete` | "a double-click on Delete pattern" |
+| Openings before the desktop entries are read | PatternEngine.qml `startNext` | "before the desktop entries are read" |
+| A workspace passed through counts as a visit | PatternEngine.qml `event` | "passed through: not a visit" |
+| Missing places left out of the end message | PatternEngine.qml `finish` | "an app no longer installed" |
+| A reload never reaches `reloaded()` | Workspaces.qml `luaProbe` | "a reload mid-opening" |
+| Claims not sent again after a reload | PatternEngine.qml `reloaded` | "a reload mid-opening" |
+
 Not covered yet: the icon HoverHandler (offscreen can't hover; the harness
-sets `pointerIcon` itself). A second widget instance is covered since round
-4, though offscreen both act as the notifier.
+sets `pointerIcon` itself) and real key events (offscreen nothing takes
+keyboard focus: the key release goes through the panel's function). A
+second widget instance is covered since round 4, though offscreen both act
+as the notifier.

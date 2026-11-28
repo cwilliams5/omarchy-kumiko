@@ -57,6 +57,12 @@ t "refuses to replace a kumiko.lua that isn't its link" "refused" "$r"
 t "and leaves hyprland.lua alone" "$before" "$(hash "$T/h/hyprland.lua")"
 run "$here/uninstall.sh"
 t "uninstall keeps a kumiko.lua that isn't its link" "my own file" "$(cat "$T/h/kumiko.lua")"
+# A block whose end line was edited away: uninstall changes nothing (removing
+# it would take everything after it) and says so.
+printf 'require("default.hypr.omarchy")\n\n-- >>> kumiko (added by install.sh)\nlocal keep = 1\nlocal after = 2\n' > "$T/h/hyprland.lua"; b3=$(hash "$T/h/hyprland.lua")
+if run "$here/uninstall.sh"; then r=removed; else r=refused; fi
+t "uninstall refuses a block with no end line" "refused" "$r"
+t "and hyprland.lua is untouched" "$b3" "$(hash "$T/h/hyprland.lua")"
 printf 'local x = 1\n' > "$T/h/hyprland.lua"; rm -f "$T/h/kumiko.lua"
 if run "$here/install.sh"; then r=installed; else r=refused; fi
 t "refuses a config that isn't Omarchy's" "refused" "$r"

@@ -377,12 +377,19 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   and held places go at once; the keep rules and names only when the last
   Kumiko widget in the shell goes (`Live.js`, a count every bar's widget
   shares), so a monitor's bar going leaves them to the other. Without the
-  Lua module they go off then; with it the module decides 6 s later
-  (`kumiko.leaving(6, token)`): only if `kumiko-alive` still holds the
+  Lua module they go off then; with it the module decides 20 s later
+  (`kumiko.leaving(20, token)`; longer than a shell restart on a large bar):
+  only if `kumiko-alive` still holds the
   leaving run's token (each run of Kumiko writes its own when its first
   widget starts), so a shell restart or a plugin reload costs one eval and
   undoes nothing. The notice is kept in `kumiko-leaving`, so a config reload
-  during the wait takes it up again at the module's load. Held places last
+  during the wait takes it up again at the module's load. A widget gone
+  before its module probe answered takes the no-module path (right for a
+  turn-off; a restart then costs one more eval). Nothing is synced until
+  the user's settings were read (a file broken at start leaves Kumiko on
+  defaults). Renames of workspaces that already exist go separately
+  (`Workspaces.applyNames`) and aren't taken back: a given name stays until
+  its workspace closes. Held places last
   the claims' time (`claimLife`, passed to `kumiko.reserve`), checked at the
   workspace's next layout after it: one clock per opening.
   `PatternModel.fill` is the one answer to which window fills which place

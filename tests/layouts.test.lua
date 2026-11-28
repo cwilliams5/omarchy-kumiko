@@ -105,7 +105,7 @@ clock = 5007
 check("at load after its time: decided at once", K.resume_leaving() and #rules == 3 and rules[1].enabled == false and read(keep_file) == "" and read(leaving_file) == nil)
 check("no notice: nothing at load", K.resume_leaving() == false)
 check("a token that isn't digits: refused", K.leaving(6, "4) os.exit(1) --") == false and read(leaving_file) == nil)
-check("a leaving time out of range: the default", (function() timers = {}; K.leaving(999, "1"); return timers[1].opts.timeout == 6000 end)())
+check("a leaving time out of range: the default", (function() timers = {}; K.leaving(999, "1"); return timers[1].opts.timeout == 20000 end)())
 os.remove(leaving_file)
 K.now = real_now0
 write(keep_file, keep_text); write(names_file, names_text)

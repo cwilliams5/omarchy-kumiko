@@ -73,7 +73,7 @@ command for it.
 settings) turns Kumiko off and brings Omarchy's own workspace widget back.
 (Dragging the widget off the bar removes it without bringing the stock one
 back.) Kumiko takes back the window rules and names it added (keep here,
-and an opening's; with the optional module, about six seconds later, so a
+and an opening's; with the optional module, about 20 seconds later, so a
 shell restart doesn't undo and redo them; with two monitors, once it's gone
 from both bars), and Omarchy's layout settings stay as they are. Without the optional module, Kumiko gives Hyprland its names and
 keep rules again after every Hyprland config reload; each time that empties

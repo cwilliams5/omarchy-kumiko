@@ -109,6 +109,8 @@ case \$id in
   # The same app in two places (Q4): the second start opens 2 s after the first.
   test-twice) mkdir "$dir/twice.first" 2>/dev/null || sleep 2
     "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id test-twice --title twice-\$\$ -e sh -c 'sleep 36000'\")" >/dev/null ;;
+  # Slow to open its first window (a big app at login): 4 s after the start.
+  test-late) ( sleep 4; "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id test-late --title launched-late -e sh -c 'sleep 36000'\")" >/dev/null ) & ;;
   test-[a-z]*) "$dir/bin/hyprctl" dispatch "hl.dsp.exec_cmd(\"foot --app-id \$id --title launched-\${id#test-} -e sh -c 'sleep 36000'\")" >/dev/null ;;
 esac
 STANDIN
@@ -116,7 +118,7 @@ chmod +x "$dir/bin/"*
 : > "$dir/calls.txt"
 # Test apps, installed in the scratch HOME (the widget's DesktopEntries).
 mkdir -p "$nested_home/.local/share/applications"
-for app in alpha beta gamma solo ghost delta twice void slowtwin; do
+for app in alpha beta gamma solo ghost delta twice void slowtwin late gate pass; do
   printf '[Desktop Entry]\nType=Application\nName=Test %s\nExec=true\nIcon=utilities-terminal\n' "$app" > "$nested_home/.local/share/applications/test-$app.desktop"
 done
 
@@ -307,6 +309,8 @@ ShellRoot {
     // A config reload as the widget sees it when Kumiko's Lua module isn't
     // loaded (the nested Hyprland always has it).
     function reloadedWithoutModule(): string { w.patternEngine.reloaded(false); return "reloaded" }
+    // As if the desktop entries weren't read yet (at login, for a moment).
+    function setAppsKnown(on: bool): bool { w.patternEngine.appsKnown = on; return w.patternEngine.appsKnown }
     // R5: a bar that isn't the notifier when it starts (the other monitor's
     // is), then becomes it.
     function loadAsSecondBar(): string { widgetLoader.active = true; w.patternEngine.notifier = false; return "loaded" }
@@ -331,7 +335,7 @@ EOF
 # --- the widget
 export HOME=$nested_home XDG_CONFIG_HOME=$nested_home/.config XDG_STATE_HOME=$nested_home/.local/state XDG_CACHE_HOME=$nested_home/.cache XDG_DATA_HOME=$nested_home/.local/share
 # An opening waits 8 s for its apps here (30 s for real): the deadline paths in reach.
-export KUMIKO_CLAIM_SECONDS=8
+export KUMIKO_CLAIM_SECONDS=8 KUMIKO_LEAVING_SECONDS=6
 # A settings file from the start, empty: the defaults.
 mkdir -p "$nested_home/.config/omarchy"; echo '{}' > "$nested_home/.config/omarchy/kumiko.json"
 export HYPRLAND_INSTANCE_SIGNATURE=$nested_sig PATH="$dir/bin:$PATH" QT_QPA_PLATFORM=offscreen
@@ -883,6 +887,7 @@ check "E6: rename refuses a taken name" "false|There's already a pattern with th
 check "E6: rename" "true|" "$(ipc panelRename Duo Pair)"; settle
 check "E6: the pattern has its new name, and its workspace's assignment followed" "-|Pair" "$(pat patterns.Duo)|$(pat assign.10)"
 check "E6: delete asks first" "false|Solo" "$(ipc panelDelete Solo)"
+sleep 0.5
 check "E6: and deletes on the second press" "true|" "$(ipc panelDelete Solo)"; settle
 check "E6: Solo is gone" "-" "$(pat patterns.Solo)"
 # A one-window app (E4): "start another" can't, so it's moved here, you're
@@ -919,7 +924,7 @@ check "P13: openAssigned with no pattern says so" "this workspace has no pattern
 qs ipc -p "$dir/cfg" call kumiko saveAssigned >/dev/null 2>&1; waitidle; settle 1
 check "P13: saveAssigned with no pattern: one named after the workspace, assigned to it" "Workspace 6|yes" "$(pat assign.6)|$(jq -r 'if .patterns["Workspace 6"].places | length > 0 then "yes" else "no" end' "$cfgfile")"
 check "P13: openAssigned opens it" "opening Workspace 6" "$(qs ipc -p "$dir/cfg" call kumiko openAssigned 2>/dev/null)"; waitidle
-check "P13: a pattern's page shows the command for a key" yes "$(ipc panelGo 'pattern:Workspace 6' >/dev/null; [[ $(ipc panelHelpText) == *"openPattern Workspace 6"* ]] && echo yes || echo no)"
+check "P13: a pattern's page shows the command for a key" yes "$(ipc panelGo 'pattern:Workspace 6' >/dev/null; [[ $(ipc panelHelpText) == *'openPattern "Workspace 6"'* ]] && echo yes || echo no)"
 check "E7: patterns reported no error" "" "$(engine .lastError)"
 ipc readd >/dev/null; settle 1.5
 check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"
@@ -1310,6 +1315,76 @@ check "held Enter on Delete pattern: armed, not deleted" "Held|yes" "$armed|$(jq
 ipc panelActivate >/dev/null; settle 1
 check "a click confirms it (clicks don't repeat)" null "$(jq -r '.patterns.Held' "$cfgfile")"
 ipc panelBack >/dev/null; ipc panelBack >/dev/null
+
+# --- Round 5
+# A kumiko.json Kumiko can't read when it starts (a typo, then a restart or
+# login): it runs on defaults but changes nothing in Hyprland, and once the
+# file is fixed there's nothing to redo.
+editcfg '.patterns.Keeper = {"opens": "manual", "places": [{"app": "test-beta", "class": "test-beta", "keep": "quiet"}]} | .assign = {"5": "Keeper"} | .names["16"] = "Spare"'; settle 1
+good=$(cat "$cfgfile"); keep_rec=$(cat "$rt/kumiko-keep"); names_rec=$(cat "$rt/kumiko-names")
+ipc unload >/dev/null; sleep 0.3; printf '{ "names": ' > "$cfgfile"; sleep 0.3
+mark=$(wc -l < "$dir/calls.txt")
+ipc load >/dev/null; settle 3
+check "unreadable at start: nothing sent, the records as they were" "0|yes" "$(since "$mark" | grep -cE '^hyprctl eval')|$([[ $(cat "$rt/kumiko-keep") == "$keep_rec" && $(cat "$rt/kumiko-names") == "$names_rec" && -n $keep_rec ]] && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-beta kept5d
+check "and the keep rule still holds" 5 "$(wsof kept5d)"
+printf '%s\n' "$good" > "$cfgfile"; settle 2
+check "fixed: read, and nothing to send" "|0" "$(st | jq -r .settingsProblem)|$(since "$mark" | grep -cE '^hyprctl eval')"
+editcfg 'del(.assign) | del(.patterns.Keeper) | del(.names["16"])'
+
+# Openings wait for the desktop entries (at login they come a moment after
+# the shell): nothing starts before, and the opening runs once they're read.
+editcfg '.patterns.Gate = {"opens": "manual", "places": [{"app": "test-gate", "class": "test-gate"}]}'
+ipc setAppsKnown false >/dev/null
+ipc openPattern Gate >/dev/null; settle 1.5
+check "before the desktop entries are read: nothing started" 0 "$(grep -c 'gtk-launch test-gate.desktop' "$dir/calls.txt")"
+ipc setAppsKnown true >/dev/null; waitidle; settle
+check "once they are: the opening runs" 1 "$(grep -c 'gtk-launch test-gate.desktop' "$dir/calls.txt")"
+
+# An app whose desktop entry is gone: an opening by hand says it didn't open
+# (never "ready", never silence).
+editcfg '.patterns.Gone = {"opens": "manual", "places": [{"app": "test-uninstalled", "class": "test-uninstalled"}]}'
+mark=$(wc -l < "$dir/calls.txt")
+ipc openPattern Gone >/dev/null; waitidle; settle
+check "an app no longer installed: the display names it" "yes|0" "$(since "$mark" | grep 'osd show' | grep -q "test-uninstalled didn't open" && echo yes || echo no)|$(since "$mark" | grep 'osd show' | grep -c 'is ready')"
+
+# A double-click on Delete pattern is one gesture: it arms, and doesn't
+# delete; a click a moment later does.
+editcfg '.patterns.Dbl = {"opens": "manual", "places": []}'
+ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
+ipc panelGo patterns >/dev/null; ipc panelCursor pattern:Dbl >/dev/null; ipc panelActivate >/dev/null; settle
+ipc panelCursor delete:Dbl >/dev/null
+ipc panelActivate >/dev/null; ipc panelActivate >/dev/null; settle 1
+check "a double-click on Delete pattern: armed, not deleted" yes "$(jq -r 'if .patterns.Dbl then "yes" else "no" end' "$cfgfile")"
+ipc panelActivate >/dev/null; settle 1
+check "a click a moment later deletes it" null "$(jq -r '.patterns.Dbl' "$cfgfile")"
+ipc panelBack >/dev/null; ipc panelBack >/dev/null
+
+# A config reload while an opening waits for a slow app (Hyprland drops the
+# rules Kumiko added): the widget hears it (Hyprland's event, then its probe
+# for the module) and puts the claim back, so the app still lands in its
+# place, wherever the user has gone meanwhile.
+editcfg '.patterns.Late = {"opens": "manual", "places": [{"app": "test-late", "class": "test-late"}]}'
+ndispatch 'hl.dsp.focus({ workspace = "8" })'; settle
+mark=$(wc -l < "$dir/calls.txt")
+ipc openPattern Late >/dev/null; sleep 1
+nrun hyprctl reload >/dev/null; sleep 1
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+waitidle; settle
+check "a reload mid-opening: the claim sent again after it" yes "$([[ $(since "$mark" | grep -E '^hyprctl eval' | grep -c 'kumiko-claim-8-1.*enabled = true') -ge 2 ]] && echo yes || echo no)"
+check "and the slow app lands in its place" 8 "$(wsof launched-late)"
+
+# A workspace passed through (Super+N in quick succession, the wheel) isn't
+# a visit: its pattern opens only once it stays in view.
+editcfg '.patterns.Pass = {"opens": "everyVisit", "places": [{"app": "test-pass", "class": "test-pass"}]} | .assign = {"6": "Pass"}'
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle
+nrun hyprctl dispatch 'hl.dsp.focus({ workspace = "6" })' >/dev/null; nrun hyprctl dispatch 'hl.dsp.focus({ workspace = "1" })' >/dev/null; settle 1.5
+check "passed through: not a visit" 0 "$(grep -c 'gtk-launch test-pass.desktop' "$dir/calls.txt")"
+ndispatch 'hl.dsp.focus({ workspace = "6" })'; settle 1; waitidle; settle
+check "stayed in view: its pattern opened" 1 "$(grep -c 'gtk-launch test-pass.desktop' "$dir/calls.txt")"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+editcfg 'del(.assign) | del(.patterns.Gate) | del(.patterns.Gone) | del(.patterns.Late) | del(.patterns.Pass)'
 
 # A window opening (and closing) on one workspace makes its own icon and
 # nothing else: the chips aren't made again (round 3: every window event

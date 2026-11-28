@@ -86,6 +86,8 @@ assert.equal([...policy.icon('special:notes')].length, 1);
 assert.equal(policy.origin(['omarchy-minimized-from-3']), 3);
 assert.equal(policy.origin(['omarchy-minimized-from-3', 'omarchy-minimized-from-4']), 0);
 assert.equal(policy.origin(['omarchy-minimized-from-0', 'other']), 0);
+assert.equal(policy.origin(['omarchy-minimized-from-3', 'omarchy-minimized-from-3']), 3, 'the same home twice is one home');
+assert.equal(policy.origin(['omarchy-minimized-from-2147483648']), 0, 'past a workspace id: none');
 assert.equal(policy.safeTooltip('<img src="https://example.invalid">&'), '&lt;img src="https://example.invalid"&gt;&amp;');
 assert.equal(policy.safeTooltip(policy.label(ws(-42, 'special:<b>notes</b>'), 0)), '&lt;b&gt;notes&lt;/b&gt;');
 

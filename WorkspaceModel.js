@@ -514,7 +514,7 @@ function reserveCall(workspaceId, classes, seconds) {
 // The last widget leaving, with its run's token (digits only, Live.js).
 function leavingCall(seconds, token) {
   var s = Math.floor(Number(seconds))
-  if (!(s >= 1 && s <= 30)) s = 6
+  if (!(s >= 1 && s <= 30)) s = 20
   var t = String(token === undefined || token === null ? "" : token)
   if (!/^[0-9]{1,24}$/.test(t)) return ""
   return "if kumiko and kumiko.leaving then kumiko.leaving(" + s + ", " + luaQuote(t) + ") end"
