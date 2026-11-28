@@ -15,8 +15,8 @@ In development, **installed and in daily use on Cody's bar** (since
 layout button and menu, Grid/Columns/Rows, patterns, the settings panel, all
 passed by his manual tests (2026-11-25). The strict review is done (five
 rounds; the last two found no critical or high, and every planted mutation
-is killed). **Next:** measuring cost (F2), then the README and `go-public`
-(`docs/PLAN.md`). The repo is private; the marketplace comes after.
+is killed), and its cost measured (no process at idle, the dGPU asleep).
+**Next:** the README, then `go-public` (`docs/PLAN.md`). The repo is private; the marketplace comes after.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
 `lua tests/layouts.test.lua` (156), `tests/install.sh` (25),
@@ -404,7 +404,8 @@ No Python, no polling.
   are ScriptModels keyed by workspace and window, so a window event makes
   only its own icon; app lookups are cached per window (the PID fallback
   pass over unmatched windows isn't). The focus order is read only for a
-  setting that uses it. F2 measures this.
+  setting that uses it. Measured on the real bar (2026-11-27, two minutes
+  of normal use): no process started, no icon made, the dGPU never woke.
 
 ## Platform facts this depends on (re-check after updates)
 

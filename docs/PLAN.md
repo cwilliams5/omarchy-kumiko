@@ -12,12 +12,19 @@ Built and in daily use on Cody's bar: names, icons, the layout button and
 menu, Grid/Columns/Rows (optional Lua module), patterns, the settings panel.
 Cody's manual tests passed (2026-11-25). Strict review (F1) done in five
 rounds: rounds 4 and 5 found no critical or high, and every planted
-mutation is killed (`tests/mutations.md`).
+mutation is killed (`tests/mutations.md`). Cost measured (F2): idle, no
+process and no dGPU wake.
 
 ## Open
 
-- [ ] **F2: cost.** Measure idle and per-event cost on the real bar; the
-  dGPU stays asleep.
+- [x] **F2: cost** (2026-11-27, the deployed build, 2 minutes of Cody's
+  normal use): the dGPU stayed suspended (0 ms active; the shell holds no
+  NVIDIA device), Kumiko started no process (the shell's only `hyprctl`
+  calls were Omarchy's keyboard-layout widget's `devices`) and made no icon;
+  the whole shell, every plugin, used 1.2% of one core (an upper bound).
+  Per event: a workspace switch starts no process and sends no eval, and
+  focus changes make no icon (widget tests); the PID fallback pass is about
+  1 ms per window event (node, 5 windows by 141 entries).
 - [ ] **Release prep**, then the `go-public` skill:
   - README: a showcase (its own session with Cody): an overview of names,
     icons and the layout button, screenshots; `preview.png` is still
