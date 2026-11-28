@@ -917,7 +917,8 @@ and should have been). Setting names are his drafts, "not golden tablets".
     one new script, `Live.js` (two shared variables: the count and the
     token, which nothing existing could carry: each widget only knows
     itself); the module +40 lines (the notice file, its resume at load).
-    Tests +244 -69. Node/Lua mutations of the round: 14/14 killed.
+    Tests +244 -69. Mutations of the round (`tests/mutations.md`): node/Lua
+    14/14 killed, widget 7/7 killed (four runs, two each; baseline 345/345).
   - Accepted (with reasons): S4-L3 held places after a crash end at the next
     layout (a crash mid-opening, then no window event there); S4-L4 an
     unplug mid-opening (rare; the opening ends at its deadline); S4-L5 a
@@ -961,6 +962,8 @@ and should have been). Setting names are his drafts, "not golden tablets".
   (`docs/research/`). Named Kumiko (Shoji mark, Matcha palette). Repo created
   private with Konospaces' full history; rename sweep done. Next: A1.
 - 2026-11-24: A1 done (see A1's note). Next: A2.
+- 2026-11-27: Strict review round 4: no critical or high; area A (Kumiko's Hyprland state) failed a fourth time, consolidated with Cody's go (`syncState`, the last widget's teardown via `Live.js`, token + `kumiko-leaving`); R44-R54 done, mutations 21/21 killed, widget 345. Not deployed. Next: deploy (shell restart + hyprctl reload), round 5 on the consolidation, F2.
+- 2026-11-27: Rounds 2-3 and redesigns C, B, A (revised) done (see F1).
 - 2026-11-26: Strict review round 1: R1-R23 fixed or documented (R22 partly; R11's stricter learning is a question for Cody). All suites pass (widget 290+). Next: round 2 with fresh reviewers.
 - 2026-11-25: P14 done (a shorter settings panel: set-and-forget groups behind summary rows; cd018d3, deployed). Phase P complete. Next: F.
 - 2026-11-25: Cody's manual tests of phase P all passed ("This thing is working so great"). Next: F.
