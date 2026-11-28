@@ -1,4 +1,4 @@
-// Patterns (phase E, docs/PATTERNS.md): pure decisions, node-testable. The
+// Patterns (docs/PATTERNS.md): pure decisions, node-testable. The
 // pattern engine in Workspaces.qml gathers the facts and sends what
 // WorkspaceModel.js builds.
 
@@ -8,7 +8,7 @@ function kumikoKind(layout) {
   return match ? match[1] : ""
 }
 
-// D5's lines ("<ws>\t<kind>\t<axis>\t<w,...>") → { axis: [numbers] } for one
+// The sizes file's lines ("<ws>\t<kind>\t<axis>\t<w,...>") → { axis: [numbers] } for one
 // workspace and kind. Lines that don't fit are skipped.
 function weightsFromLines(text, workspaceId, kind) {
   var out = {}
@@ -91,8 +91,10 @@ function plan(pattern, windows, workspaceId, oneWindow) {
     var neverSingle = never.indexOf(place["class"]) !== -1
     var single = singles.indexOf(place["class"]) !== -1 && !neverSingle
     var other = pick(all, place["class"], used, function(w) { return (w.workspace !== workspaceId && w.workspace >= 1) || w.minimized === true })
-    if (other && (mode === "bring" || (mode === "new" && (single || !place.app)))) steps[j] = { place: j, action: "bring", address: other.address }
-    else if (other && mode === "leave") steps[j] = { place: j, action: "elsewhere", address: other.address }
+    // "Start another" moves only an app that can't have a second window; one
+    // with nothing to start (no desktop entry) is left where it is.
+    if (other && (mode === "bring" || (mode === "new" && single))) steps[j] = { place: j, action: "bring", address: other.address }
+    else if (other && (mode === "leave" || !place.app)) steps[j] = { place: j, action: "elsewhere", address: other.address }
     else if (other && detect && !neverSingle) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"], probe: other.address }
     else if (other) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"] }
     else if (place.app) steps[j] = { place: j, action: "launch", app: place.app, "class": place["class"] }
@@ -180,17 +182,14 @@ function at(list, x, y) {
   return best
 }
 
-// How an app is treated (P11): "one" (the user's always list), "several"
+// How an app is treated: "one" (the user's always list), "several"
 // (never), "auto" (Kumiko decides; `learned` says if it has).
 function oneWindowMode(cls, settings) {
   if ((settings.oneWindowNever || []).indexOf(cls) !== -1) return "several"
   if ((settings.oneWindowAlways || []).indexOf(cls) !== -1) return "one"
   return "auto"
 }
-// The three lists after setting an app's mode: { oneWindowAlways,
-// oneWindowNever, oneWindowApps }. Choosing one or several drops it from
-// the learned list; auto keeps what was learned.
-// How an app is treated (P11) as edits: one window (the always list), several
+// How an app is treated as edits: one window (the always list), several
 // (the never list) or Kumiko decides ("auto": on neither; what it learned
 // stays). Setting one or several forgets what was learned.
 function oneWindowEdits(cls, mode) {
@@ -201,7 +200,7 @@ function oneWindowEdits(cls, mode) {
 }
 
 // Whether an automatic opening goes ahead on a workspace with these windows
-// on it ([{ class }]): "" if so, else why not (P6, the pattern's ifNotEmpty).
+// on it ([{ class }]): "" if so, else why not (the pattern's ifNotEmpty).
 // An opening asked for by hand always goes ahead.
 function skipReason(pattern, here) {
   var list = here || []
@@ -214,7 +213,7 @@ function skipReason(pattern, here) {
   return ""
 }
 
-// "Keep here" (E5): one rule per kept place of each assigned pattern:
+// "Keep here": one rule per kept place of each assigned pattern:
 // [{ name, cls, workspace, silent }]. Names kumiko-keep-<workspace>-<place>.
 // `guests` ({ currentId: homeId }, Omarchy's merged file): while a monitor is
 // unplugged, its workspaces sit on another under borrowed numbers. A number a
@@ -318,4 +317,3 @@ function parseRules(text) {
   }
   return { names: names, times: times }
 }
-function parseRuleNames(text) { return parseRules(text).names }

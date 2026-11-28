@@ -25,7 +25,8 @@ places; in Hyprland's, a few swaps put them there at the end); an app already
 open on another workspace gets a fresh window (or is moved, or left: your
 choice), except apps that only ever have one window, like Signal, which are
 moved; Kumiko learns which those are (started again, they only raise the
-window they have). Nothing is ever closed, and nothing is
+window they have). A window Kumiko has nothing to start for (no app entry: a
+game, an AppImage, something started from a terminal) is left where it is. Nothing is ever closed, and nothing is
 taken from another workspace unless the pattern asks; a window of yours in
 one of the pattern's places gives way to it, on the same workspace. An app
 can also be kept on its pattern's workspace: its new windows open there.
@@ -71,10 +72,10 @@ command for it.
 `omarchy plugin disable io.github.cwilliams5.kumiko` (or Omarchy's plugin
 settings) turns Kumiko off and brings Omarchy's own workspace widget back.
 (Dragging the widget off the bar removes it without bringing the stock one
-back.) Kumiko takes back the window rules it added (keep here, and an
-opening's; with the optional module, about six seconds later, so a shell
-restart doesn't undo and redo them), and Omarchy's layout settings stay as
-they are. Without the optional module, Kumiko gives Hyprland its names and
+back.) Kumiko takes back the window rules and names it added (keep here,
+and an opening's; with the optional module, about six seconds later, so a
+shell restart doesn't undo and redo them; with two monitors, once it's gone
+from both bars), and Omarchy's layout settings stay as they are. Without the optional module, Kumiko gives Hyprland its names and
 keep rules again after every Hyprland config reload; each time that empties
 `hyprctl configerrors` (an eval does), so a check of the config's errors
 made a second later reads clean: install the module to avoid it. What lingers:

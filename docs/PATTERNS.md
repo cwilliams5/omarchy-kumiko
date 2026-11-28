@@ -125,7 +125,9 @@ E1-E7 has the details):
   again, the app raised the window it has and no new one came; it moves the
   open one and brings you back if it pulled you away) and remembers them
   (`oneWindowApps`). An app that's only slow to open a second window raised
-  nothing, so it's neither moved nor learned (Cody, 2026-11-26).
+  nothing, so it's neither moved nor learned (Cody, 2026-11-26). A place
+  with nothing to start (no desktop entry at capture: a game, an AppImage, a
+  terminal-started window) whose window is open elsewhere is left there.
 - **Claims for every app a pattern starts**, not only single-process ones.
   Omarchy starts apps in a uwsm scope, so a rule tied to the launch's process
   can't follow them; a short-lived rule by class does.

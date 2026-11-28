@@ -16,7 +16,7 @@ BarWidget {
   readonly property real iconSize: Style.space(settingsStore.settings.iconSize)
   readonly property real iconSpacing: Style.space(settingsStore.settings.iconSpacing)
   readonly property bool iconClickFocusesWindow: settingsStore.settings.iconClickFocusesWindow
-  // Special workspace chips (U4, U7): "both" (glyph and icons), "icons", "none".
+  // Special workspace chips: "both" (glyph and icons), "icons", "none".
   readonly property string specialWorkspaces: settingsStore.settings.specialWorkspaces
   readonly property bool showSpecialWorkspaces: specialWorkspaces !== "none"
   readonly property bool layoutButtonRight: settingsStore.settings.layoutButtonSide === "right"
@@ -28,7 +28,7 @@ BarWidget {
   readonly property string settingsPath: settingsStore.path
   // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
   // in the bar entry, which Omarchy deletes when the widget is removed.
-  // U7: what each workspace shows, and how.
+  // What each workspace shows, and how.
   readonly property string chipShows: settingsStore.settings.chipShows
   readonly property bool textMode: settingsStore.settings.windowsAs === "names"
   readonly property bool noIconsMode: chipShows === "name"
@@ -84,7 +84,7 @@ BarWidget {
   }
   function originOf(window) { return Policy.origin((window.lastIpcObject || {}).tags || []) }
 
-  // --- Icon order (U7). Launch order: Hyprland lists windows as they open.
+  // --- Icon order. Launch order: Hyprland lists windows as they open.
   // Focus order: most recent first, from Hyprland's activewindowv2 events;
   // a window not focused since Kumiko started ranks after those that were,
   // by Hyprland's own focus history.
@@ -121,7 +121,7 @@ BarWidget {
     })
     return Policy.shownWindows(entries, settingsStore.settings, viewed)
   }
-  // C3: the layout of the workspace in view, from Omarchy's mode files
+  // The layout of the workspace in view, from Omarchy's mode files
   // (read here, no process) and Hyprland's workspace list (Quickshell's
   // lastIpcObject: no eval, which would empty `hyprctl configerrors`).
   // Policy.layoutFrom has the rules.
@@ -177,7 +177,7 @@ BarWidget {
     notifier: root.monitorName !== "" && root.monitorName === Hyprland.monitors.values.map(function(m) { return m.name }).sort()[0]
   }
   ApplicationResolver { id: applications }
-  // Patterns (phase E): saving, opening, keep-here rules, first visits.
+  // Patterns: saving, opening, keep-here rules, first visits.
   PatternEngine { id: patternEngine; host: root; notifier: settingsStore.notifier }
   readonly property alias patternEngine: patternEngine
   readonly property var patternNames: Object.keys(settingsStore.settings.patterns || {}).sort(function(a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1 })
@@ -195,7 +195,7 @@ BarWidget {
     if (activeSpecial || activeWorkspaceId <= 0) return false
     return patternEngine.open(name, activeWorkspaceId)
   }
-  // P13, hooks for keys of the user's own (Kumiko binds none): the pattern
+  // Hooks for keys of the user's own (Kumiko binds none): the pattern
   // of the workspace in view, opened; and the workspace in view saved into
   // its pattern, or, with none, into a new one named after the workspace
   // and assigned to it.
@@ -216,7 +216,7 @@ BarWidget {
     var id = activeWorkspaceId
     return patternEngine.capture(name, id, function() { root.assignPattern(id, name) })
   }
-  // E6: assigning, the per-pattern choices, deleting: saved like any setting.
+  // Assigning, the per-pattern choices, deleting: saved like any setting.
   // Each saves the one thing it changes (Settings.applyEdits).
   function assignPattern(workspaceId, name) {
     var path = ["assign", String(workspaceId)]
@@ -227,7 +227,7 @@ BarWidget {
     if (!settingsStore.settings.patterns[name]) return false
     return settingsStore.save([{ set: ["patterns", name].concat(path), value: value }])
   }
-  // P11: how an app is treated (one window, several, or Kumiko decides);
+  // How an app is treated (one window, several, or Kumiko decides);
   // forgetting what Kumiko learned about it.
   function setOneWindowMode(cls, mode) { return settingsStore.save(Patterns.oneWindowEdits(cls, mode)) }
   function forgetOneWindow(cls) { return settingsStore.save([{ drop: ["oneWindowApps"], value: cls }]) }
@@ -285,7 +285,7 @@ BarWidget {
     return settingsStore.save(change)
   }
   function openSettings(anchor) { settingsPanel.toggle(anchor) }
-  // B3: a workspace's name from the settings panel; "" removes it.
+  // A workspace's name from the settings panel; "" removes it.
   function saveName(id, name) {
     var path = ["names", String(id)]
     return settingsStore.save([name ? { set: path, value: name } : { remove: path }])
@@ -299,14 +299,18 @@ BarWidget {
     editorProcess.command = ["omarchy", "launch", "config", "editor", settingsStore.path]
     editorProcess.running = true
   }
-  // U6: a click on an app icon, with iconClickFocusesWindow on.
+  // A click on an app icon, with iconClickFocusesWindow on.
   function focusWindow(window) {
     if (window) dispatch(Policy.focusWindow(window.address, activeSpecial))
   }
-  // The next value of a choice (or a flipped switch), worked out from the
-  // file as it is when saving.
-  function cycleSetting(key) {
-    return settingsStore.save(function(current) { return [{ set: [key], value: SettingsModel.nextValue(key, current[key]) }] })
+  // A choice moved along `values` (or a switch flipped: [false, true]),
+  // worked out from the file as it is when saving, not from what the panel
+  // last showed.
+  function stepSetting(key, values, step) {
+    return settingsStore.save(function(current) {
+      var index = values.indexOf(current[key])
+      return [{ set: [key], value: values[(index + step + values.length) % values.length] }]
+    })
   }
   // Runs one command (argv, never a shell string) under a deadline, and
   // `after` (argv) once it has succeeded; a click while the last one is still
@@ -348,7 +352,7 @@ BarWidget {
   function restoreWindow(window) {
     dispatch(Policy.restoreWindow(window.address, activeWorkspaceId, activeSpecial))
   }
-  // U7: a minimized window's icon on its home workspace brings it back there.
+  // A minimized window's icon on its home workspace brings it back there.
   function restoreWindowTo(window, workspaceId) {
     dispatch(Policy.restoreWindow(window.address, workspaceId, activeSpecial))
   }
@@ -379,7 +383,7 @@ BarWidget {
         luaProbe.tries = 0
         if (loaded !== null) root.luaLayouts = loaded
         root.luaProbed = true
-        if (luaProbe.afterReload) { luaProbe.afterReload = false; patternEngine.reloaded(root.luaLayouts); root.namesReloaded(root.luaLayouts) }
+        if (luaProbe.afterReload) { luaProbe.afterReload = false; patternEngine.reloaded(root.luaLayouts) }
       }
     }
   }
@@ -525,7 +529,7 @@ BarWidget {
   }
   Process { id: editorProcess }
 
-  // --- Names (B1): Hyprland's own workspace names, from kumiko.json. One bar
+  // --- Names: Hyprland's own workspace names, from kumiko.json. One bar
   // applies them (the notifying one), at start, when a workspace is created
   // (Hyprland forgets a name with its workspace), after a config reload, and
   // when the names change. `appliedNames` is what Kumiko set, so a name it
@@ -562,7 +566,9 @@ BarWidget {
   function applyNames() {
     if (!settingsStore.notifier) return
     if (renameProcess.running) { renameProcess.again = true; return }
-    syncNameRules()
+    // The names as `default_name` rules, so a workspace is born with its name
+    // (sent with the keep rules, when they differ from their record).
+    patternEngine.syncState(false)
     var list = Policy.renames(workspaceSnapshot, wantedNames, appliedNames, guests)
     // A name no longer wanted is put back in this pass, or its workspace is
     // gone and the name with it: what Kumiko has set is now just the wanted.
@@ -577,36 +583,6 @@ BarWidget {
     renameProcess.running = true
   }
   Timer { id: namesTimer; interval: 60; onTriggered: root.applyNames() }
-  // The names as `default_name` workspace rules, so a workspace is born with
-  // its name (Policy.namesFile). Sent only when they differ from the record
-  // in kumiko-names, which Kumiko's Lua module re-adds at each config load;
-  // after a reload without the module they're sent again (`namesLost`).
-  readonly property string runtimeDir: patternEngine.instanceDir
-  property bool namesLost: false
-  FileView { id: namesCheck; blockAllReads: true; printErrors: false }
-  FileView { id: namesRecord; path: root.runtimeDir ? root.runtimeDir + "/kumiko-names" : ""; printErrors: false }
-  function syncNameRules() {
-    var record = Policy.namesFile(wantedNames)
-    var current = ""
-    if (runtimeDir) { namesCheck.path = runtimeDir + "/kumiko-names"; namesCheck.reload(); current = namesCheck.text() }
-    if (!namesLost && current === record) return
-    var lua = Policy.nameRules(wantedNames, namesLost ? {} : Policy.parseNamesFile(current))
-    namesLost = false
-    var argv = Policy.hyprctl("eval", lua)
-    if (argv.length) Quickshell.execDetached(["timeout", "5"].concat(argv))
-    if (runtimeDir) namesRecord.setText(record)
-  }
-  function namesReloaded(moduleLoaded) {
-    if (!moduleLoaded && Object.keys(wantedNames || {}).length) namesLost = true
-    namesTimer.restart()
-  }
-  // Turned off: the module mustn't name new workspaces at the next reload.
-  // (Names already given stay until their workspace closes.)
-  // (With Kumiko's Lua module, the module decides once the widget has left:
-  // see PatternEngine's teardown.)
-  Component.onDestruction: {
-    if (settingsStore.notifier && runtimeDir && !luaLayouts) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", runtimeDir + "/kumiko-names"])
-  }
   Process {
     id: renameProcess
     property bool again: false
@@ -660,14 +636,14 @@ BarWidget {
       if (name === "configreloaded") { root.refresh(); namesTimer.restart(); root.probeLua(true) }
       patternEngine.event(name, event ? String(event.data || "") : "")
       // A workspace's name dies with it, and Omarchy renumbers workspaces when
-      // a monitor leaves or comes back (B4): names are checked again after each.
+      // a monitor leaves or comes back: names are checked again after each.
       if (name === "createworkspacev2" || name === "renameworkspace" || name === "changeworkspaceid"
           || name === "moveworkspacev2" || name.indexOf("monitoradded") === 0 || name.indexOf("monitorremoved") === 0) namesTimer.restart()
       // A just-mapped window can reach the Wayland list before IPC metadata.
       // Moves also change minimized-origin tags; refresh identities on these
       // events rather than retaining the initial PID/class/tag snapshot.
       if (name === "openwindow" || name === "movewindowv2" || name === "closewindow") Hyprland.refreshToplevels()
-      // U7: focus order, for "most recently used" and each workspace's
+      // Focus order, for "most recently used" and each workspace's
       // active window. The event's data is the window's address.
       if (name === "activewindowv2") root.focusOrder = Policy.focusOrder(root.focusOrder, String(event.data || ""), 256)
       if (name === "closewindow") {

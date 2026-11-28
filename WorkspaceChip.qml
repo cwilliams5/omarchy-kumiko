@@ -15,7 +15,7 @@ WidgetButton {
   readonly property real indicatorOpacity: shown ? 1 : 0.5
   readonly property real naturalContentWidth: content.implicitWidth
   readonly property real naturalContentHeight: content.implicitHeight
-  // The windows to show, in order, as { window, minimized } (U7: which ones
+  // The windows to show, in order, as { window, minimized } (which ones
   // and their order come from the settings, WorkspaceModel.js shownWindows).
   readonly property var entries: hostWidget.noIconsMode ? []
     : group.minimized ? (group.windows || []).map(function(w) { return { window: w, minimized: true } })
@@ -43,7 +43,7 @@ WidgetButton {
   // widgets around) and only tells this button that it was pressed, never
   // where: a handler inside an icon never sees the click. So each icon notes
   // when the pointer is over it (hover still reaches it), and a press acts on
-  // that icon: U6 (iconClickFocusesWindow) focuses its window; a minimized
+  // that icon: with iconClickFocusesWindow on it focuses its window; a minimized
   // window's icon on its home workspace (iconsShown "all") brings it back.
   property string pointerIcon: ""
   function iconUnderPointer() {
@@ -65,7 +65,7 @@ WidgetButton {
   }
   readonly property var windows: group.windows || []
 
-  // U7: the workspace in view, highlighted (a pill, fill or outline in the
+  // The workspace in view, highlighted (a pill, fill or outline in the
   // theme's accent), and a faint fill under the pointer on the others.
   readonly property string activeStyle: hostWidget.activeStyle
   readonly property color accent: Commons.Color.accent
@@ -76,7 +76,7 @@ WidgetButton {
     anchors.fill: parent
     anchors.topMargin: chip.vertical ? 0 : inset
     anchors.bottomMargin: chip.vertical ? 0 : inset
-    // P12: the highlight reaches into the gap beside the workspace (drawn
+    // The highlight reaches into the gap beside the workspace (drawn
     // under its neighbours, so it never covers their names).
     anchors.leftMargin: chip.vertical ? inset : -chip.hostWidget.pillPadding
     anchors.rightMargin: chip.vertical ? inset : -chip.hostWidget.pillPadding
@@ -221,7 +221,7 @@ WidgetButton {
             accent: chip.accent
             paddingCompensation: windowItem.application.entryId.replace(/\.desktop$/, "") === "dev.zed.Zed" ? 1.3 : 1
           }
-          // U6: with iconClickFocusesWindow on, an icon focuses its own window
+          // With iconClickFocusesWindow on, an icon focuses its own window
           // (and so its workspace) instead of acting like the workspace. A
           // minimized window's icon on its home workspace (iconsShown "all")
           // always brings it back there.

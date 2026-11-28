@@ -51,7 +51,8 @@ else
   fi
 fi
 
-# The link. Never clobber a kumiko.lua that isn't a link to a Kumiko folder.
+# The link. A kumiko.lua that isn't a link is never touched; a link pointing
+# elsewhere (an older copy of Kumiko) is pointed here, and says so.
 if [[ -e $LINK || -L $LINK ]]; then
   [[ -L $LINK ]] || fail "$LINK exists and isn't Kumiko's link. Move it away, then run this again."
   old=$(readlink "$LINK")

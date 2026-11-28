@@ -28,7 +28,7 @@ function icon(name) {
   return ""
 }
 
-// `showNumber` (U7): a named workspace of this monitor's block shows its
+// `showNumber`: a named workspace of this monitor's block shows its
 // number first ("1 Main").
 function label(workspace, localBlock, showNumber) {
   if (workspace.name === "special:scratchpad") return "S"
@@ -41,7 +41,7 @@ function label(workspace, localBlock, showNumber) {
   return String(workspace.name || workspace.id)
 }
 
-// --- App icons (U7). Pure choices; Workspaces.qml gathers the facts.
+// --- App icons. Pure choices; Workspaces.qml gathers the facts.
 //
 // A workspace's windows as entries: { address, name (the app's), launch
 // (opening order, lower first), recent (focus order, lower more recent),
@@ -131,7 +131,7 @@ function partition(workspaces, monitorName, localBlock, activeId, monitors, slot
     var id = localBlock * 10 + n, existing = null
     for (var k = 0; k < workspaces.length; k++) if (workspaces[k].id === id) existing = workspaces[k]
     // An empty workspace doesn't exist in Hyprland yet: it shows its name
-    // from the settings (B2); Kumiko renames it when it's created.
+    // from the settings; Kumiko renames it when it's created.
     var configured = names && Object.prototype.hasOwnProperty.call(names, String(id)) ? names[String(id)] : ""
     if (!existing) regular.push({ id: id, name: configured || String(id), monitorName: monitorName, windows: [], empty: true })
     else if ((!existing.monitorName || existing.monitorName === monitorName) && regular.indexOf(existing) === -1) regular.push(existing)
@@ -268,9 +268,9 @@ function parseBlocks(text) {
   return blocks
 }
 
-// --- Layouts (U3, C1). Hyprland's built-in tiled layouts plus Omarchy's
+// --- Layouts. Hyprland's built-in tiled layouts plus Omarchy's
 // floating mode; Kumiko's Lua layouts join when the optional module is
-// loaded (phase D). Glyphs follow Omarchy's shapes (square, circle, triangle).
+// loaded. Glyphs follow Omarchy's shapes (square, circle, triangle).
 var LAYOUTS = [
   { mode: "dwindle", key: "tiling", glyph: "\u{f14fb}" },
   { mode: "master", key: "master", glyph: "\u{f0bcc}" },
@@ -299,7 +299,7 @@ function layoutGlyph(mode) {
   return info ? info.glyph : ""
 }
 
-// C3: a workspace's layout from the two places that know it, with no process
+// A workspace's layout from the two places that know it, with no process
 // and no eval (Hyprland's eval and repl empty `hyprctl configerrors`).
 // `fileText`: Omarchy's mode file for the workspace
 // (workspace-layouts/<id>.lua, `o.workspace_mode({ ..., mode = "..." })`);
@@ -336,7 +336,7 @@ function moduleLoaded(bindsJson) {
   return list.some(function(b) { return b && b.description === MODULE_BIND })
 }
 
-// A click on an app icon, with iconClickFocusesWindow on (U6): that window,
+// A click on an app icon, with iconClickFocusesWindow on: that window,
 // focused (which switches to its workspace) and on top. "" for anything that
 // isn't a window address.
 function focusWindow(windowAddress, activeSpecial) {
@@ -347,7 +347,7 @@ function focusWindow(windowAddress, activeSpecial) {
     "hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })"]))
 }
 
-// --- Names (B1). Renames that bring Hyprland's names in line with the
+// --- Names. Renames that bring Hyprland's names in line with the
 // settings: [{ id, name }]. `wanted` is the checked names map (Settings.js
 // readNames); `applied` is what Kumiko set last time, so a name it gave and
 // that's no longer wanted goes back to the number, while a name someone else
@@ -355,7 +355,7 @@ function focusWindow(windowAddress, activeSpecial) {
 //
 // `guests` ({ currentId: homeId }, Omarchy's merged file): workspaces of an
 // unplugged monitor, moved onto another under a free number until it
-// returns (B4). A guest keeps its home workspace's name, never the name of
+// returns. A guest keeps its home workspace's name, never the name of
 // the number it borrowed, and is never renamed back to that number.
 function renames(workspaces, wanted, applied, guests) {
   var out = []
@@ -440,7 +440,7 @@ function parseMerged(text) {
   return guests
 }
 
-// --- Patterns (phase E). Everything a pattern sends to Hyprland is built
+// --- Patterns. Everything a pattern sends to Hyprland is built
 // here. A window class reaches Lua inside a rule's match (escaped for the
 // regex, then through luaQuote) or as a plain quoted string the module
 // compares with == (reserveCall). Windows by validated address, workspaces by
@@ -493,7 +493,7 @@ function setWeights(workspaceId, kind, weights) {
   }
   return "if kumiko and kumiko.set_weights then kumiko.set_weights(" + id + ", " + luaQuote(kind) + ", { " + parts.join(", ") + " }) end"
 }
-// P4: a pattern's places held open in Kumiko's layouts while it opens (Lua
+// A pattern's places held open in Kumiko's layouts while it opens (Lua
 // for `hyprctl eval`). Classes go in as plain strings (luaQuote), compared
 // exactly by the module; "" for anything it can't vouch for.
 // `seconds`: how long the hold lasts if nothing lets go of it (the opening's
@@ -511,17 +511,20 @@ function reserveCall(workspaceId, classes, seconds) {
 // The widget going away, with Kumiko's Lua module loaded: the module turns
 // Kumiko's keep rules and names off after `seconds` unless a widget started
 // again meanwhile (hypr/kumiko.lua K.leaving).
-function leavingCall(seconds) {
+// The last widget leaving, with its run's token (digits only, Live.js).
+function leavingCall(seconds, token) {
   var s = Math.floor(Number(seconds))
   if (!(s >= 1 && s <= 30)) s = 6
-  return "if kumiko and kumiko.leaving then kumiko.leaving(" + s + ") end"
+  var t = String(token === undefined || token === null ? "" : token)
+  if (!/^[0-9]{1,24}$/.test(t)) return ""
+  return "if kumiko and kumiko.leaving then kumiko.leaving(" + s + ", " + luaQuote(t) + ") end"
 }
 function releaseCall(workspaceId) {
   var id = Number(workspaceId)
   if (!(id >= 1) || Math.floor(id) !== id) return ""
   return "if kumiko and kumiko.release then kumiko.release(" + id + ") end"
 }
-// The Lua that asks for a workspace's sizes (plain lines, D5's format).
+// The Lua that asks for a workspace's sizes (plain lines, the sizes file's format).
 function weightsQuery(workspaceId) {
   var id = Number(workspaceId)
   if (!(id >= 1) || Math.floor(id) !== id) return ""

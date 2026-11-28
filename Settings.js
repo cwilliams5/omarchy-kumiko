@@ -14,35 +14,35 @@
 // What each key takes. The settings panel lists them in its own order
 // (SettingsPanel.qml rows).
 var SPEC = {
-  // The layout button's side of the workspaces (U2).
+  // The layout button's side of the workspaces.
   layoutButtonSide: { type: "enum", values: ["left", "right"], fallback: "left" },
   // What the layout button shows: the layout's icon, its name ("Floating",
-  // as YASB shows it), or both (U7).
+  // as YASB shows it), or both.
   layoutButtonShows: { type: "enum", values: ["icon", "text", "both"], fallback: "icon" },
   // What a left-click on the layout button does: open the layout menu, or
-  // cycle like Super+L (U3; the menu is Cody's default).
+  // cycle like Super+L (the menu by default).
   layoutClick: { type: "enum", values: ["menu", "cycle"], fallback: "menu" },
   // What a workspace shows: its name and its windows, the name only, or the
-  // windows only (a workspace with none to show still shows its name) (U7).
+  // windows only (a workspace with none to show still shows its name).
   chipShows: { type: "enum", values: ["both", "name", "windows"], fallback: "both" },
   // Windows as app icons, or as app names.
   windowsAs: { type: "enum", values: ["icons", "names"], fallback: "icons" },
-  // A named workspace's number before its name: "1 Main" (U7).
+  // A named workspace's number before its name: "1 Main".
   showNumber: { type: "bool", fallback: false },
-  // Which workspaces show (P8): only those in use (with windows, or in
+  // Which workspaces show: only those in use (with windows, or in
   // view), or also the unused ones from 1 to `slots` (like Omarchy's widget).
-  // A file from before P8 with slots 0 reads as "inUse".
+  // An older file with slots 0 reads as "inUse".
   workspacesShown: { type: "enum", values: ["upTo", "inUse"], fallback: "upTo" },
   // Workspaces 1..slots of each monitor always show, empty or not, like
   // Omarchy's widget (0: only those with windows, and the active one).
   slots: { type: "int", min: 0, max: 10, fallback: 5 },
   // Chips for special workspaces (the scratchpad, Quake console and others):
   // their glyph and the icons of the windows in them, the icons only (the
-  // glyph when there are none), or no chip. Off by default (Cody, U7: on
-  // since U4, "a cool idea, but it should be behind an option").
+  // glyph when there are none), or no chip. Off by default: a nice extra,
+  // behind an option.
   specialWorkspaces: { type: "enum", values: ["both", "icons", "none"], fallback: "none" },
   // The workspace in view: a pill (accent border and fill, as YASB draws
-  // it), a fill, an outline, or bold text only (U7).
+  // it), a fill, an outline, or bold text only.
   activeStyle: { type: "enum", values: ["pill", "fill", "outline", "bold"], fallback: "pill" },
   // A faint fill under the workspace the pointer is on.
   hoverHighlight: { type: "bool", fallback: true },
@@ -70,30 +70,30 @@ var SPEC = {
   // Faded icons: all but the focused window's, those on workspaces not in
   // view, or none. A minimized window's icon is always faded.
   dimIcons: { type: "enum", values: ["allButActive", "inactiveWorkspaces", "none"], fallback: "allButActive" },
-  // App icons: their size, in Omarchy's spacing units (U5).
+  // App icons: their size, in Omarchy's spacing units.
   iconSize: { type: "int", min: 10, max: 32, fallback: 16 },
   // A click on an app icon goes to its workspace and focuses that window,
-  // instead of acting like a click on the workspace (U6).
+  // instead of acting like a click on the workspace.
   iconClickFocusesWindow: { type: "bool", fallback: false },
-  // Spacing, in Omarchy's spacing units (U5, U7): between icons, between
+  // Spacing, in Omarchy's spacing units: between icons, between
   // workspaces, inside each workspace's edges, and between a workspace's
   // name and its icons.
   iconSpacing: { type: "int", min: 0, max: 24, fallback: 4 },
   workspaceSpacing: { type: "int", min: 0, max: 24, fallback: 2 },
   chipPadding: { type: "int", min: 0, max: 16, fallback: 5 },
   // How far the highlight (pill, fill, outline, hover) reaches past a
-  // workspace's own sides, into the gap beside it (P12): a roomier pill
+  // workspace's own sides, into the gap beside it: a roomier pill
   // without spreading the bar or making it taller.
   pillPadding: { type: "int", min: 0, max: 12, fallback: 0 },
   labelGap: { type: "int", min: 0, max: 16, fallback: 4 },
   // How wide a window's name may get with windowsAs "names", in Omarchy's
   // spacing units.
   windowNameMaxWidth: { type: "int", min: 40, max: 400, fallback: 100 },
-  // Workspace names (B1), by Hyprland's workspace number: { "1": "Main" }.
+  // Workspace names, by Hyprland's workspace number: { "1": "Main" }.
   // A second monitor's workspaces are 11-20 (Omarchy's blocks). Applied as
   // Hyprland's own names, so every program sees them.
   names: { type: "names", fallback: {} },
-  // Patterns (phase E, docs/PATTERNS.md): saved workspace arrangements, by
+  // Patterns (docs/PATTERNS.md): saved workspace arrangements, by
   // name (readPatterns says what one holds), the workspace each is assigned
   // to ({ "2": "Music" }), and whether assigned ones open at login (otherwise
   // on the first visit to their workspace in a session).
@@ -104,7 +104,7 @@ var SPEC = {
   // starting one again just shows its window, so a pattern moves it instead.
   // Kumiko adds an app here the first time it sees that happen (learned).
   oneWindowApps: { type: "classes", fallback: [] },
-  // P11 (Cody): the user's own lists (always one window; never, so always
+  // The user's own lists (always one window; never, so always
   // started again), and the detection: on or off, how long to wait for a new
   // window before deciding, and whether to remember what it learns.
   oneWindowAlways: { type: "classes", fallback: [] },
@@ -114,7 +114,7 @@ var SPEC = {
   oneWindowRemember: { type: "bool", fallback: true }
 }
 
-// Before U7, one key, displayMode, chose icons, app names, full-colour icons
+// Before the icon settings were split, one key, displayMode, chose icons, app names, full-colour icons
 // or nothing, and showSpecialWorkspaces (true/false) the special workspace
 // chips. A file (or a Konospaces bar entry) that still has them reads as what
 // they meant, for each key the file doesn't set itself. They stay in the
@@ -136,7 +136,7 @@ function legacy(parsed) {
   return out
 }
 
-// --- Workspace names (B1). An allow-list, checked before anything else: a
+// --- Workspace names. An allow-list, checked before anything else: a
 // name only reaches Hyprland's Lua (through luaQuote) once it has passed.
 // Hyprland reads some words as workspace selectors (numbers, "special",
 // "name:", "empty", "prev"/"previous", "e+1", "r-1", "m~1", "+1"), so a name
@@ -181,7 +181,7 @@ function readNames(value) {
   return { names: names, warnings: warnings }
 }
 
-// --- Patterns (E1). Checked before use; anything that would reach a command
+// --- Patterns. Checked before use; anything that would reach a command
 // or Hyprland's Lua passes an allow-list here first, and the rest is dropped
 // with a warning, never repaired.
 //   patterns: { "<name>": {
@@ -507,6 +507,9 @@ function applyEdits(raw, edits) {
     else if (e.remove) removeAt(out, path)
     else if (e.rename) {
       if (top !== "patterns" || path.length !== 2 || !isPlainObject(out.patterns) || !has(out.patterns, path[1])) return null
+      // Onto a name the file already has (even an entry Kumiko couldn't read):
+      // refused, never merged over it.
+      if (String(e.to) !== String(path[1]) && has(out.patterns, String(e.to))) return null
       var renamed = Object.create(null)
       for (var k in out.patterns) if (has(out.patterns, k)) renamed[k === path[1] ? String(e.to) : k] = out.patterns[k]
       out.patterns = renamed
@@ -530,15 +533,6 @@ function editsFromChanges(changes) {
   for (var key in changes) if (has(changes, key)) edits.push(changes[key] === undefined ? { remove: [key] } : { set: [key], value: changes[key] })
   return edits
 }
-function merge(raw, changes) { return applyEdits(raw, editsFromChanges(changes || {})) }
 
 function serialize(raw) { return JSON.stringify(raw, null, 2) + "\n" }
 
-// The next value of a choice, wrapping (a toggle flips).
-function nextValue(key, current) {
-  var spec = SPEC[key]
-  if (!spec) return undefined
-  if (spec.type === "bool") return !current
-  if (spec.type !== "enum") return undefined
-  return spec.values[(spec.values.indexOf(current) + 1) % spec.values.length]
-}

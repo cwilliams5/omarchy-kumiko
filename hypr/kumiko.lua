@@ -134,7 +134,7 @@ function K.resized(kind, state, index, n, dx, dy, area)
   return state
 end
 
--- ------------------------------------------- sizes across a config reload (D5)
+-- ------------------------------------------- sizes across a config reload
 --
 -- A reload starts Hyprland's Lua fresh, and Omarchy reloads often (a monitor
 -- plugged in or out, a theme change, the bar or window toggles, a workspace's
@@ -301,14 +301,22 @@ function K.load_names(path)
   return true
 end
 
--- The widget leaving (Kumiko turned off, or only the shell restarting or a
--- plugin reloading): after `seconds`, if no widget has started since (each
--- writes kumiko-alive, a time in seconds, when it starts), Kumiko is off: its
--- keep rules go off, its names stop being given, and both files are emptied
--- so a later reload brings nothing back. A restart leaves everything as it is.
+-- The last Kumiko widget leaving (Kumiko turned off, or only the shell
+-- restarting or a plugin reloading). Each run of Kumiko marks kumiko-alive
+-- with its own token when it starts; the leaving notice carries the token of
+-- the run that left. After `seconds`, if kumiko-alive still holds it, no
+-- Kumiko started since: its keep rules go off, its names stop being given,
+-- and both files are emptied so a later reload brings nothing back. A restart
+-- leaves everything as it is. The notice is kept in kumiko-leaving, so a
+-- config reload during the wait (which ends every timer) takes it up again
+-- when the module loads.
 function K.alive_path()
   local path = K.weights_path()
   return path and (path:gsub("kumiko%-weights$", "kumiko-alive")) or nil
+end
+function K.leaving_path()
+  local path = K.weights_path()
+  return path and (path:gsub("kumiko%-weights$", "kumiko-leaving")) or nil
 end
 function K.read_file(path)
   local file = path and io.open(path, "r")
@@ -334,21 +342,49 @@ function K.off()
   end
   K.turned_off = (K.turned_off or 0) + 1
 end
-function K.leaving(seconds)
+function K.leaving(seconds, token)
   local s = tonumber(seconds)
   if not s or s < 1 or s > 30 then s = 6 end
-  local since = K.now()
+  token = tostring(token or "")
+  if not token:match("^%d+$") then return false end
+  local path = K.leaving_path()
+  local file = path and io.open(path, "w")
+  if not file then return false end
+  file:write(token .. "\t" .. tostring(K.now() + s) .. "\n")
+  file:close()
+  return K.wait_leaving(s)
+end
+function K.wait_leaving(seconds)
   local ok, err = pcall(hl.timer, function()
-    local stamp = tonumber((K.read_file(K.alive_path()):match("^(%d+)"))) or 0
-    if stamp >= since then return end
-    local fine, problem = pcall(K.off)
+    local fine, problem = pcall(K.decide_leaving)
     if not fine then note(problem) end
-  end, { timeout = math.floor(s * 1000), type = "oneshot" })
+  end, { timeout = math.floor(seconds * 1000), type = "oneshot" })
   if not ok then note(err) end
   return ok
 end
+-- The waiting notice: the token, and when to decide.
+function K.read_leaving()
+  local token, at = K.read_file(K.leaving_path()):match("^(%d+)\t(%d+)")
+  return token, tonumber(at)
+end
+function K.decide_leaving()
+  local token, at = K.read_leaving()
+  -- None, or a later notice whose own time hasn't come (its timer will).
+  if not token or K.now() < at then return end
+  if (K.read_file(K.alive_path()):match("^(%d+)")) == token then K.off() end
+  os.remove(K.leaving_path())
+end
+-- At load: a notice still waiting is taken up again, or decided now if its
+-- time has passed (before the keep rules and names are re-added, so a
+-- decision to turn off adds nothing back).
+function K.resume_leaving()
+  local token, at = K.read_leaving()
+  if not token then return false end
+  if K.now() >= at then K.decide_leaving() else K.wait_leaving(at - K.now()) end
+  return true
+end
 
--- Patterns (phase E): a workspace's sizes, read for a capture ("none" when it
+-- Patterns: a workspace's sizes, read for a capture ("none" when it
 -- has none: hyprctl repl prints an empty answer as an error) and set when a
 -- pattern opens. Numbers only; anything else is refused.
 function K.workspace_weights(id)
@@ -378,7 +414,7 @@ function K.set_weights(id, kind, weights)
   return true
 end
 
--- Reserved places (P4, Cody's pick): while a pattern opens on a workspace
+-- Reserved places: while a pattern opens on a workspace
 -- in one of these layouts, the layout lays out the whole pattern, a slot per
 -- place, empty ones too, and each window goes straight into the first free
 -- slot of its class; windows that aren't the pattern's come after. Nothing
@@ -564,10 +600,12 @@ function K.status()
 end
 
 local ok, err = pcall(function()
-  -- Sizes from before a reload (D5), first: a layout placed at registration
+  -- Sizes from before a reload, first: a layout placed at registration
   -- already has them.
   local loaded, problem = pcall(K.load)
   if not loaded then note(problem) end
+  local resumed, issue = pcall(K.resume_leaving)
+  if not resumed then note(issue) end
   local kept, trouble = pcall(K.load_keep)
   if not kept then note(trouble) end
   local named, fault = pcall(K.load_names)

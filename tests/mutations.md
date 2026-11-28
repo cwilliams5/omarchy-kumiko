@@ -6,7 +6,8 @@ that behaviour isn't really tested. Re-run the list after each review round,
 and add one for every fix. Never mutate the working copy.
 
 The node and Lua suites run in seconds; the widget test takes about five
-minutes a mutation (one at a time: the nested Hyprland has one state folder).
+minutes a mutation (one at a time: the nested Hyprland has one state folder;
+two mutations whose catching checks are far apart can share a run).
 
 ## Node and Lua (`for t in test_*.js; do node "$t"; done`, `lua tests/layouts.test.lua`)
 
@@ -16,9 +17,9 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 | No padding at k × 1023 bytes | WorkspaceModel.js `hyprctl` | test_dispatch.js |
 | `kumiko-layout` takes any mode | bin/kumiko-layout `case $mode` | test_dispatch.js (stand-ins) |
 | The module's class regex escaping off | hypr/kumiko.lua `escape_regex` | layouts.test.lua |
-| `merge` ignores what was read (refused entries dropped) | Settings.js `merge` | test_settings.js |
-| Refused entries not carried | Settings.js `keepAsWritten` | test_settings.js |
-| Unknown pattern fields lost on an edit | Settings.js `keepAsWritten` | test_settings.js |
+| A save ignores what was read (refused entries dropped) | Settings.js `applyEdits` | test_settings.js |
+| Refused entries not carried | Settings.js `applyEdits` | test_settings.js |
+| Unknown pattern fields lost on an edit | Settings.js `applyEdits` | test_settings.js |
 | Saving over a pattern resets its choices | PatternModel.js `saveOver` | test_patterns.js |
 | Saving with other letter case renames it | PatternModel.js `saveOver` | test_patterns.js |
 | Claim times dropped | PatternModel.js `parseRules` | test_patterns.js |
@@ -36,7 +37,7 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 | What's undone | Where | Caught by |
 |---|---|---|
 | The teardown sends nothing | PatternEngine.qml `Component.onDestruction` | "the widget gone mid-open" checks |
-| Keep rules sent on every apply | PatternEngine.qml `applyKeep` (`sendOn`) | "config error still listed" |
+| Keep rules sent on every sync | PatternEngine.qml `syncState` (`sendKeep`) | "config error still listed" |
 | The session flag set at startup trusted | PatternEngine.qml `openedFile.onLoaded` | "nothing opened at login again" |
 | No claim counts as live | PatternEngine.qml `liveClaim` | "another bar's live claim" |
 | Icons by array, focus order always read | WorkspaceChip.qml model, Workspaces.qml `chipEntries` | "eight focus changes remade no icons" |
@@ -53,7 +54,7 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 |---|---|---|
 | `next` allowed as a name | Settings.js `nameProblem` | test_settings.js |
 | `__proto__` allowed as a name | Settings.js `nameProblem` | test_settings.js |
-| The merged file object has a prototype | Settings.js `merge` | test_settings.js |
+| The saved file object has a prototype | Settings.js `applyEdits` | test_settings.js |
 | A derived pattern name not unique | PatternModel.js `uniqueName` | test_patterns.js |
 | Keep rules on a number a guest holds | PatternModel.js `keepRules` | test_patterns.js |
 | Keep rules not following a workspace that's away | PatternModel.js `keepRules` | test_patterns.js |
@@ -71,7 +72,7 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 
 | What's undone | Where | Caught by |
 |---|---|---|
-| Names not sent as rules | Workspaces.qml `syncNameRules` | "three visits, no rename" |
+| Names not sent as rules | PatternEngine.qml `syncState` (`sendNames`) | "three visits, no rename" |
 | A filled place keeps its claim | PatternEngine.qml `check` | "your own new window ... stays" |
 | Claim names dropped before Hyprland confirms | PatternEngine.qml `claimsOff` | "that claim is still listed" |
 | No sweep | PatternEngine.qml `scheduleSweep` | "the sweep turned it off" |
@@ -85,5 +86,36 @@ minutes a mutation (one at a time: the nested Hyprland has one state folder).
 | An unreadable file read as a missing one (defaults, saves allowed) | SettingsStore.qml `onLoadFailed` | "a change isn't saved" |
 | A slow app learned as one-window (no raise needed) | PatternEngine.qml `probe` | "a slow app's open window wasn't moved" |
 
+## Round 4, node and Lua
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| A window with no app moved under "start another" | PatternModel.js `plan` | test_patterns.js |
+| A rename onto an existing key merges over it | Settings.js `applyEdits` (rename) | test_settings.js |
+| A 33rd pattern taken | Settings.js `editOk` | test_settings.js |
+| Old sizes kept on a re-save without sizes | PatternModel.js `saveOver` | test_patterns.js |
+| The dock not told after a layout pick | bin/kumiko-layout | test_dispatch.js |
+| A keep rule's class over 256 bytes taken | hypr/kumiko.lua `K.parse_keep` | layouts.test.lua |
+| Every widget counts as the last | Live.js `leave` | test_patterns.js |
+| The same token after the last widget left | Live.js `leave` | test_patterns.js |
+| A leaving notice without a token sent | WorkspaceModel.js `leavingCall` | test_patterns.js |
+| Off whatever kumiko-alive holds | hypr/kumiko.lua `K.decide_leaving` | layouts.test.lua |
+| An earlier timer decides a later notice | hypr/kumiko.lua `K.decide_leaving` (`at`) | layouts.test.lua |
+| The notice not kept for a reload | hypr/kumiko.lua `K.leaving` (file) | layouts.test.lua |
+| The notice not taken up at load | hypr/kumiko.lua (`K.resume_leaving` call) | layouts.test.lua |
+
+## Round 4, widget
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| Every widget counts as the last | Live.js `leave` | "two bars: one going sends no leaving notice" |
+| A record written through a view that didn't read it | PatternEngine.qml `syncState` | "records emptied elsewhere: written again" |
+| A reload without the module sends nothing | PatternEngine.qml `syncState` (`force`) | "no module, after a reload" |
+| No names given back when turned off without the module | PatternEngine.qml `Component.onDestruction` | "no module, turned off" |
+| A failed keep-rule off forgotten | PatternEngine.qml `syncState` (`noteRules`) | "a keep rule's off failed: still listed" |
+| A held key's repeats count as presses | SettingsPanel.qml `freshPress` | "held x (slow repeats)" |
+| Enter on Delete pattern skips the check | SettingsPanel.qml `activate` | "held Enter on Delete pattern" |
+
 Not covered yet: the icon HoverHandler (offscreen can't hover; the harness
-sets `pointerIcon` itself) and a real second widget instance.
+sets `pointerIcon` itself). A second widget instance is covered since round
+4, though offscreen both act as the notifier.

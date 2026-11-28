@@ -5,10 +5,10 @@ import qs.Commons as Commons
 import qs.Ui
 import "WorkspaceModel.js" as Policy
 
-// The layout button's dropdown (U3, C1): every layout, the current one marked.
+// The layout button's dropdown: every layout, the current one marked.
 // Picking one sets it for the workspace in view, through Omarchy's own mode
 // (bin/kumiko-layout), so Super+L, the bar, the dock and the next login agree.
-// Below them, patterns (E6): open one here, or save this workspace as one
+// Below them, patterns: open one here, or save this workspace as one
 // (the row turns into a name field).
 //
 // Built on Omarchy's KeyboardPanel (a layer-shell popup with its outside-click

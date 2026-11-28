@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// One app icon on a workspace chip (U7), in one of four looks
+// One app icon on a workspace chip, in one of four looks
 // (WorkspaceModel.js iconLook):
 //   "true"       as it is
 //   "grayscale"  shades of gray (shaders/tint.frag, white)

@@ -103,12 +103,17 @@ has reloads paused.
   parsed as data and escaped for the rule's regex, never run; emptied when
   Kumiko is turned off).
 
-When the widget goes away (turned off, removed, the shell restarting), it
-turns off an opening's claims and lets go of any places it held, with one
-detached `hyprctl eval` (nothing from the plugin folder, which `omarchy plugin
-remove` deletes at once). Keep rules and names: without the Lua module they
-go off in the same eval and their records are emptied (`truncate`); with the
-module the eval only tells it the widget left (`kumiko.leaving(6)`), and the
-module turns them off and empties the records itself after 6 seconds unless
-a widget has started meanwhile (each writes the time into `kumiko-alive`,
-read as a number), so a shell restart or a plugin reload undoes nothing.
+When the widget goes away (turned off, removed, the shell restarting, a
+monitor's bar removed), it turns off its opening's claims and lets go of any
+places it held, with one detached `hyprctl eval` (nothing from the plugin
+folder, which `omarchy plugin remove` deletes at once). Keep rules and names
+are taken back only by the last Kumiko widget in the shell (a count every
+bar's widget shares, `Live.js`), so one monitor's bar going leaves them to the
+other: without the Lua module they go off in the same eval and their records
+are emptied (`truncate`); with the module the eval only tells it Kumiko left
+(`kumiko.leaving(6, "<token>")`, the token digits only, quoted), and the
+module turns them off and empties the records itself after 6 seconds, only if
+`kumiko-alive` still holds that token (a widget starting writes its run's
+token there), so a shell restart or a plugin reload undoes nothing. The
+notice is kept in `kumiko-leaving` (`token<TAB>time`, read as data), so a
+config reload during the wait takes it up again.

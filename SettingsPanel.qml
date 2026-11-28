@@ -8,7 +8,7 @@ import qs.Ui
 import "Settings.js" as SettingsModel
 import "PatternModel.js" as Patterns
 
-// Kumiko's settings (U8, P7): right-click anywhere on Kumiko, or
+// Kumiko's settings: right-click anywhere on Kumiko, or
 // `omarchy-shell kumiko settings`. Every row saves to ~/.config/omarchy/
 // kumiko.json through the widget's SettingsStore, never to the bar entry.
 // Built from Omarchy's own kit (KeyboardPanel, ButtonGroup, ToggleSwitch,
@@ -41,7 +41,7 @@ Item {
   function t(key) { return hostWidget.translate(key) }
   function help(key) { return hostWidget.translate("help." + key) }
 
-  // --- Pages (P7).
+  // --- Pages.
   property string page: "main"
   property var history: []
   function go(to) {
@@ -66,7 +66,6 @@ Item {
     renaming = ""
     nameError = ""
     confirmDelete = ""
-    confirmForget = false
     fieldFocused = false
     if (scroller) scroller.contentY = 0
   }
@@ -105,8 +104,8 @@ Item {
 
   // The main page holds what's changed often (the workspaces, how many show,
   // patterns); each set-and-forget group is one row with a summary of its
-  // values, leading to its own page (Cody, after P7: "it mixes items likely
-  // to be edited often with ones likely to be set and forgotten").
+  // values, leading to its own page, so the often-edited rows aren't mixed
+  // with the set-and-forget ones.
   readonly property var groupRows: ({
     bar: [
       choice("layoutButtonSide", "setLayoutButtonSide", [["left", "optLeft"], ["right", "optRight"]]),
@@ -164,7 +163,7 @@ Item {
       choice("workspacesShown", "setWorkspacesShown", [["inUse", "optInUse"], ["upTo", "optUpTo"]], "sectionWorkspaces"),
       Object.assign(numberRow("slots", "setSlots", 1, 10), { dim: settings.workspacesShown === "inUse" })
     ]
-    // One row per workspace: its name and its pattern (P7).
+    // One row per workspace: its name and its pattern.
     for (var n = 1; n <= workspaceCount; n++) {
       var id = hostWidget.block * 10 + n
       out.push({ key: "ws:" + id, type: "workspace", id: id, label: slotOf(id), help: help("workspaceRow"), section: "" })
@@ -205,7 +204,7 @@ Item {
       value: known.length ? known.map(appLabelForClass).join(", ") : t("noneYet") })
     return out
   }
-  // P11: the detection, then every app the patterns have (or the lists
+  // The detection, then every app the patterns have (or the lists
   // name): Auto | One window | Several windows.
   readonly property var oneWindowRows: {
     var out = [
@@ -302,7 +301,7 @@ Item {
   }
   function save(key, value) { return hostWidget.saveSetting(key, value) }
 
-  // --- Editing a name in place: a workspace's (B3) or a pattern's (E6).
+  // --- Editing a name in place: a workspace's or a pattern's.
   // Enter (or a click) edits; Return or leaving the field keeps it, Escape
   // doesn't. A refused name says why and stays open.
   property int editingId: 0
@@ -356,13 +355,15 @@ Item {
 
   // --- Deleting asks twice: the first press arms it, the second deletes. A
   // key held down repeats (Omarchy's key catcher passes the repeats on as
-  // presses): only a press after a pause counts, so holding the key arms and
-  // never deletes.
+  // presses, whatever the repeat delay): a key press counts only once a key
+  // was really let go since the last one, so holding it arms and never
+  // deletes. Clicks don't repeat and aren't held to this.
   property string confirmDelete: ""
-  property real lastDestructiveKey: 0
+  property bool keyLetGo: true
+  function keyReleased(autoRepeat) { if (!autoRepeat) keyLetGo = true }
   function freshPress() {
-    var now = Date.now(), fresh = now - lastDestructiveKey > 250
-    lastDestructiveKey = now
+    var fresh = keyLetGo
+    keyLetGo = false
     return fresh
   }
   // x (or Delete) on the row under the cursor.
@@ -378,13 +379,6 @@ Item {
     var ok = hostWidget.deletePattern(name)
     if (ok && page === "pattern:" + name) back()
     return ok
-  }
-  property bool confirmForget: false
-  function pressForget() {
-    if (!(settings.oneWindowApps || []).length) return false
-    if (!confirmForget) { confirmForget = true; return false }
-    confirmForget = false
-    return hostWidget.saveSetting("oneWindowApps", [])
   }
 
   function show(anchor) {
@@ -407,7 +401,7 @@ Item {
   // cursor's row stays in view.
   property Flickable scroller: null
   property Item rowRepeater: null
-  onCursorChanged: { confirmDelete = ""; confirmForget = false; Qt.callLater(ensureVisible) }
+  onCursorChanged: { confirmDelete = ""; Qt.callLater(ensureVisible) }
   function moveCursor(step) { cursor = cursor < 0 ? 0 : (cursor + step + rows.length) % rows.length }
   function ensureVisible() {
     if (!scroller || !rowRepeater || cursor < 0) return
@@ -426,16 +420,17 @@ Item {
     if (!row) { if (step < 0 && page !== "main") back(); return }
     if (drillable(row)) { if (step > 0) activate(); else if (page !== "main") back(); return }
     var value = rowValue(row)
-    if (row.type === "toggle") save(row.key, !value)
+    if (row.type === "toggle") hostWidget.stepSetting(row.key, [false, true], 1)
     else if (row.type === "patternSwitch") setRow(row, !value)
     else if (row.type === "number") setNumber(row.key, Math.max(row.from, Math.min(row.to, value + step)))
     else if (["choice", "patternField", "keep", "assign", "oneWindowApp"].indexOf(row.type) !== -1) {
       var values = row.type === "assign" ? [""].concat(patternNames) : row.options.map(function(o) { return o.value })
+      if (row.type === "choice") { hostWidget.stepSetting(row.key, values, step); return }
       var index = values.indexOf(value)
       setRow(row, values[(index + step + values.length) % values.length])
     } else if (step < 0 && page !== "main") back()
   }
-  function activate() {
+  function activate(byKey) {
     var row = rows[cursor]
     if (!row) return
     if (row.type === "file") hostWidget.openSettingsFile()
@@ -444,8 +439,7 @@ Item {
     else if (row.type === "patternItem") go("pattern:" + row.name)
     else if (row.type === "name") startEdit(row.id)
     else if (row.type === "rename") startRename(row.name)
-    else if (row.type === "delete") { if (freshPress()) pressDelete(row.name) }
-    else if (row.type === "oneWindow") pressForget()
+    else if (row.type === "delete") { if (!byKey || freshPress()) pressDelete(row.name) }
     else if (row.type === "action") { close(); hostWidget.openPattern(row.name) }
     else if (row.type !== "hint") adjust(1)
   }
@@ -479,7 +473,8 @@ Item {
         if (dy !== 0) panelOwner.moveCursor(dy)
         else if (dx !== 0) panelOwner.adjust(dx)
       }
-      onActivateRequested: panelOwner.activate()
+      onActivateRequested: panelOwner.activate(true)
+      Keys.onReleased: function(event) { panelOwner.keyReleased(event.isAutoRepeat) }
       onCloseRequested: panelOwner.back()
       onDeleteRequested: panelOwner.deleteKey()
       onTabRequested: function(direction) { panelOwner.jumpToPattern() }
@@ -697,9 +692,9 @@ Item {
                   }
                 }
 
-                // Rows that lead somewhere, and the learned list: a value and ›.
+                // Rows that lead somewhere: a value and ›.
                 Text {
-                  visible: ["nav", "patternItem", "oneWindow", "assign"].indexOf(rowItem.type) !== -1
+                  visible: ["nav", "patternItem", "assign"].indexOf(rowItem.type) !== -1
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
                   width: parent.width * 0.55
@@ -707,15 +702,14 @@ Item {
                   elide: Text.ElideRight
                   textFormat: Text.PlainText
                   text: rowItem.type === "assign" ? "‹ " + (panelOwner.rowValue(rowItem.modelData) || panelOwner.t("noPattern")) + " ›"
-                    : rowItem.type === "oneWindow" ? (panelOwner.confirmForget && rowItem.cursored ? panelOwner.t("forgetConfirm") : (rowItem.modelData.value || ""))
                     : (rowItem.modelData.value || "") + "  ›"
-                  color: rowItem.type === "oneWindow" && panelOwner.confirmForget && rowItem.cursored ? Commons.Color.urgent : panelOwner.foreground
+                  color: panelOwner.foreground
                   opacity: rowItem.type === "assign" && !panelOwner.rowValue(rowItem.modelData) ? 0.5 : 0.85
                   font.family: panelOwner.fontFamily
                   font.pixelSize: Style.font.bodySmall
                 }
                 MouseArea {
-                  visible: ["nav", "patternItem", "oneWindow", "assign"].indexOf(rowItem.type) !== -1
+                  visible: ["nav", "patternItem", "assign"].indexOf(rowItem.type) !== -1
                   anchors.fill: parent
                   onClicked: { panelOwner.cursor = rowItem.index; panelOwner.activate() }
                 }
@@ -797,7 +791,7 @@ Item {
         }
       }
 
-      // What the row under the cursor does (P7: every option explained).
+      // What the row under the cursor does (every option explained).
       Text {
         id: footer
         anchors.left: parent.left

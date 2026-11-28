@@ -179,6 +179,11 @@ ShellRoot {
   property var barEntry: ({ id: "io.github.cwilliams5.kumiko", displayMode: "text" })
   Loader { id: widgetLoader; active: true; sourceComponent: Component { K.Workspaces { bar: fakeBar; settings: barEntry } } }
   readonly property var w: widgetLoader.item
+  // A second bar's widget (another monitor's), off unless a test loads it.
+  // Offscreen both resolve to the focused monitor, so both act as the
+  // notifier: what matters here is what one leaving does to the other.
+  Loader { id: widgetLoader2; active: false; sourceComponent: Component { K.Workspaces { bar: fakeBar; settings: barEntry } } }
+  readonly property var w2: widgetLoader2.item
   function chip(name) {
     var groups = w.groups.regular.concat(w.groups.overlays)
     for (var i = 0; i < groups.length; i++) if (String(groups[i].name) === name || String(groups[i].id) === name) return groups[i]
@@ -229,8 +234,8 @@ ShellRoot {
       return "no minimized " + title
     }
     function refresh(): string { w.refresh(); return "refresh" }
-    function cycleDisplay(): bool { return w.cycleSetting("chipShows") }
-    function cycle(key: string): bool { return w.cycleSetting(key) }
+    // The panel's step on the chipShows row (its options, in its order).
+    function cycleDisplay(): bool { return w.stepSetting("chipShows", ["both", "name", "windows"], 1) }
     // U7: what each chip draws (diagnostics' geometry and labels).
     function chips(): string { var d = w.diagnostics(); return JSON.stringify({ geometry: d.geometry, labels: d.labels, strip: d.minimizedLabels }) }
     function rightClickChip(name: string): string { var g = chip(name); w.openSettings(null); return g ? "opened" : "no chip" }
@@ -295,6 +300,13 @@ ShellRoot {
     // The widget removed (Kumiko turned off: Omarchy unloads it) and back.
     function unload(): string { widgetLoader.active = false; return "unloaded" }
     function load(): string { widgetLoader.active = true; return "loaded" }
+    function load2(): string { widgetLoader2.active = true; return "loaded" }
+    function unload2(): string { widgetLoader2.active = false; return "unloaded" }
+    function alive2(): string { return w2 ? "yes" : "no" }
+    function widgets(): int { return w ? w.patternEngine.diagnostics().widgets : (w2 ? w2.patternEngine.diagnostics().widgets : 0) }
+    // A config reload as the widget sees it when Kumiko's Lua module isn't
+    // loaded (the nested Hyprland always has it).
+    function reloadedWithoutModule(): string { w.patternEngine.reloaded(false); return "reloaded" }
     // R5: a bar that isn't the notifier when it starts (the other monitor's
     // is), then becomes it.
     function loadAsSecondBar(): string { widgetLoader.active = true; w.patternEngine.notifier = false; return "loaded" }
@@ -303,8 +315,10 @@ ShellRoot {
     function twoSaves(): string { w.saveSetting("iconSize", 21); w.saveSetting("iconSpacing", 7); return "saved" }
     function iconsCreated(): int { return w.iconsCreated }
     function panelDeleteKey(): string { w.settingsPanel.deleteKey(); return w.settingsPanel.confirmDelete }
-    // A held key: the press and its repeats, milliseconds apart.
-    function panelDeleteKeyHeld(n: int): string { for (var i = 0; i < n; i++) w.settingsPanel.deleteKey(); return w.settingsPanel.confirmDelete }
+    // The key events the panel's key catcher passes on: a release (a real one,
+    // or one of a held key's repeats) and Enter.
+    function panelKeyUp(autoRepeat: bool): string { w.settingsPanel.keyReleased(autoRepeat); return "up" }
+    function panelEnter(): string { w.settingsPanel.activate(true); return w.settingsPanel.confirmDelete }
     function saveSettingNumber(key: string, value: int): bool { return w.saveSetting(key, value) }
     function patternField(name: string, field: string, value: string): bool { return w.changePattern(name, [field], value) }
     // As if Kumiko's Lua module weren't loaded (R40).
@@ -1212,23 +1226,89 @@ editcfg '.patterns.Keeper = {"opens": "manual", "places": [{"app": "test-beta", 
 keep_before=$(cat "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep")
 mark=$(wc -l < "$dir/calls.txt")
 ipc unload >/dev/null; sleep 0.3; ipc load >/dev/null; sleep 7.5
-check "A: a restart sends one eval, the leaving notice" "1|1" "$(since "$mark" | grep -cE '^hyprctl eval')|$(since "$mark" | grep -c 'kumiko.leaving(6)')"
+check "A: a restart sends one eval, the leaving notice with this run's token" "1|1" "$(since "$mark" | grep -cE '^hyprctl eval')|$(since "$mark" | grep -cE 'kumiko.leaving\(6, "[0-9]+"\)')"
 check "A: and the keep rules' record is untouched" yes "$([[ $(cat "$XDG_RUNTIME_DIR/hypr/$nested_sig/kumiko-keep") == "$keep_before" && -n $keep_before ]] && echo yes || echo no)"
 ndispatch 'hl.dsp.focus({ workspace = "1" })'
 nopen test-beta kept5
 check "A: and they still hold" 5 "$(wsof kept5)"
-editcfg 'del(.assign) | del(.patterns.Keeper)'
 
-# A key held down on a pattern arms the delete and never confirms it (its
-# repeats come too fast to count); a press after a pause confirms.
+# Two bars (two monitors): one going while the other stays sends nothing
+# shared; the keep rules, the names and their records stay.
+rt="$XDG_RUNTIME_DIR/hypr/$nested_sig"
+editcfg '.names["16"] = "Spare"'; settle 1
+ipc load2 >/dev/null; settle 2
+check "two bars: two widgets counted" "yes|2" "$(ipc alive2)|$(ipc widgets)"
+mark=$(wc -l < "$dir/calls.txt")
+ipc unload >/dev/null; sleep 7.5
+check "two bars: one going sends no leaving notice" 0 "$(since "$mark" | grep -c 'kumiko.leaving')"
+check "two bars: the keep and names records stay" yes "$(grep -q '^kumiko-keep-5-1' "$rt/kumiko-keep" && grep -q '^16	Spare$' "$rt/kumiko-names" && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-beta kept5b
+check "two bars: the keep rule still holds for the bar that stays" 5 "$(wsof kept5b)"
+ipc load >/dev/null; settle 2; ipc unload2 >/dev/null; settle 1
+check "two bars: back to one" "no|1" "$(ipc alive2)|$(ipc widgets)"
+
+# A record emptied behind the widget's back (another bar's teardown, an
+# older run): the next sync writes it again, and after that nothing is sent
+# for new workspaces (a view never skips writing a record it just read).
+: > "$rt/kumiko-keep"; : > "$rt/kumiko-names"
+editcfg '.patterns.Keeper.showInMenu = false'; settle 1
+check "records emptied elsewhere: written again by the next sync" yes "$(grep -q '^kumiko-keep-5-1' "$rt/kumiko-keep" && grep -q '^16	Spare$' "$rt/kumiko-names" && echo yes || echo no)"
+mark=$(wc -l < "$dir/calls.txt")
+for ws in 17 18 19; do ndispatch "hl.dsp.focus({ workspace = \"$ws\" })"; settle 0.4; done
+ndispatch 'hl.dsp.focus({ workspace = "1" })'; settle 0.4
+check "then new workspaces send no eval" 0 "$(since "$mark" | grep -cE '^hyprctl eval')"
+
+# Without Kumiko's Lua module, a reload sends the keep rules and names again
+# (Hyprland lost them), in one eval.
+mark=$(wc -l < "$dir/calls.txt")
+ipc reloadedWithoutModule >/dev/null; settle 1
+check "no module, after a reload: the keep rules and names sent again" "1|1" "$(since "$mark" | grep -E '^hyprctl eval' | grep -c 'kumiko-keep-5-1')|$(since "$mark" | grep -E '^hyprctl eval' | grep -c 'default_name = "Spare"')"
+
+# A keep rule whose turning off fails (Hyprland busy) isn't forgotten: it's
+# sent again (by the retry, or a sync that comes sooner) and ends off.
+mark=$(wc -l < "$dir/calls.txt")
+printf '5 silent", enabled = false' > "$dir/fail-once-keepoff"
+editcfg 'del(.assign)'; sleep 6
+check "a keep rule's off failed, then was sent again" "1|yes" "$(since "$mark" | grep -c '^FAULT hyprctl eval.*5 silent", enabled = false')|$([[ $(since "$mark" | grep -cE '^hyprctl eval.*5 silent", enabled = false') -ge 2 ]] && echo yes || echo no)"
+check "and it's no longer listed" no "$(grep -q '^kumiko-keep-5-1' "$rt/kumiko-rules" && echo yes || echo no)"
+ndispatch 'hl.dsp.focus({ workspace = "1" })'
+nopen test-beta kept5c
+check "a new window of the app opens where you are" 1 "$(wsof kept5c)"
+
+# Without the module, Kumiko turned off (the last widget gone): keep rules
+# off, names back to their numbers, both records emptied.
+editcfg '.assign = {"5": "Keeper"}'; settle 1
+ipc setLua false >/dev/null
+mark=$(wc -l < "$dir/calls.txt")
+ipc unload >/dev/null; settle 1.5
+check "no module, turned off: keep rules off and names given back, in one eval" "1|1|1" "$(since "$mark" | grep -cE '^hyprctl eval')|$(since "$mark" | grep -E '^hyprctl eval' | grep -c 'kumiko-keep-5-1.*enabled = false')|$(since "$mark" | grep -E '^hyprctl eval' | grep -c 'workspace = "16", default_name = "16"')"
+check "and both records emptied" "0|0" "$(wc -c < "$rt/kumiko-keep")|$(wc -c < "$rt/kumiko-names")"
+ipc load >/dev/null; settle 2
+editcfg 'del(.assign) | del(.patterns.Keeper) | del(.names["16"])'
+
+# A key held down on a pattern arms the delete and never confirms it, however
+# slow its repeats (Omarchy's delay is 250 ms, Hyprland's 600): only a press
+# after the key was really let go confirms. Enter on "Delete pattern" too;
+# clicks aren't held to it.
 editcfg '.patterns.Held = {"opens": "manual", "places": []}'
 ipc press right >/dev/null; [[ $(ipc settingsPanel | jq -r .open) == true ]] || ipc press right >/dev/null
 ipc panelGo patterns >/dev/null; ipc panelCursor pattern:Held >/dev/null
-armed=$(ipc panelDeleteKeyHeld 8); settle 1
-check "held x: armed, not deleted" "Held|yes" "$armed|$(jq -r 'if .patterns.Held then "yes" else "no" end' "$cfgfile")"
-settle 0.5
-ipc panelDeleteKey >/dev/null; settle 1
-check "a press after a pause deletes it" null "$(jq -r '.patterns.Held' "$cfgfile")"
+ipc panelKeyUp false >/dev/null
+armed=$(ipc panelDeleteKey); sleep 0.7
+ipc panelKeyUp true >/dev/null; ipc panelDeleteKey >/dev/null; sleep 0.7
+ipc panelKeyUp true >/dev/null; ipc panelDeleteKey >/dev/null; settle 1
+check "held x (slow repeats): armed, not deleted" "Held|yes" "$armed|$(jq -r 'if .patterns.Held then "yes" else "no" end' "$cfgfile")"
+ipc panelKeyUp false >/dev/null; ipc panelDeleteKey >/dev/null; settle 1
+check "a press after letting go deletes it" null "$(jq -r '.patterns.Held' "$cfgfile")"
+editcfg '.patterns.Held = {"opens": "manual", "places": []}'
+ipc panelCursor pattern:Held >/dev/null; ipc panelActivate >/dev/null; settle
+ipc panelCursor delete:Held >/dev/null
+ipc panelKeyUp false >/dev/null
+armed=$(ipc panelEnter); sleep 0.7; ipc panelKeyUp true >/dev/null; ipc panelEnter >/dev/null; settle 1
+check "held Enter on Delete pattern: armed, not deleted" "Held|yes" "$armed|$(jq -r 'if .patterns.Held then "yes" else "no" end' "$cfgfile")"
+ipc panelActivate >/dev/null; settle 1
+check "a click confirms it (clicks don't repeat)" null "$(jq -r '.patterns.Held' "$cfgfile")"
 ipc panelBack >/dev/null; ipc panelBack >/dev/null
 
 # A window opening (and closing) on one workspace makes its own icon and

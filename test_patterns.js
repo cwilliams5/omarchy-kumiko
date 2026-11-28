@@ -52,8 +52,10 @@ steps = clean(P.plan(Object.assign({}, music, { alreadyOpen: 'leave' }), windows
 assert.deepEqual(steps.map(s => s.action), ['elsewhere', 'here', 'elsewhere', 'elsewhere', 'launch'],
   'leave (the default): open elsewhere, left alone; only an app open nowhere is started');
 steps = clean(P.plan(Object.assign({}, music, { alreadyOpen: 'new' }), windows, 2));
-assert.deepEqual(steps.map(s => s.action + ':' + (s.probe || s.address || '')), ['launch:s1', 'here:f1', 'launch:f2', 'bring:m', 'launch:'],
-  'new (the default): start another, keeping the open one in mind (moved if no new window comes); no app to start: brought');
+assert.deepEqual(steps.map(s => s.action + ':' + (s.probe || s.address || '')), ['launch:s1', 'here:f1', 'launch:f2', 'elsewhere:m', 'launch:'],
+  'new (the default): start another, keeping the open one in mind (moved if no new window comes); no app to start: left where it is');
+assert.equal(clean(P.plan(Object.assign({}, music, { alreadyOpen: 'new' }), [{ address: 'g1', class: 'Mystery', workspace: 1 }], 2))[3].action, 'elsewhere',
+  'start another never takes a window with no app from another workspace (a game, an AppImage)');
 assert.equal(clean(P.plan({ places: music.places }, windows, 2))[0].action, 'launch', 'no alreadyOpen: start another');
 const known = clean(P.plan(Object.assign({}, music, { alreadyOpen: 'new' }), windows, 2, ['Spotify']));
 assert.equal(known[0].action + ':' + known[0].address, 'bring:s1', 'a known one-window app is moved, not started');
@@ -110,7 +112,7 @@ assert.deepEqual(clean(P.keepRules({ 2: 'Music', 4: 'Gone' }, pats)), [
   { name: 'kumiko-keep-2-1', cls: 'Spotify', workspace: 2, silent: false },
   { name: 'kumiko-keep-2-3', cls: 'chrome', workspace: 2, silent: true }]);
 assert.deepEqual(clean(P.parseOpened('2\n2\nx\n0\n13\n1000\n')), [2, 13]);
-assert.deepEqual(clean(P.parseRuleNames('kumiko-keep-2-1\nkumiko-claim-3-4\nother\nkumiko-keep-2-1\nkumiko-keep-0-1\n')), ['kumiko-keep-2-1', 'kumiko-claim-3-4']);
+assert.deepEqual(clean(P.parseRules('kumiko-keep-2-1\nkumiko-claim-3-4\nother\nkumiko-keep-2-1\nkumiko-keep-0-1\n').names), ['kumiko-keep-2-1', 'kumiko-claim-3-4']);
 
 // --- the dispatches (WorkspaceModel.js)
 assert.equal(W.escapeRegex('a.b*c(d)[e]{f}|g^h$i?j+k\\l-m'), 'a\\.b\\*c\\(d\\)\\[e\\]\\{f\\}\\|g\\^h\\$i\\?j\\+k\\\\l-m');
@@ -165,6 +167,9 @@ if (lua) {
   assert.equal(w.places[1].keep, 'off');
   assert.equal(w.places[0].x, 0.7, 'the arrangement is the new one');
   assert.deepEqual(clean(P.saveOver(old, 'New', { places: [] })), { key: 'New', value: { places: [] } }, 'a new name: the capture as it is');
+  const sized = { Grid: { layout: 'lua:kumiko-grid', weights: { cols: [2, 1] }, places: [] } };
+  assert.equal(clean(P.saveOver(sized, 'Grid', { layout: 'dwindle', places: [] })).value.weights, undefined,
+    "saved again where it has no sizes: the old sizes don't stay");
 }
 
 // --- R6: the keep rules file Kumiko's Lua module reads at each reload
@@ -245,8 +250,26 @@ assert.equal(W.reserveCall(4, ['A']), 'if kumiko and kumiko.reserve then kumiko.
 assert.equal(W.reserveCall(4, ['A'], 'x'), 'if kumiko and kumiko.reserve then kumiko.reserve(4, { "A" }) end', 'a length that isn\'t a number: none');
 
 // Redesign A: the leaving notice.
-assert.equal(W.leavingCall(6), 'if kumiko and kumiko.leaving then kumiko.leaving(6) end');
-assert.equal(W.leavingCall('x'), 'if kumiko and kumiko.leaving then kumiko.leaving(6) end');
-assert.equal(W.leavingCall(99), 'if kumiko and kumiko.leaving then kumiko.leaving(6) end');
+assert.equal(W.leavingCall(6, '1700000000000123'), 'if kumiko and kumiko.leaving then kumiko.leaving(6, "1700000000000123") end');
+assert.equal(W.leavingCall('x', '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(6, "42") end');
+assert.equal(W.leavingCall(99, '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(6, "42") end');
+assert.equal(W.leavingCall(6, ''), '', 'no token: nothing (the module would have nothing to compare)');
+assert.equal(W.leavingCall(6, '4") os.exit(1) --'), '', 'a token is digits only');
+// Live.js: only the last widget in the shell gets the token back; a widget
+// starting after that makes a new one.
+{
+  const L = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'Live.js'), 'utf8').replace(/^\.pragma library$/m, ''), L);
+  const t1 = L.arrive();
+  assert.equal(L.arrive(), t1, "a second bar's widget shares the run's token");
+  assert.match(t1, /^[0-9]+$/);
+  assert.equal(L.leave(), '', 'a bar going while another stays: not the last');
+  assert.equal(L.count(), 1);
+  assert.equal(L.leave(), t1, 'the last widget gets the token');
+  const t2 = L.arrive();
+  assert.notEqual(t2, t1, 'a widget starting after the last one left: a new run');
+  assert.equal(L.leave(), t2);
+  assert.equal(L.leave(), '', 'never below none');
+}
 
 console.log('Pattern model and dispatch tests passed');

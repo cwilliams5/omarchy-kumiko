@@ -8,21 +8,17 @@ name, logo and palette). The reasons below matter as much as the rules.
 This file becomes public with the repo: no personal details, nothing about
 Cody's work setup.
 
-## Status (2026-11-25)
+## Status (2026-11-27)
 
 In development, **installed and in daily use on Cody's bar** (since
 2026-11-24, in place of Omarchy's workspace widget). Done (`docs/PLAN.md`):
-phase A (foundation), U (Cody's options, the settings panel, and U7: his
-YASB-style tweak list, 2026-11-25), B (names), C1/C2/C4 (the layout menu), D1/D2/D4 (Grid, Columns, Rows;
-installed with `install.sh`, resizing confirmed with Cody's real keys).
-D3 (focus and swap checked), D5 (layout sizes survive a config reload).
-C3 (the real layout read back), phase E, patterns (built 2026-11-25:
-save, open, arrange, keep here, first visit; `docs/PATTERNS.md` "As built"),
-and phase P, Cody's first pattern test (P1-P13, 2026-11-25: reserved places,
-per-pattern opening, one-window apps under his control, the settings panel
-in pages, key hooks). **Cody's manual tests of all of it passed
-(2026-11-25).** **Now: F1, the strict review** (round 1's findings in
-`docs/PLAN.md`), then F2, then `go-public`. The repo is private; the
+phases A, U, B, C, D, E (patterns) and P (Cody's first pattern test), all
+passed by his manual tests (2026-11-25). **Now: F1, the strict review**:
+rounds 1-3 fixed; round 3 led to three redesigns (settings saves as edits,
+one answer to which window fills which place, the Lua module owning
+Kumiko's Hyprland state); round 4 (2026-11-27) found that area failing a
+fourth time and its consolidation is built (`syncState`, the last widget's
+teardown, `Live.js`). Then F2, then `go-public`. The repo is private; the
 marketplace comes after F.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
@@ -72,10 +68,10 @@ adds one guarded block), and takes no keys away from Omarchy.
   - **Legend** (`cwilliams5/omarchy-legend`) owns Super+H. **Sash**
     (`cwilliams5/omarchy-sash`) maximizes windows on Omarchy's floating
     workspaces, so floating must stay Omarchy's own mode.
-- **On Cody's laptop:** working copy `~/Work/omarchy-kumiko`; installed
+- **On Cody's laptop:** a working copy of this repo; installed
   with `omarchy plugin add` from the private repo, so the live folder
   `~/.config/omarchy/plugins/io.github.cwilliams5.kumiko` is a plain git clone
-  (never commit in it). His dotfiles (`~/Work/dotfiles`) track it in
+  (never commit in it). His dotfiles (a chezmoi repo) track it in
   `plugins.yaml`, his settings in `kumiko.json`, the Lua block in
   `hyprland.lua` and the `kumiko.lua` link (`symlink_kumiko.lua.tmpl`); after
   he changes settings, `chezmoi re-add ~/.config/omarchy/kumiko.json` and
@@ -372,26 +368,39 @@ Updated after phase A2 (2026-11-24): no Python, no polling.
   to an assigned workspace not opened this session. State in the Hyprland
   instance's runtime folder: `kumiko-rules`, `kumiko-opened`. Turning
   rules off (claims and keep rules alike) keeps them listed until Hyprland
-  answers ok; a failure is retried. The teardown: an opening's claims and
-  held places go at once; keep rules and names go at once without the Lua
-  module, and with it the module decides 6 s later (`kumiko.leaving`): only
-  if no widget has written `kumiko-alive` since, so a shell restart or a
-  plugin reload costs one eval and undoes nothing. Held places last the
-  claims' time (`claimLife`, passed to `kumiko.reserve`): one clock per
-  opening. `PatternModel.fill` is the one answer to which window fills which
-  place (plan, check, probe, arrange).
+  answers ok; a failure is retried. **Kumiko's shared Hyprland state** (keep
+  rules and names) is sent by one function, `syncState` (the notifier's
+  engine): what differs from the records `kumiko-keep` and `kumiko-names`
+  goes in one eval, and each record is read and written through the same
+  FileView (a view skips writing text it already holds, even after the file
+  was emptied behind it). **The teardown:** each widget's opening's claims
+  and held places go at once; the keep rules and names only when the last
+  Kumiko widget in the shell goes (`Live.js`, a count every bar's widget
+  shares), so a monitor's bar going leaves them to the other. Without the
+  Lua module they go off then; with it the module decides 6 s later
+  (`kumiko.leaving(6, token)`): only if `kumiko-alive` still holds the
+  leaving run's token (each run of Kumiko writes its own when its first
+  widget starts), so a shell restart or a plugin reload costs one eval and
+  undoes nothing. The notice is kept in `kumiko-leaving`, so a config reload
+  during the wait takes it up again at the module's load. Held places last
+  the claims' time (`claimLife`, passed to `kumiko.reserve`), checked at the
+  workspace's next layout after it: one clock per opening.
+  `PatternModel.fill` is the one answer to which window fills which place
+  (plan, check, probe, arrange).
 - **IPC:** target `kumiko` (`status`, a JSON diagnostics dump; `refresh`;
   `settings`, the panel on the focused monitor's bar; `layoutMenu`, the
   layout menu there; `openAssigned`, `saveAssigned` (the workspace in
   view's pattern); `openPattern <name>`
   and `savePattern <name>`, on the focused monitor's workspace in view),
   and `omarchy.workspaces` (`refresh`).
-- **Cost:** nothing resident, no timers; per workspace switch, one
-  `refreshMonitors` (no process) and the mode file read in place (and
-  `refreshWorkspaces`, a socket request, for a workspace Hyprland hasn't
-  described yet). Icons are made again only when a workspace's count of them
-  changes, and app lookups are cached per window. The focus order is
-  read only for a setting that uses it. F2 measures this.
+- **Cost:** nothing resident, no repeating timers; per workspace switch, two
+  `refreshMonitors` (at once and 30 ms later; no process), a 400 ms visit
+  timer, and the mode file read in place (and `refreshWorkspaces`, a socket
+  request, for a workspace Hyprland hasn't described yet). Chips and icons
+  are ScriptModels keyed by workspace and window, so a window event makes
+  only its own icon; app lookups are cached per window (the PID fallback
+  pass over unmatched windows isn't). The focus order is read only for a
+  setting that uses it. F2 measures this.
 
 ## Platform facts this depends on (re-check after updates)
 

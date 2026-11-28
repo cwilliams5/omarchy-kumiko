@@ -819,7 +819,120 @@ and should have been). Setting names are his drafts, "not golden tablets".
       proposed. Without it: no code is loaded; the widget keeps sending the
       small quoted rule calls it sends today (names, keep rules, claims),
       including after each reload, and the README says so.
-    - [x] C built (2026-11-27: `Settings.applyEdits`; +177 -127 lines; widget 324)  - [x] B built (2026-11-27: `PatternModel.fill`, one clock; +64 -40 lines)  - [x] A built (2026-11-27, as revised: confirmed keep-rule offs with a retry, the module's `kumiko.leaving` + `kumiko-alive`; widget 327)  - [x] round-3 patches (2026-11-27: held-key delete, ScriptModel chips and icons, menu scroll, visits need 400 ms in view, title-bar reload behind the guard, docs; widget 330)  - [ ] round 4 (fresh reviewers), then the mutation list for the redesign, then deploy
+    - [x] C built (2026-11-27: `Settings.applyEdits`; +177 -127 lines; widget 324)  - [x] B built (2026-11-27: `PatternModel.fill`, one clock; +64 -40 lines)  - [x] A built (2026-11-27, as revised: confirmed keep-rule offs with a retry, the module's `kumiko.leaving` + `kumiko-alive`; widget 327)  - [x] round-3 patches (2026-11-27: held-key delete, ScriptModel chips and icons, menu scroll, visits need 400 ms in view, title-bar reload behind the guard, docs; widget 330)  - [x] round 4 (fresh reviewers), below
+  Round 4 (2026-11-27, at 0032346): `kumiko-review4-safety.md`, `-fit.md`
+  (outside the repo; S4 = safety, F4 = fit). Verdicts: injection, config
+  writes, layout state, keys, settings integrity good (best of the 44); B
+  and C simplified; **A did not**: revised A kept the no-module machinery
+  (Cody's revision: nothing loaded into Hyprland without the module), so
+  its "removes" list never happened, and A added `leaving`/`off`/
+  `kumiko-alive`/`keepRetry` beside it. Teardown is decided in three places
+  (PatternEngine, Workspaces, the module), and **area A failed a fourth
+  time** in those seams (both reviewers, independently, reproduced it).
+  Mutations: S4 27/33 node/Lua (2 real survivors); F4 33/38 node/Lua
+  (survivors L1 same-second leave, B2 dock refresh, S4 33rd pattern, P9
+  stale sizes, L7 class cap), **QML 0/3** (Q1 failed keep-off, Q2 Enter on
+  Delete, Q4 no-module reload). All items below checked against the code.
+  - [x] R44 medium, plausible (S4-M1 = F4-F1) One bar leaving turns Kumiko
+    off while another bar runs it: the notifier's teardown sends
+    `kumiko.leaving` (`PatternEngine.qml:728`) without asking whether another
+    Kumiko widget lives, and `kumiko-alive` is written only at a widget's
+    start (`:745`), so the module's `K.off` (6 s later) disables keep rules,
+    resets names and empties both records. Two monitors, DP-*/HDMI sort
+    before eDP-1, so the external bar is the notifier. Without the module the
+    same teardown truncates both records under the surviving bar.
+  - [x] R45 medium (S4-M2, in F4-F1) The records can't be restored once
+    someone else empties them: `keepFile`/`namesRecord` don't watch their
+    files and Quickshell skips a `setText` equal to its cache, so the
+    survivor sends an eval on every new workspace, save and reload (each
+    empties `configerrors`) for the rest of the session.
+  - [x] R46 medium, rare (S4-M3) A config reload inside the module's 6 s wait
+    kills its `hl.timer`: the records are never emptied and every later
+    reload re-adds keep rules and names with Kumiko off, until logout.
+  - [x] R47 low (F4-F4) Names are sent without waiting for Hyprland's answer
+    (keep offs wait and retry; names don't).
+  - [x] R48 low (S4-L2) Without the module, turning Kumiko off leaves its
+    `default_name` rules until the next reload (the README says otherwise).
+  - **Rule for area A, fourth time (proposal for Cody):** *Kumiko's shared
+    Hyprland state (keep rules and names) is sent by one function, recorded
+    through the view that read the record, and taken back only by the last
+    Kumiko widget to leave; the module's leave decision survives a reload.*
+    One `syncState` replaces `applyKeep` + `syncNameRules` (one compare per
+    record, one eval, one confirmation and retry: R45, R47); one teardown in
+    PatternEngine replaces the three (R48; Workspaces' goes); the last
+    widget is known from a count every bar's widget shares in this shell (a
+    `.pragma library` script: no file, no race at a mass teardown); the
+    leave notice carries the leaving widget's start token instead of a time
+    (a newer widget overwrote it = someone started: the same-second boundary
+    goes, and a new widget started before the old one left is safe), and is
+    kept in `kumiko-leaving` so a reload re-arms it (R46). Removes: two
+    FileViews, `namesLost`, `namesTimer`'s separate path, Workspaces'
+    teardown, the time compare. Adds: the count, the token, the leave file.
+    **Decided (Cody, 2026-11-27): consolidate, as above.** *Built:*
+    `PatternEngine.syncState` (keep rules and names, one eval, records read
+    and written through the same view, cleared on a failure and retried);
+    one teardown in PatternEngine (each widget its own opening; the last
+    widget, from `Live.js`, the shared state: leaving with the run's token
+    with the module, keep offs + names given back + both records truncated
+    without); the module compares tokens, keeps the notice in
+    `kumiko-leaving`, and decides or re-arms it at load before re-adding
+    anything. Workspaces' names sync, `namesLost`, two FileViews and its
+    teardown are gone. Tests: node (Live.js, the token call), Lua (token
+    compare, an earlier timer, the notice across a reload, a fresh load
+    deciding it), widget (a second widget instance: one bar going sends
+    nothing and the rules hold; records emptied elsewhere written again and
+    no eval for new workspaces; no-module reload; a failed keep-rule off
+    sent again; no-module turn-off).
+  - [x] R49 medium, plausible (F4-F2) Holding x, Delete or Enter deletes a
+    pattern: the fresh-press window is 250 ms, Omarchy's repeat delay is
+    250 ms (`input.lua:76`). Fix: a press counts only after a real key
+    release (`Keys.onReleased`, not auto-repeat); clicks unaffected.
+  - [x] R50 medium, plausible (S4-M4) A place with no app (no desktop entry
+    at capture: a game, an AppImage, a terminal-started window) open
+    elsewhere is moved under the default "start another"
+    (`PatternModel.js:94`). P2's agreed rule: only one-window apps are moved.
+    Fix: it's left where it is ("elsewhere").
+  - [x] R51 low (S4-L1) Renaming a pattern onto the exact name of an entry
+    the reader refused deletes that entry (the rename rebuild collapses the
+    keys before the clash check). Fix: `applyEdits` refuses a rename onto an
+    existing key.
+  - [x] R52 tests (S4-T1..T4, F4 survivors) Two widget instances in the
+    harness (S4's probe shows a second Loader works; also R22's gap); the
+    no-module path (Q4); a failed keep-rule off (Q1); Enter on Delete (Q2)
+    and a held key with a release gap; the leave across a reload (Lua); the
+    exact-name rename clash; the no-app place; B2 the dock refresh, S4 the
+    pattern cap, P9 sizes on a re-save, L7 the class cap.
+  - [x] R53 cleanup (F4-F8) Dead: `cycleSetting`/`nextValue` (tests go
+    through the panel), `merge`, `parseRuleNames`, `pressForget`/
+    `confirmForget` and the "oneWindow" row; the stale doc comment in
+    PatternModel; plan IDs and Cody's name in shipped comments.
+  - [x] R54 docs (both) "A restart undoes nothing" (true for one bar, now
+    for two); held places end at the next layout after their time (S4-L3);
+    icons keyed by window, two `refreshMonitors` per switch; the panel's
+    toggles; review-notes' static-check wording; README's "what lingers" and
+    "a fresh window"; `install.sh`'s "never clobber" comment (S4-L6);
+    CLAUDE.md status, counts and the `~/Work` paths (R23 missed two).
+  - Round 4's weight: code +265 -217 lines (about 90 of each side are the
+    plan IDs taken out of comments); QML properties +1 -4, FileViews +1 -3;
+    one new script, `Live.js` (two shared variables: the count and the
+    token, which nothing existing could carry: each widget only knows
+    itself); the module +40 lines (the notice file, its resume at load).
+    Tests +244 -69. Node/Lua mutations of the round: 14/14 killed.
+  - Accepted (with reasons): S4-L3 held places after a crash end at the next
+    layout (a crash mid-opening, then no window event there); S4-L4 an
+    unplug mid-opening (rare; the opening ends at its deadline); S4-L5 a
+    window class over 256 characters or with control characters blocks a
+    capture (no real app); S4-L6 uninstall's in-place rewrite (keeps the
+    file's identity; a full disk mid-write); F4-F5 per-event identity pass
+    (~1 ms here) and `binds -j` per reload; F4-F6 the panel's rows remade on
+    a save (a half-typed name lost only if a save lands mid-typing); F4-F7
+    zh-CN help (P7's decision) and English refusal texts (F2-L8).
+  - For Cody: S4-D1 apps like VS Code focus their window on a bare launch, so
+    any-raise learning moves the working window and learns the app as
+    one-window (his rule, decided round 3; the reviewer suggests learning
+    without moving the first time). **Cody (2026-11-27): keep as decided.** F4-F9 release: `preview.png`, his email
+    as the author of every commit (history rewrite before go-public), README
+    install and overview, TESTING.md.
 - [ ] F2 Measure idle and per-event cost; dGPU stays asleep.
 
 ### Release prep (go-public)

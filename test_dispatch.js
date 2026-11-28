@@ -178,6 +178,8 @@ for (const ch of ['研', '🦉', 'é']) {
   fs.rmSync(log, { force: true });
   assert.equal(layout('3', 'master'), 0);
   assert.ok(calls().includes('hyprctl eval o.workspace_mode({ workspace = "3", mode = "master" })'), calls());
+  assert.ok(calls().includes('omarchy-shell -q omarchy.workspaces refresh') && calls().includes('omarchy-shell -q omarchy.dock refresh'),
+    'the bar and the dock are told, as Omarchy\'s toggle tells them');
   const file = path.join(tmp, 'state/omarchy/workspace-layouts/3.lua');
   assert.equal(fs.readFileSync(file, 'utf8'), 'o.workspace_mode({ workspace = "3", mode = "master" })\n', 'Omarchy\'s mode file, as its toggle writes it');
   assert.equal(layout('3', 'dwindle'), 0);

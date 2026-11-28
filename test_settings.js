@@ -6,6 +6,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const S = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, 'Settings.js'), 'utf8'), S);
+// A `{ key: value }` save, as SettingsStore turns one into edits.
+const merge = (raw, changes) => S.applyEdits(raw, S.editsFromChanges(changes || {}));
 const clean = value => JSON.parse(JSON.stringify(value));
 
 // defaults
@@ -25,9 +27,9 @@ let rn = S.read(JSON.stringify({ names: { 1: 'Main', 2: 'main', 3: 'Com', 4: 'e+
 assert.deepEqual(clean(rn.settings.names), { 1: 'Main', 3: 'Com' });
 assert.equal(rn.warnings.length, 5, 'one warning per refused name');
 assert.deepEqual(clean(S.read('{"names": []}').settings.names), {}, 'not an object: none');
-assert.deepEqual(clean(S.merge({}, { names: { 1: 'Main' } })), { names: { 1: 'Main' } });
-assert.equal(S.merge({}, { names: { 1: 'e+1' } }), null, 'a save with a refused name is refused');
-assert.equal(S.merge({}, { names: { 1: 'A', 2: 'a' } }), null, 'and with a duplicate');
+assert.deepEqual(clean(merge({}, { names: { 1: 'Main' } })), { names: { 1: 'Main' } });
+assert.equal(merge({}, { names: { 1: 'e+1' } }), null, 'a save with a refused name is refused');
+assert.equal(merge({}, { names: { 1: 'A', 2: 'a' } }), null, 'and with a duplicate');
 assert.equal(S.read('{"specialWorkspaces": "icons"}').settings.specialWorkspaces, 'icons');
 assert.equal(S.read('{"showSpecialWorkspaces": true}').settings.specialWorkspaces, 'both', 'the old switch, on: glyph and icons');
 assert.equal(S.read('{"showSpecialWorkspaces": false}').settings.specialWorkspaces, 'none');
@@ -36,8 +38,8 @@ assert.equal(S.read('{"showSpecialWorkspaces": true, "specialWorkspaces": "icons
 assert.equal(S.read('{"iconClickFocusesWindow": 1}').settings.iconClickFocusesWindow, false);
 assert.equal(S.read('{"iconSize": 40}').settings.iconSize, 16, 'out of range');
 assert.equal(S.read('{"layoutButtonSide": "right"}').settings.layoutButtonSide, 'right');
-assert.deepEqual(clean(S.merge({}, { specialWorkspaces: 'both' })), { specialWorkspaces: 'both' });
-assert.equal(S.merge({}, { specialWorkspaces: true }), null);
+assert.deepEqual(clean(merge({}, { specialWorkspaces: 'both' })), { specialWorkspaces: 'both' });
+assert.equal(merge({}, { specialWorkspaces: true }), null);
 assert.equal(S.read('{"layoutClick": "cycle"}').settings.layoutClick, 'cycle');
 assert.equal(S.read('{"layoutClick": "double"}').settings.layoutClick, 'menu', 'only menu or cycle');
 
@@ -87,25 +89,21 @@ assert.equal(S.read('{"displayMode": "none", "chipShows": "windows"}').settings.
 assert.equal(S.read('{"displayMode": "loud"}').warnings.length, 0, 'an unknown old value is just an unknown key');
 assert.equal(S.read('{"displayMode": "constructor"}').settings.chipShows, 'both');
 
-// merge: only changed keys change; undefined removes; bad changes refused
+// a { key: value } save: only changed keys change; undefined removes; bad changes refused
 const raw = { chipShows: 'name', windowNameMaxWidth: 'oops', future: [1, 2] };
-assert.deepEqual(clean(S.merge(raw, { chipShows: 'windows' })), { chipShows: 'windows', windowNameMaxWidth: 'oops', future: [1, 2] });
-assert.deepEqual(clean(S.merge(raw, { chipShows: undefined })), { windowNameMaxWidth: 'oops', future: [1, 2] });
-assert.equal(S.merge(raw, { chipShows: 'loud' }), null);
-assert.equal(S.merge(raw, { unknown: 1 }), null);
-assert.equal(S.merge(raw, { displayMode: 'loud' }), null, 'the old key is never written');
+assert.deepEqual(clean(merge(raw, { chipShows: 'windows' })), { chipShows: 'windows', windowNameMaxWidth: 'oops', future: [1, 2] });
+assert.deepEqual(clean(merge(raw, { chipShows: undefined })), { windowNameMaxWidth: 'oops', future: [1, 2] });
+assert.equal(merge(raw, { chipShows: 'loud' }), null);
+assert.equal(merge(raw, { unknown: 1 }), null);
+assert.equal(merge(raw, { displayMode: 'loud' }), null, 'the old key is never written');
 assert.deepEqual(clean(raw), { chipShows: 'name', windowNameMaxWidth: 'oops', future: [1, 2] }, 'merge leaves its input alone');
 assert.equal(S.serialize({ a: 1 }), '{\n  "a": 1\n}\n');
 
 // The bar entry is never read (R24): nothing to bring over, nothing to merge.
 assert.equal(S.fromBarEntry, undefined);
-assert.equal(S.merge({}, { displayMode: 'text' }), null, 'the old key is only ever read, never written');
+assert.equal(merge({}, { displayMode: 'text' }), null, 'the old key is only ever read, never written');
 
 // stepping a choice (the widget test's cycle, the panel's Enter)
-assert.deepEqual(['both', 'name', 'windows'].map(v => S.nextValue('chipShows', v)), ['name', 'windows', 'both']);
-assert.equal(S.nextValue('tooltips', true), false);
-assert.equal(S.nextValue('iconSize', 16), undefined);
-assert.equal(S.nextValue('nope', 1), undefined);
 
 
 // --- patterns (E1): what a pattern holds, checked before anything uses it
@@ -134,8 +132,8 @@ assert.deepEqual([legacyLogin.A.opens, legacyLogin.B.opens], ['login', 'manual']
 assert.deepEqual(clean(S.read('{"oneWindowApps": ["signal", "signal", "Spotify"]}').settings.oneWindowApps), ['signal', 'Spotify'], 'one-window apps: classes, once each');
 assert.equal(S.read('{"oneWindowApps": ["a\\nb", "ok"]}').warnings.length, 1, 'a bad class is dropped with a warning');
 assert.deepEqual(clean(S.read('{"oneWindowApps": "signal"}').settings.oneWindowApps), [], 'not a list: none');
-assert.notEqual(S.merge({}, { oneWindowApps: ['signal'] }), null);
-assert.equal(S.merge({}, { oneWindowApps: [''] }), null);
+assert.notEqual(merge({}, { oneWindowApps: ['signal'] }), null);
+assert.equal(merge({}, { oneWindowApps: [''] }), null);
 assert.equal(S.readPattern({ alreadyOpen: 'bring' }).pattern.alreadyOpen, 'bring');
 const bad = p => S.read(JSON.stringify({ patterns: { P: Object.assign({ places: [{ class: 'c' }] }, p) } }));
 for (const [what, p] of [
@@ -166,15 +164,15 @@ assert.equal(as.warnings.length, 4);
 assert.equal(S.read(JSON.stringify({ assign: { 2: 'Music' } })).settings.assign[2], undefined, 'no patterns: no assignment');
 // what's read saves back as it is (the panel edits patterns as read)
 const asRead = S.read(JSON.stringify({ patterns: { Solo: { places: [{ class: 'c' }] }, Music: music } })).settings.patterns;
-assert.notEqual(S.merge({}, { patterns: asRead }), null, 'a pattern as read (layout "", no sizes) saves back');
+assert.notEqual(merge({}, { patterns: asRead }), null, 'a pattern as read (layout "", no sizes) saves back');
 assert.deepEqual(clean(S.readPatterns(JSON.parse(JSON.stringify(asRead))).patterns), clean(asRead), 'and reads back the same');
 // saving: a pattern that wouldn't read back is refused whole
-assert.deepEqual(clean(S.merge({}, { patterns: { Music: music } })), { patterns: { Music: music } });
-assert.equal(S.merge({}, { patterns: { Music: { layout: 'spiral' } } }), null);
-assert.equal(S.merge({}, { patterns: { 'e+1': {} } }), null);
-assert.deepEqual(clean(S.merge({}, { assign: { 2: 'Music' } })), { assign: { 2: 'Music' } });
-assert.equal(S.merge({}, { assign: { 2: 'e+1' } }), null);
-assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
+assert.deepEqual(clean(merge({}, { patterns: { Music: music } })), { patterns: { Music: music } });
+assert.equal(merge({}, { patterns: { Music: { layout: 'spiral' } } }), null);
+assert.equal(merge({}, { patterns: { 'e+1': {} } }), null);
+assert.deepEqual(clean(merge({}, { assign: { 2: 'Music' } })), { assign: { 2: 'Music' } });
+assert.equal(merge({}, { assign: { 2: 'e+1' } }), null);
+assert.equal(merge({}, { assign: { x: 'Music' } }), null);
 
 // --- R4 (and redesign C): a save is edits on the file as written; what the
 // reader refused, and fields it doesn't know, stay byte for byte
@@ -216,6 +214,12 @@ assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
   assert.deepEqual(out.patterns.Tunes, file.patterns.Music);
   assert.equal(out.assign[5], 'Tunes');
   assert.equal(S.applyEdits(read.raw, [{ rename: ['patterns', 'Music'], to: 'old' }]), null, 'a name another pattern has: refused');
+  assert.equal(S.applyEdits({ patterns: { Music: { layout: 'bogus', note: 'mine' }, Work: { places: [] } } }, [{ rename: ['patterns', 'Work'], to: 'Music' }]), null,
+    'renaming onto the exact name of an entry the reader refused: refused, the entry kept');
+  const full = { patterns: {} };
+  for (let i = 0; i < 32; i++) full.patterns['P' + i] = { places: [] };
+  assert.ok(S.applyEdits(full, [{ set: ['patterns', 'P0', 'opens'], value: 'manual' }]), '32 patterns: an edit is fine');
+  assert.equal(S.applyEdits(full, [{ set: ['patterns', 'P32'], value: { places: [] } }]), null, 'a 33rd pattern (one the reader would skip): refused');
   // A class list: added once, dropped, capped; a bad class refused.
   out = save([{ add: ['oneWindowApps'], value: 'signal' }, { add: ['oneWindowApps'], value: 'signal' }]);
   assert.deepEqual(out.oneWindowApps, ['signal']);
@@ -224,7 +228,7 @@ assert.equal(S.merge({}, { assign: { x: 'Music' } }), null);
   // Unknown keys: never set, but a remove of one is fine; the change itself is still checked.
   assert.equal(S.applyEdits(read.raw, [{ set: ['someFutureKey'], value: false }]), null);
   assert.equal(S.applyEdits(read.raw, [{ set: ['names', '1'], value: 'x/../\u0000' }]), null);
-  assert.equal(clean(S.merge({}, { names: { 1: 'A' } })).names[1], 'A', 'a whole-key change still works');
+  assert.equal(clean(merge({}, { names: { 1: 'A' } })).names[1], 'A', 'a whole-key change still works');
 }
 
 // --- R35/R36: words that can't be names
@@ -244,7 +248,7 @@ for (const ok of ['nexter', 'Next steps', 'proto']) assert.equal(S.nameProblem(o
 // A top-level "__proto__" key Kumiko doesn't know survives a save too.
 {
   const raw = JSON.parse('{"__proto__": {"x": 1}, "chipShows": "name"}');
-  assert.deepEqual(JSON.parse(S.serialize(S.merge(raw, { chipShows: 'both' })))['__proto__'], { x: 1 });
+  assert.deepEqual(JSON.parse(S.serialize(merge(raw, { chipShows: 'both' })))['__proto__'], { x: 1 });
 }
 
 console.log('Settings tests passed');

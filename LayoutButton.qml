@@ -3,13 +3,13 @@ import qs.Commons
 import qs.Ui
 
 // The layout button: the workspace in view's layout as a glyph. Kumiko has
-// two, left and right of the workspaces, and shows one (layoutButtonSide, U2).
+// two, left and right of the workspaces, and shows one (layoutButtonSide).
 // Left-click: the layout menu (or a cycle); right-click: Kumiko's settings.
 WidgetButton {
   id: button
   required property var hostWidget
   bar: hostWidget.bar
-  // U7: the layout's icon, its name, or both (layoutButtonShows). Text sits
+  // The layout's icon, its name, or both (layoutButtonShows). Text sits
   // in a label (the icon too, then), so the button takes its width.
   readonly property string shows: hostWidget.vertical ? "icon" : hostWidget.layoutButtonShows
   text: shows === "icon" ? hostWidget.layoutGlyph

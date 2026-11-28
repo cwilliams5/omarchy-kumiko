@@ -65,28 +65,48 @@ check("no keep file: nothing, no error", K.load_keep(scratch .. "/nowhere") == f
 check("names: the good lines, as data", #wsrules == 3 and K.named == 3 and wsrules[1].workspace == "2" and wsrules[1].default_name == "Media"
   and wsrules[2].default_name == "研发 🦉" and wsrules[3].default_name == "\")} os.exit(1) --")
 check("no names file: nothing, no error", K.load_names(scratch .. "/nowhere") == false)
+check("a keep rule's class: up to 256 bytes, no more", #K.parse_keep("kumiko-keep-6-1\t6\t0\t" .. string.rep("a", 256) .. "\n") == 1
+  and #K.parse_keep("kumiko-keep-6-1\t6\t0\t" .. string.rep("a", 257) .. "\n") == 0)
 check("a name with a control character is refused", #K.parse_names("4\tbad\1name\n5\tgood\n") == 1 and K.parse_names("4\tbad\1name\n5\tgood\n")[1].workspace == "5")
--- Redesign A: the widget leaving. A restart (a widget starting again within
--- the time) leaves everything; no widget: keep rules off, names stopped,
--- both files emptied.
+-- The last widget leaving. A restart (another run of Kumiko marked
+-- kumiko-alive meanwhile) leaves everything; none: keep rules off, names
+-- stopped, both files emptied. The notice outlives a config reload.
 local alive_file = scratch .. "/hypr/test-instance/kumiko-alive"
 local names_file = scratch .. "/hypr/test-instance/kumiko-names"
+local leaving_file = scratch .. "/hypr/test-instance/kumiko-leaving"
 local keep_text, names_text = read(keep_file), read(names_file)
 local real_now0 = K.now
-K.now = function() return 5000 end
+local clock = 5000
+K.now = function() return clock end
 rules, wsrules, timers = {}, {}, {}
-check("leaving sets a one-shot timer for the time given", K.leaving(6) and #timers == 1 and timers[1].opts.timeout == 6000 and timers[1].opts.type == "oneshot")
-write(alive_file, "5003\n")
-timers[1].fn()
-check("a widget started again meanwhile: nothing turned off", #rules == 0 and #wsrules == 0 and read(keep_file) == keep_text)
-timers = {}
-K.leaving(6)
-write(alive_file, "4990\n")
-timers[1].fn()
-check("no widget since: the keep rules go off", #rules == 3 and rules[1].enabled == false and rules[1].name == "kumiko-keep-2-1")
+write(alive_file, "17000001\n")
+check("leaving sets a one-shot timer for the time given", K.leaving(6, "17000001") and #timers == 1 and timers[1].opts.timeout == 6000 and timers[1].opts.type == "oneshot")
+check("and keeps the notice", read(leaving_file) == "17000001\t5006\n")
+write(alive_file, "17000002\n")
+clock = 5006; timers[1].fn()
+check("another run started meanwhile: nothing turned off", #rules == 0 and #wsrules == 0 and read(keep_file) == keep_text)
+check("and the notice is gone", read(leaving_file) == nil)
+timers = {}; clock = 5000
+K.leaving(6, "17000002")
+clock = 5006; timers[1].fn()
+check("the same second, the same run: off (no new run started)", #rules == 3 and rules[1].enabled == false and rules[1].name == "kumiko-keep-2-1")
 check("its names are given back their numbers", #wsrules == 3 and wsrules[1].workspace == "2" and wsrules[1].default_name == "2")
-check("and both files are emptied", read(keep_file) == "" and read(names_file) == "")
-check("a leaving time out of range: the default", (function() timers = {}; K.leaving(999); return timers[1].opts.timeout == 6000 end)())
+check("and both files are emptied", read(keep_file) == "" and read(names_file) == "" and read(leaving_file) == nil)
+write(keep_file, keep_text); write(names_file, names_text)
+rules, wsrules, timers = {}, {}, {}; clock = 5000
+K.leaving(6, "17000002")
+clock = 5003; timers[1].fn()
+check("a timer firing before the notice's time (an earlier notice's): nothing yet", #rules == 0 and read(leaving_file) ~= nil)
+-- A config reload during the wait ends every timer; the module, loading
+-- again, takes the notice up.
+timers = {}
+check("at load: a notice still waiting is taken up again for what's left", K.resume_leaving() and #timers == 1 and timers[1].opts.timeout == 3000)
+clock = 5007
+check("at load after its time: decided at once", K.resume_leaving() and #rules == 3 and rules[1].enabled == false and read(keep_file) == "" and read(leaving_file) == nil)
+check("no notice: nothing at load", K.resume_leaving() == false)
+check("a token that isn't digits: refused", K.leaving(6, "4) os.exit(1) --") == false and read(leaving_file) == nil)
+check("a leaving time out of range: the default", (function() timers = {}; K.leaving(999, "1"); return timers[1].opts.timeout == 6000 end)())
+os.remove(leaving_file)
 K.now = real_now0
 write(keep_file, keep_text); write(names_file, names_text)
 check("its path sits beside the sizes file", K.keep_path() == keep_file)
@@ -269,6 +289,20 @@ o = K2.slotted(res, { rtarget("0x2", "a"), rtarget("0x1", "a") })
 check("a window keeps its place whatever Hyprland's order", o[1].window.address == "0x1" and o[2].window.address == "0x2")
 o = K2.slotted(res, { rtarget("0x2", "a") })
 check("a window gone leaves its place empty", o[1] == false and o[2].window.address == "0x2" and res.slot["0x1"] == nil)
+
+-- A config reload during the leaving wait (it ends every timer): the module,
+-- loading again, decides a notice whose time has passed before it re-adds
+-- anything, so Kumiko turned off stays off.
+write(keep_file, "kumiko-keep-2-1\t2\t0\tSpotify\n")
+write(scratch .. "/hypr/test-instance/kumiko-names", "2\tMedia\n")
+write(scratch .. "/hypr/test-instance/kumiko-alive", "555\n")
+write(scratch .. "/hypr/test-instance/kumiko-leaving", "555\t1\n")
+rules, wsrules = {}, {}
+kumiko = nil
+local K3 = dofile(here .. "/hypr/kumiko.lua")
+check("reloaded after a leaving's time: decided first, nothing re-added",
+  (K3.kept or 0) == 0 and (K3.named or 0) == 0 and read(keep_file) == "" and read(scratch .. "/hypr/test-instance/kumiko-leaving") == nil
+  and #wsrules == 1 and wsrules[1].default_name == "2")
 
 local real = os.getenv
 os.getenv = function(name) if name == "HYPRLAND_INSTANCE_SIGNATURE" then return nil end return real(name) end
