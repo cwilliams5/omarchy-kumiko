@@ -1,0 +1,29 @@
+{
+  "names": { "1": "Main", "2": "Web", "3": "Code", "4": "Media", "5": "Notes" },
+  "chipShows": "both",
+  "windowsAs": "icons",
+  "iconsShown": "all",
+  "iconColour": "all",
+  "colourType": "true",
+  "dimIcons": "none",
+  "activeStyle": "pill",
+  "layoutButtonShows": "both",
+  "layoutButtonSide": "left",
+  "iconSize": 14,
+  "slots": 5,
+  "patterns": {
+    "Code": {
+      "layout": "lua:kumiko-grid",
+      "opens": "firstVisit",
+      "alreadyOpen": "new",
+      "ifNotEmpty": "fill",
+      "places": [
+        { "app": "nvim", "class": "nvim", "x": 0.25, "y": 0.25 },
+        { "app": "com.mitchellh.ghostty", "class": "com.mitchellh.ghostty", "x": 0.75, "y": 0.25 },
+        { "app": "org.gnome.Nautilus", "class": "org.gnome.Nautilus", "x": 0.25, "y": 0.75 },
+        { "app": "google-chrome", "class": "google-chrome", "x": 0.75, "y": 0.75 }
+      ]
+    }
+  },
+  "assign": { "3": "Code" }
+}

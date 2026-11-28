@@ -14,7 +14,7 @@
 #   nested.sh stop         stop it and everything inside
 #
 # Kumiko's changes:
-# - It always runs with HOME and the XDG config/state/cache folders in a
+# - It always runs with HOME and the XDG config/state/data/cache folders in a
 #   scratch folder ($state/home, exported as NESTED_HOME), recreated at each
 #   start. Omarchy's Lua writes state files (monitor-workspaces.lua:134); a
 #   nested Hyprland started from the desktop would otherwise overwrite the
@@ -36,7 +36,7 @@ start() {
   mkdir -p "$state"
   local home=$state/home
   [[ $home == */kumiko-nested/home ]] && rm -rf -- "$home"
-  mkdir -p "$home/.config/omarchy" "$home/.local/state/omarchy" "$home/.cache"
+  mkdir -p "$home/.config/omarchy" "$home/.local/state/omarchy" "$home/.local/share" "$home/.cache"
   local theme=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/current
   [[ -e $theme ]] && ln -s "$(readlink -f "$theme")" "$home/.config/omarchy/current"
   : "${NESTED_MODE:=1920x1080}" "${NESTED_SCALE:=1}"
@@ -72,7 +72,7 @@ EOF
   local host_focus before instance
   host_focus=$(hyprctl activewindow -j | jq -r '.address // ""')
   before=$(hyprctl instances -j | jq -c '[.[].instance]')
-  hyprctl dispatch "hl.dsp.exec_cmd(\"env HOME=$home XDG_CONFIG_HOME=$home/.config XDG_STATE_HOME=$home/.local/state XDG_CACHE_HOME=$home/.cache dbus-run-session -- Hyprland --config $state/hyprland.lua > $state/hyprland.log 2>&1\", { workspace = \"special:kumiko-nested silent\", no_initial_focus = true })" >/dev/null
+  hyprctl dispatch "hl.dsp.exec_cmd(\"env HOME=$home XDG_CONFIG_HOME=$home/.config XDG_STATE_HOME=$home/.local/state XDG_DATA_HOME=$home/.local/share XDG_CACHE_HOME=$home/.cache dbus-run-session -- Hyprland --config $state/hyprland.lua > $state/hyprland.log 2>&1\", { workspace = \"special:kumiko-nested silent\", no_initial_focus = true })" >/dev/null
   # Ours is the one started with this config (R21: not "the one that wasn't
   # there before", which another harness starting at the same moment breaks).
   instance=""

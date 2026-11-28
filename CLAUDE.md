@@ -130,6 +130,12 @@ tests/nested.sh          a hidden nested Hyprland (scratch HOME)
 docs/review-notes.md     what reaches Hyprland's Lua, for the marketplace
 TESTING.md               Konospaces' test log (before the fork)
 branding/                logo kit; icon.svg at the root is the app tile
+media/                   the README's images and GIFs; preview.png (root) is
+                         the marketplace card (the hero)
+media/make/              how they're made: rig.sh (Omarchy's real shell and
+                         Kumiko in the hidden nested Hyprland, a scratch HOME,
+                         an Omarchy theme), shoot.sh (the scenes), compose.sh
+                         (captions, GIFs); nothing touches the real desktop
 docs/PLAN.md             what's left, decisions, accepted findings
 docs/research/           the native spike (names, Lua layouts, Super keys)
 ```
@@ -559,6 +565,9 @@ at release. The README's "Built on" section is made from this list.
   (https://github.com/omacom/omarchy, MIT)
 - komorebi and YASB, the Windows tools whose workflow Kumiko brings to
   Omarchy (ideas only, no code)
+- The README's media show only Omarchy's own content: its Tokyo Night theme
+  and wallpaper, its logo, its config files, its theme list and its website
+  (omarchy.org), in Omarchy's own shell (https://omarchy.org, MIT)
 
 ## Distribution
 
