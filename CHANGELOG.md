@@ -2,7 +2,8 @@
 
 ## Kumiko 1.0.0 (2026-11-27)
 
-The first public release.
+The first public release. (The plugin's code is in `src/`, its tests in
+`tests/`.)
 
 
 A new product on Konospaces' code (a hard fork; see the README): names, app

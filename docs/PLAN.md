@@ -30,7 +30,7 @@ process and no dGPU wake.
   1.0.0 public with its GitHub release.
 - [ ] **Marketplace** (go-public stage 5): the submission (Konospaces is
   listed: say it's a hard fork), then the reviewer's rounds.
-- [ ] `TESTING.md` is Konospaces' pre-fork log (labelled): keep or drop.
+- [x] Konospaces' pre-fork test log kept, as `docs/konospaces-testing.md`.
 
 ## Decisions (don't reopen)
 
@@ -84,7 +84,7 @@ Rare or by design; a review that finds one again needs a new reason.
   path: right for a turn-off; a restart then costs one more eval.
 - Without the module, a plugin reload is treated as off (keep rules off and
   back on: two evals per plugin update).
-- Kumiko mirrors Omarchy's layout toggle steps in `bin/kumiko-layout` (until
+- Kumiko mirrors Omarchy's layout toggle steps in `src/bin/kumiko-layout` (until
   upstream PR #19671).
 - A keep rule created after a claim of the same app wins over it until the
   next reload (a pattern opened before its app got a keep rule).

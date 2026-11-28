@@ -328,7 +328,7 @@ above size the tiles.
 
 ## Developing
 
-The tests need nothing on screen: `for t in test_*.js; do node "$t"; done`,
+The tests need nothing on screen: `for t in tests/test_*.js; do node "$t"; done`,
 `lua tests/layouts.test.lua`, and `tests/widget.test.sh`, which runs the real
 widget offscreen against a hidden nested Hyprland (about eight minutes).
 `CLAUDE.md` has the rules, how it all works, and the platform facts it

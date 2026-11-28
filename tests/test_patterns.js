@@ -2,12 +2,14 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// The plugin's code lives in src/ (the repo root is the plugin's folder).
+const SRC = path.join(__dirname, '..', 'src');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const P = vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'PatternModel.js'), 'utf8'), P);
+vm.runInContext(fs.readFileSync(path.join(SRC, 'PatternModel.js'), 'utf8'), P);
 const W = vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'WorkspaceModel.js'), 'utf8'), W);
+vm.runInContext(fs.readFileSync(path.join(SRC, 'WorkspaceModel.js'), 'utf8'), W);
 const clean = value => JSON.parse(JSON.stringify(value));
 
 // --- capture (E2): reading order, centres as fractions of the arrangement
@@ -30,7 +32,7 @@ assert.deepEqual(clean(P.capture([], 'master', {})), { alreadyOpen: 'new', place
 assert.equal(clean(P.capture([win('a', '', 0, 0, 10, 10)], '', {})).places.length, 0, 'a window without a class is skipped');
 // a captured pattern reads back as a valid one
 const S = vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'Settings.js'), 'utf8'), S);
+vm.runInContext(fs.readFileSync(path.join(SRC, 'Settings.js'), 'utf8'), S);
 assert.equal(S.readPatterns({ Music: pat }).warnings.length, 0, 'capture makes a pattern Settings.js accepts');
 
 // D5's lines, for capture
@@ -286,7 +288,7 @@ assert.equal(W.leavingCall(6, '4") os.exit(1) --'), '', 'a token is digits only'
 // starting after that makes a new one.
 {
   const L = vm.createContext({});
-  vm.runInContext(fs.readFileSync(path.join(__dirname, 'Live.js'), 'utf8').replace(/^\.pragma library$/m, ''), L);
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'Live.js'), 'utf8').replace(/^\.pragma library$/m, ''), L);
   const t1 = L.arrive();
   assert.equal(L.arrive(), t1, "a second bar's widget shares the run's token");
   assert.match(t1, /^[0-9]+$/);

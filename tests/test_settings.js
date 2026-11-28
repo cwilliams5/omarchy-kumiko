@@ -3,9 +3,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// The plugin's code lives in src/ (the repo root is the plugin's folder).
+const SRC = path.join(__dirname, '..', 'src');
 const vm = require('node:vm');
 const S = vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'Settings.js'), 'utf8'), S);
+vm.runInContext(fs.readFileSync(path.join(SRC, 'Settings.js'), 'utf8'), S);
 // A `{ key: value }` save, as SettingsStore turns one into edits.
 const merge = (raw, changes) => S.applyEdits(raw, S.editsFromChanges(changes || {}));
 const clean = value => JSON.parse(JSON.stringify(value));

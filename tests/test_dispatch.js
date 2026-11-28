@@ -5,10 +5,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// The plugin's code lives in src/ (the repo root is the plugin's folder).
+const SRC = path.join(__dirname, '..', 'src');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
-const load = file => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), c); return c; };
+const load = file => { const c = vm.createContext({}); vm.runInContext(fs.readFileSync(path.join(SRC, file), 'utf8'), c); return c; };
 const policy = load('WorkspaceModel.js');
 const identity = load('ApplicationIdentity.js');
 const clean = value => JSON.parse(JSON.stringify(value));
@@ -168,7 +170,7 @@ for (const ch of ['研', '🦉', 'é']) {
   stub('omarchy-hyprland-reload-guard', 'exit 1');  // not paused (never the real one's state)
   stub('omarchy-hyprland-workspace-layout-default', 'echo dwindle');
   const env = { PATH: bin + ':/usr/bin:/bin', HOME: tmp, XDG_STATE_HOME: path.join(tmp, 'state') };
-  const layout = (...args) => { try { execFileSync(path.join(__dirname, 'bin/kumiko-layout'), args, { env, stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  const layout = (...args) => { try { execFileSync(path.join(SRC, 'bin/kumiko-layout'), args, { env, stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '');
   for (const [ws, mode] of [['3', 'x" }) os.execute("id") --'], ['3', 'lua:kumiko-grid; x'], ['3', ''], ['3', 'master '], ['1;2', 'master'], ['0', 'master'], ['-1', 'master'], ['', 'master']]) {
     fs.rmSync(log, { force: true });

@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// The plugin's code lives in src/ (the repo root is the plugin's folder).
+const SRC = path.join(__dirname, '..', 'src');
 const vm = require('node:vm');
 const policy = vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'WorkspaceModel.js'), 'utf8'), policy);
+vm.runInContext(fs.readFileSync(path.join(SRC, 'WorkspaceModel.js'), 'utf8'), policy);
 const clean = value => JSON.parse(JSON.stringify(value));
 const ws = (id, name, monitorName = 'A', count = 1) => ({id, name, monitorName, windows: Array(count).fill({})});
 const data = [

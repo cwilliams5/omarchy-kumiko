@@ -13,7 +13,7 @@ R=$M/rig.sh
 O=${MEDIA_OUT:-$XDG_RUNTIME_DIR/kumiko-media}
 PL=/run/user/$UID/kumiko-nested/home/.config/omarchy/plugins/io.github.cwilliams5.kumiko
 ws() { $R run hyprctl dispatch "hl.dsp.focus({ workspace = \"$1\" })" >/dev/null; }
-layout() { $R run "$PL/bin/kumiko-layout" "$1" "$2" >/dev/null; }
+layout() { $R run "$PL/src/bin/kumiko-layout" "$1" "$2" >/dev/null; }
 shot() { $R shot "$1"; }
 
 stage() { # Main: Ghostty + Files; Web: Chrome; Media: an Omarchy wallpaper

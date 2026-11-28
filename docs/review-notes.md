@@ -14,7 +14,7 @@ list (`hyprctl dispatch|eval|repl <lua>`). Nothing runs through a shell
 with `-c` and on a literal `hyprctl` eval, repl or dispatch argument list
 built anywhere else; the behaviour tests in `test_dispatch.js` and the
 widget test carry the real weight). The one other place that writes Lua is
-`bin/kumiko-layout`, Omarchy's own layout step: `o.workspace_mode({ workspace
+`src/bin/kumiko-layout`, Omarchy's own layout step: `o.workspace_mode({ workspace
 = "<id>", mode = "<mode>" })` from a numeric id and a mode from a fixed list,
 refused otherwise before anything runs (tested with hostile modes in
 `test_dispatch.js`).
@@ -89,7 +89,7 @@ for byte (`tests/install.sh`). Both skip their `hyprctl reload` while Omarchy
 has reloads paused.
 
 - `~/.local/state/omarchy/workspace-layouts/<id>.lua`, only through
-  `bin/kumiko-layout`, as Omarchy's own toggle writes it (a layout, from a
+  `src/bin/kumiko-layout`, as Omarchy's own toggle writes it (a layout, from a
   fixed list).
 - In this Hyprland instance's runtime folder
   (`$XDG_RUNTIME_DIR/hypr/<instance>/`), gone at logout: `kumiko-weights`
@@ -123,14 +123,14 @@ config reload during the wait takes it up again.
 ## Helpers and their lifetime
 
 Every helper process (each `hyprctl` call, the `find` over `/proc/<pid>/exe`
-for app icons, `xdg-terminal-exec --print-id`, `bin/kumiko-layout`) runs
+for app icons, `xdg-terminal-exec --print-id`, `src/bin/kumiko-layout`) runs
 through one function, `Policy.bounded(seconds, argv)`:
 `timeout <s> setpriv --pdeathsig KILL <argv>`. The deadline ends a call
 that hangs; the death signal ends the command if its `timeout` is killed
 (Omarchy unloading the plugin kills a process's direct child only).
 `test_patterns.js` checks that the command really dies with
 it, and `test_static.js` fails on a helper started any other way. The
-commands inside `bin/kumiko-layout` have deadlines of their own. Nothing
+commands inside `src/bin/kumiko-layout` have deadlines of their own. Nothing
 stays running: no resident process, no polling, no timer at idle.
 
 ## Text on screen

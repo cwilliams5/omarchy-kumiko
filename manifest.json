@@ -10,7 +10,7 @@
     "bar-widget"
   ],
   "entryPoints": {
-    "barWidget": "Workspaces.qml"
+    "barWidget": "src/Workspaces.qml"
   },
   "barWidget": {
     "displayName": "Kumiko",

@@ -4,10 +4,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const files = fs.readdirSync(__dirname).filter(f => f.endsWith('.qml'));
+// The plugin's code lives in src/ (the repo root is the plugin's folder).
+const SRC = path.join(__dirname, '..', 'src');
+const files = fs.readdirSync(SRC).filter(f => f.endsWith('.qml'));
 assert.ok(files.length > 0);
 for (const file of files) {
-  fs.readFileSync(path.join(__dirname, file), 'utf8').split('\n').forEach((line, i) => {
+  fs.readFileSync(path.join(SRC, file), 'utf8').split('\n').forEach((line, i) => {
     const code = line.replace(/\/\/.*$/, '');
     assert.ok(!/(^|[^.\w])Color\.[a-z]/.test(code), `${file}:${i + 1}: bare Color. (use Commons.Color)`);
     assert.ok(!/\bpython3?\b/.test(code), `${file}:${i + 1}: no Python (phase A2)`);
@@ -36,8 +38,8 @@ console.log('Static QML checks passed (' + files.length + ' files)');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kumiko-qsb.'));
     for (const name of ['monochrome', 'tint']) {
       const out = path.join(tmp, name + '.frag.qsb');
-      execFileSync(qsb, ['--glsl', '100 es,120,150', '--hlsl', '50', '--msl', '12', '-o', out, path.join(__dirname, 'shaders', name + '.frag')]);
-      assert.ok(fs.readFileSync(out).equals(fs.readFileSync(path.join(__dirname, 'shaders', name + '.frag.qsb'))), name + '.frag.qsb is not its source, rebuilt');
+      execFileSync(qsb, ['--glsl', '100 es,120,150', '--hlsl', '50', '--msl', '12', '-o', out, path.join(SRC, 'shaders', name + '.frag')]);
+      assert.ok(fs.readFileSync(out).equals(fs.readFileSync(path.join(SRC, 'shaders', name + '.frag.qsb'))), name + '.frag.qsb is not its source, rebuilt');
     }
     fs.rmSync(tmp, { recursive: true });
     console.log('Shader binaries match their sources');

@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+// The plugin's code lives in src/ (the repo root is the plugin's folder).
+const SRC = path.join(__dirname, '..', 'src');
 
 const resolver = vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname, 'ApplicationIdentity.js'), 'utf8'), resolver);
+vm.runInContext(fs.readFileSync(path.join(SRC, 'ApplicationIdentity.js'), 'utf8'), resolver);
 const entries = [
   {id: 'foot', name: 'Foot', icon: 'foot', command: ['foot']},
   {id: 'foot-server', name: 'Foot Server', command: ['foot', '--server']},

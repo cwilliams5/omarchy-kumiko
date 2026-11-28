@@ -124,7 +124,7 @@ done
 
 # --- the plugin (code only) and a Quickshell config around it
 mkdir -p "$dir/repo" "$dir/cfg/Ui"
-(cd "$repo" && tar --exclude=.git --exclude=branding --exclude=docs --exclude=tests --exclude=preview.png -cf - .) | (cd "$dir/repo" && tar -xf -)
+(cd "$repo" && tar --exclude=.git --exclude=branding --exclude=docs --exclude=tests --exclude=media --exclude=preview.png -cf - .) | (cd "$dir/repo" && tar -xf -)
 ln -s /usr/share/omarchy/shell/Commons "$dir/cfg/Commons"
 for f in /usr/share/omarchy/shell/Ui/*; do
   [ "$(basename "$f")" = KeyboardPanel.qml ] || ln -s "$f" "$dir/cfg/Ui/"
@@ -157,7 +157,7 @@ import QtQuick
 import Quickshell
 import qs.Commons
 import Quickshell.Hyprland
-import "file://$dir/repo" as K
+import "file://$dir/repo/src" as K
 ShellRoot {
   // What Omarchy's bar hands a widget.
   QtObject {

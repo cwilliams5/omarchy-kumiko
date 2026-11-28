@@ -19,9 +19,9 @@ is killed), and its cost measured (no process at idle, the dGPU asleep).
 **1.0.0 is public** (2026-11-27, GitHub release `v1.0.0`). **Next:** the
 Omarchy marketplace submission (go-public stage 5), then its review.
 
-Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
-`lua tests/layouts.test.lua` (156), `tests/install.sh` (25),
-`tests/widget.test.sh` (357, about 8 minutes), `tests/layouts.nested.sh`
+Tests: `for t in tests/test_*.js; do node "$t"; done` (6 suites),
+`lua tests/layouts.test.lua` (156), `tests/install.sh` (30),
+`tests/widget.test.sh` (362, about 8 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 `tests/mutations.md`: the planted regressions each round re-runs.
 
@@ -99,48 +99,59 @@ adds one guarded block), and takes no keys away from Omarchy.
 
 ## Layout
 
+The repo root is the plugin's folder (Omarchy installs it as a clone), kept
+short so the README comes up fast on GitHub: the plugin's code is in `src/`
+(the manifest's entry point is `src/Workspaces.qml`; `bin/`, `i18n/` and
+`shaders/` sit beside the QML that finds them by relative path), everything
+else in a folder of its own. `hypr/kumiko.lua` stays at the root: installed
+links (`install.sh`, the maintainer's dotfiles) point there.
+
 ```
-manifest.json            plugin manifest (bar-widget; clonedFrom omarchy.workspaces)
-Workspaces.qml           the widget: layout button, workspace chips, events, actions
-WorkspaceChip.qml        one workspace: label, icons, highlight, hover
-AppIcon.qml              one app icon: true colour, grayscale, theme or plain; faded
-PatternEngine.qml        patterns: save, open (plan, claims, launch, arrange), keep rules, first visits
-PatternModel.js          pure pattern decisions: capture, plan, arrange, keepRules (tested)
-SettingsStore.qml        kumiko.json: read, watch, re-read before save, problems
-Settings.js              pure settings: spec, read, the edits a save applies
-WorkspaceModel.js        pure policy: grouping, labels, block file, every
-                         dispatch Kumiko sends and luaQuote (tested)
-ApplicationResolver.qml  window → desktop entry → icon
-ApplicationIdentity.js   pure identity policy, PID fallback matching (tested)
-LayoutButton.qml         the layout button (two instances, left/right; one shows)
-LayoutMenu.qml           the layout button's dropdown
-SettingsPanel.qml        Kumiko's settings on right-click
-bin/kumiko-layout        sets a workspace's layout through Omarchy's own mode
-hypr/kumiko.lua          the optional Lua layouts (Grid, Columns, Rows) + resize binds
-install.sh, uninstall.sh link hypr/kumiko.lua and add/remove its hyprland.lua block
-tests/layouts.test.lua   the layout math and wiring in real Lua (lua tests/layouts.test.lua)
-tests/layouts.nested.sh  Grid in a nested Hyprland: focus, swap, a reload
-tests/install.sh         the installer round trip + the block in a nested Hyprland
-MinimizedStrip.qml       Omarchy 4.5 minimized windows, inline
-shaders/                 icon shaders (.frag source + compiled .qsb): monochrome
-                         (plain icons), tint (grayscale and theme, from Transom)
-i18n/                    en, zh-CN strings
-test_*.js                unit tests (node); test_dispatch.js runs dispatches
-                         in a real Lua against a recording stand-in
-tests/widget.test.sh     the real widget offscreen against a nested Hyprland
-tests/nested.sh          a hidden nested Hyprland (scratch HOME)
-docs/review-notes.md     what reaches Hyprland's Lua, for the marketplace
-TESTING.md               Konospaces' test log (before the fork)
-branding/                logo kit; icon.svg at the root is the app tile
-media/                   the README's images and GIFs; preview.png (root) is
-                         the marketplace card (the hero)
-media/make/              how they're made: rig.sh (Omarchy's real shell and
-                         Kumiko in the hidden nested Hyprland, a scratch HOME,
-                         an Omarchy theme), shoot.sh (the scenes), compose.sh
-                         (captions, GIFs), themes.sh (the bar in seven
-                         themes); nothing touches the real desktop
-docs/PLAN.md             what's left, decisions, accepted findings
-docs/research/           the native spike (names, Lua layouts, Super keys)
+manifest.json              plugin manifest (bar-widget; clonedFrom omarchy.workspaces)
+install.sh, uninstall.sh   link hypr/kumiko.lua and add/remove its hyprland.lua block
+hypr/kumiko.lua            the optional Lua layouts (Grid, Columns, Rows) + resize binds
+src/Workspaces.qml         the widget: layout button, workspace chips, events, actions
+src/WorkspaceChip.qml      one workspace: label, icons, highlight, hover
+src/AppIcon.qml            one app icon: true colour, grayscale, theme or plain; faded
+src/PatternEngine.qml      patterns: save, open (plan, claims, launch, arrange), keep rules, first visits
+src/PatternModel.js        pure pattern decisions: capture, plan, arrange, keepRules (tested)
+src/SettingsStore.qml      kumiko.json: read, watch, re-read before save, problems
+src/Settings.js            pure settings: spec, read, the edits a save applies
+src/WorkspaceModel.js      pure policy: grouping, labels, block file, every
+                           dispatch Kumiko sends, luaQuote, bounded (tested)
+src/Live.js                the widgets alive in this shell (last one leaving)
+src/ApplicationResolver.qml  window → desktop entry → icon
+src/ApplicationIdentity.js pure identity policy, PID fallback matching (tested)
+src/LayoutButton.qml       the layout button (two instances, left/right; one shows)
+src/LayoutMenu.qml         the layout button's dropdown
+src/SettingsPanel.qml      Kumiko's settings on right-click
+src/NameField.qml, Stepper.qml   text and number inputs without native fields
+src/MinimizedStrip.qml     Omarchy 4.5 minimized windows, inline
+src/bin/kumiko-layout      sets a workspace's layout through Omarchy's own mode
+src/shaders/               icon shaders (.frag source + compiled .qsb, provenance
+                           in its README): monochrome (plain), tint (grayscale, theme)
+src/i18n/                  en, zh-CN strings
+tests/test_*.js            unit tests (node); test_dispatch.js runs dispatches
+                           in a real Lua against a recording stand-in
+tests/layouts.test.lua     the layout math and wiring in real Lua
+tests/layouts.nested.sh    Grid in a nested Hyprland: focus, swap, a reload
+tests/install.sh           the installer round trip + the block in a nested Hyprland
+tests/widget.test.sh       the real widget offscreen against a nested Hyprland
+tests/nested.sh            a hidden nested Hyprland (scratch HOME)
+tests/mutations.md         the planted regressions each round re-runs
+docs/PLAN.md               what's left, decisions, accepted findings
+docs/PATTERNS.md           patterns: the design and as built
+docs/review-notes.md       what reaches Hyprland's Lua, for the marketplace
+docs/research/             the native spike (names, Lua layouts, Super keys)
+docs/konospaces-testing.md Konospaces' test log (before the fork)
+branding/                  logo kit; icon.svg at the root is the app tile
+media/                     the README's images and GIFs; preview.png (root) is
+                           the marketplace card (the hero)
+media/make/                how they're made: rig.sh (Omarchy's real shell and
+                           Kumiko in the hidden nested Hyprland, a scratch HOME,
+                           an Omarchy theme), shoot.sh (the scenes), compose.sh
+                           (captions, GIFs), themes.sh (the bar in seven
+                           themes); nothing touches the real desktop
 ```
 
 ## Omarchy plugin design
@@ -210,14 +221,14 @@ Omarchy facts behind each answer.
    searching the whole text for `/--batch` and the like): `luaQuote` writes
    it as `\047`, and `hyprctl()` refuses a chunk with one and pads a
    1023-byte-multiple request. Commands run as argv, never a shell
-   (`test_static.js`); the one Lua built elsewhere is `bin/kumiko-layout`'s,
+   (`test_static.js`); the one Lua built elsewhere is `src/bin/kumiko-layout`'s,
    from a number and a whitelisted mode (tested). An app a pattern starts is
    an installed desktop entry id that passed `appProblem`. Names are typed
    into `NameField.qml`, never a native text input.
    `docs/review-notes.md` is the explanation for the reviewer: keep it
    current.
 7. **Event-driven, no polling, nothing per workspace switch.** A click is one
-   short process (a layout pick, Omarchy's own steps in `bin/kumiko-layout`);
+   short process (a layout pick, Omarchy's own steps in `src/bin/kumiko-layout`);
    only a pattern opening runs several in a row. Most reviewed plugins polled
    every 1 to 5 seconds all day.
 8. **Custom layouts are selected as `lua:<name>`.** A plain name silently
@@ -274,7 +285,7 @@ No Python, no polling.
   `configreloaded` and its own clicks. Left-click opens the layout menu
   (`LayoutMenu.qml`, Omarchy's KeyboardPanel and Button rows), or runs
   Omarchy's toggle if `layoutClick` is "cycle"; right-click opens the
-  settings panel. A pick runs `bin/kumiko-layout <id> <mode>`: Omarchy's toggle
+  settings panel. A pick runs `src/bin/kumiko-layout <id> <mode>`: Omarchy's toggle
   steps (o.workspace_mode, its mode file, bar and dock refresh, title bars
   for floating) to a chosen mode, whitelisted, with the monitor focused
   first if needed.
@@ -286,8 +297,8 @@ No Python, no polling.
   set changes, matched by path, then basename (`processMatches`). Icons
   come from `Quickshell.iconPath`. Each icon is drawn by `AppIcon.qml` in one
   of four looks: true colour, grayscale or theme accent
-  (`shaders/tint.frag`, Transom's), or plain, the bar's text colour
-  (`shaders/monochrome.frag`, byte-identical to a rebuild, checked
+  (`src/shaders/tint.frag`, Transom's), or plain, the bar's text colour
+  (`src/shaders/monochrome.frag`, byte-identical to a rebuild, checked
   2026-11-24), and maybe faded.
 - **Which icons, in what order, how they look**: pure functions in
   `WorkspaceModel.js`: `shownWindows` (iconsShown, iconsOn, iconSort),
@@ -365,7 +376,7 @@ No Python, no polling.
   (`PatternModel.plan`: here, bring, start, leave, missing; an app open
   elsewhere is started again by default, except a one-window app, which is
   moved: learned when starting it again raised its open window (focused, or marked urgent) and no new one came, so a slow app is never taken for one and kept in `oneWindowApps`), the layout through
-  `bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
+  `src/bin/kumiko-layout`, sizes (`kumiko.set_weights`), moves, a claim rule per
   app to start, the launches (Omarchy's way, argv), then once every place is
   filled (or 30 s) the claims off. In Kumiko's own layouts the places are
   held open meanwhile (`kumiko.reserve`/`release`), so each app lands in
@@ -514,13 +525,13 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
 
 ## Working on it
 
-- **Unit tests** (all pass, 2026-11-24): `for t in test_*.js; do node "$t"; done`
+- **Unit tests** (all pass, 2026-11-27): `for t in tests/test_*.js; do node "$t"; done`
   (`test_static.js` fails on a bare `Color.` or any Python in the QML).
   `test_dispatch.js` needs a `lua` binary (`/usr/bin/lua`) to check quoting
   against a real parser; without one it says SKIP.
-- **The shaders:** after editing `shaders/<name>.frag`, rebuild with
-  `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o shaders/<name>.frag.qsb shaders/<name>.frag`.
-- **The widget test** (`tests/widget.test.sh`, about 5 minutes): the real
+- **The shaders:** after editing `src/shaders/<name>.frag`, rebuild with
+  `/usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o src/shaders/<name>.frag.qsb src/shaders/<name>.frag`.
+- **The widget test** (`tests/widget.test.sh`, about 8 minutes): the real
   `Workspaces.qml` on Qt's offscreen platform, connected to a hidden nested
   Hyprland (`tests/nested.sh`, NESTED_OMARCHY=1) that runs Omarchy's own
   workspace modules: per-monitor blocks (TEST-A has 1-10, TEST-B 11-20),

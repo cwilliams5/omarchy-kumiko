@@ -17,7 +17,7 @@ source with `qsb` from Qt Shader Tools (no compiler is needed at runtime):
 
 ```sh
 /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 \
-  -o shaders/<name>.frag.qsb shaders/<name>.frag
+  -o src/shaders/<name>.frag.qsb src/shaders/<name>.frag
 ```
 
 ## Provenance
@@ -37,7 +37,7 @@ To check by hand:
 
 ```sh
 for n in monochrome tint; do
-  /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o /tmp/$n.qsb shaders/$n.frag
-  cmp /tmp/$n.qsb shaders/$n.frag.qsb && echo "$n: same"
+  /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o /tmp/$n.qsb src/shaders/$n.frag
+  cmp /tmp/$n.qsb src/shaders/$n.frag.qsb && echo "$n: same"
 done
 ```

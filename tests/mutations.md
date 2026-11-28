@@ -9,7 +9,9 @@ The node and Lua suites run in seconds; the widget test takes about five
 minutes a mutation (one at a time: the nested Hyprland has one state folder;
 two mutations whose catching checks are far apart can share a run).
 
-## Node and Lua (`for t in test_*.js; do node "$t"; done`, `lua tests/layouts.test.lua`)
+## Node and Lua (`for t in tests/test_*.js; do node "$t"; done`, `lua tests/layouts.test.lua`)
+
+Files under "Where" are in `src/` unless a folder is given.
 
 | What's undone | Where | Caught by |
 |---|---|---|
