@@ -91,6 +91,7 @@
   "patternNameProblem": "The name %1",
   "patternNoWorkspace": "Patterns are for regular workspaces",
   "patternNotSaved": "Couldn't save the pattern (see the settings file)",
+  "patternSizesUnread": "Couldn't read the layout's sizes: the pattern wasn't saved",
   "patternNeedsName": "A pattern needs a name",
   "patternTaken": "There's already a pattern with that name",
   "optLeave": "Leave it",

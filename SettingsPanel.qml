@@ -74,7 +74,7 @@ Item {
   readonly property string pageTitle: page === "main" ? "Kumiko" : page === "patterns" ? t("sectionPatterns") : page === "oneWindow" ? t("oneWindowApps")
     : groupTitles[page] ? t(groupTitles[page])
     : workspacePage ? workspaceTitle(workspacePage) : patternPage
-  readonly property string pageHelp: patternPage ? help("pagePattern") + " " + t("patternKeyHint").arg("\"" + patternPage + "\"")
+  readonly property string pageHelp: patternPage ? help("pagePattern") + " " + t("patternKeyHint").arg(patternPage.indexOf("'") === -1 ? "'" + patternPage + "'" : "\"" + patternPage + "\"")
     : groupTitles[page] ? help("pageGroup")
     : help(page === "main" ? "pageMain" : page === "patterns" ? "pagePatterns" : page === "oneWindow" ? "pageOneWindow" : "pageWorkspace")
 

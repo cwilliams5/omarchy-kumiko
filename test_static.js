@@ -19,6 +19,27 @@ for (const file of files) {
     assert.ok(!/["'](?:[\w./-]*\/)?(?:ba|da|z|k|fi)?sh["']\s*,\s*["']-[a-z]*c["']/.test(code), `${file}:${i + 1}: a shell with -c (commands are argv)`);
     // R1/R8: Lua reaches hyprctl only through Policy.hyprctl (no "/", padded).
     assert.ok(!/["']hyprctl["']\s*,\s*["'](eval|repl|dispatch)["']/.test(code), `${file}:${i + 1}: Lua to hyprctl not through Policy.hyprctl`);
+    // Helpers go through Policy.bounded: a deadline, and killed with the plugin.
+    assert.ok(!/["']timeout["']\s*,/.test(code), `${file}:${i + 1}: a helper not through Policy.bounded`);
   });
 }
 console.log('Static QML checks passed (' + files.length + ' files)');
+
+// The shaders' binaries are their sources, built (shaders/README.md,
+// "Provenance"): rebuilt here, they must be byte for byte the same.
+{
+  const qsb = '/usr/lib/qt6/bin/qsb';
+  if (!fs.existsSync(qsb)) console.log('SKIP shader rebuild (no qsb)');
+  else {
+    const { execFileSync } = require('node:child_process');
+    const os = require('node:os');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kumiko-qsb.'));
+    for (const name of ['monochrome', 'tint']) {
+      const out = path.join(tmp, name + '.frag.qsb');
+      execFileSync(qsb, ['--glsl', '100 es,120,150', '--hlsl', '50', '--msl', '12', '-o', out, path.join(__dirname, 'shaders', name + '.frag')]);
+      assert.ok(fs.readFileSync(out).equals(fs.readFileSync(path.join(__dirname, 'shaders', name + '.frag.qsb'))), name + '.frag.qsb is not its source, rebuilt');
+    }
+    fs.rmSync(tmp, { recursive: true });
+    console.log('Shader binaries match their sources');
+  }
+}

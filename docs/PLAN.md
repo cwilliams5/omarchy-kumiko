@@ -34,6 +34,21 @@ process and no dGPU wake.
   - `TESTING.md` is Konospaces' pre-fork log (labelled): keep or drop.
   - CLAUDE.md current (status, rules, platform facts, Credits).
 
+Release review (go-public stage 3, 2026-11-27): a correctness review of the
+changes since round 5 and the README's claims, and a prediction of the
+marketplace reviewer (`kumiko-release-*.md`, outside the repo). No critical
+or high. Fixed, each with a test: a pattern save with unread sizes refused
+(it replaced them with none); helpers die with the plugin (`Policy.bounded`,
+`setpriv --pdeathsig`); shader provenance (`shaders/README.md`, a rebuild
+test); nothing synced before the settings' first read; the sweep waits while
+they're unread; a reload without the module while unread empties the
+records; an app learned only once its move worked; the command hint in
+single quotes; tooltips without visible entities; `install.sh` and
+`uninstall.sh` touch only Kumiko's own link, install stops only on its own
+config errors and takes its changes back on failure, uninstall cleans up its
+temporary copy; the manifest's default bar section is "left" (the install
+question's Enter kept Kumiko off its slot); the README corrected (14 claims).
+
 ## Decisions (don't reopen)
 
 - **Hard fork of Konospaces** (MIT, `ef08005`), named Kumiko, id
@@ -114,6 +129,10 @@ Rare or by design; a review that finds one again needs a new reason.
   desktop.
 - Not testable offscreen: the icon hover, real key events (the key release
   goes through the panel's function), two bars as distinct notifiers.
+- `kumiko.json` is created readable by other users (0644), like Omarchy's
+  own config files.
+- Without the module, Kumiko's eval after a reload empties Hyprland's
+  config-error list (documented in the README; the module avoids it).
 
 ## Testing
 

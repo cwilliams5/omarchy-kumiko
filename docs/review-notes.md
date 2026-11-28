@@ -119,3 +119,46 @@ module turns them off and empties the records itself after 20 seconds, only if
 token there), so a shell restart or a plugin reload undoes nothing. The
 notice is kept in `kumiko-leaving` (`token<TAB>time`, read as data), so a
 config reload during the wait takes it up again.
+
+## Helpers and their lifetime
+
+Every helper process (each `hyprctl` call, the `find` over `/proc/<pid>/exe`
+for app icons, `xdg-terminal-exec --print-id`, `bin/kumiko-layout`) runs
+through one function, `Policy.bounded(seconds, argv)`:
+`timeout <s> setpriv --pdeathsig KILL <argv>`. The deadline ends a call
+that hangs; the death signal ends the command if its `timeout` is killed
+(Omarchy unloading the plugin kills a process's direct child only).
+`test_patterns.js` checks that the command really dies with
+it, and `test_static.js` fails on a helper started any other way. The
+commands inside `bin/kumiko-layout` have deadlines of their own. Nothing
+stays running: no resident process, no polling, no timer at idle.
+
+## Text on screen
+
+Everything Kumiko draws from outside text (window titles, app names,
+workspace and pattern names) is `Text.PlainText`. Tooltips are drawn by
+Omarchy's bar (plain text too); Kumiko still never hands it a `<`
+(`safeTooltip` shows it as `‹`), so no host could read markup in a title.
+No native text input exists (`NameField`, `Stepper`; `test_static.js` fails
+on one), so Qt never reads the clipboard into a field.
+
+## The shaders
+
+`shaders/*.frag.qsb` are the compiled form of the `.frag` sources beside
+them, built with `qsb` from qt6-shadertools 6.12.0; rebuilding them gives
+the same bytes (command and SHA-256 in `shaders/README.md`, and
+`test_static.js` rebuilds and compares them).
+
+## install.sh and uninstall.sh
+
+Optional, run by the user, only for the Grid/Columns/Rows layouts. They
+touch two things: one marked block at the end of `~/.config/hypr/hyprland.lua`
+(a `require_optional` line, which does nothing once the plugin is gone) and
+the link `~/.config/hypr/kumiko.lua`. Only Kumiko's own link is ever
+re-pointed or removed (one to a Kumiko folder's `hypr/kumiko.lua`); any
+other file or link there is left alone. `uninstall.sh` refuses a block whose
+end line was edited away (removing it would take what follows), rewrites the
+file in place (same inode and mode) and cleans up its temporary copy.
+`install.sh` stops only on config errors that are Kumiko's, and a failed
+install takes back what it added. Neither reloads Hyprland while Omarchy's
+reload guard is paused. `tests/install.sh` runs each of these.

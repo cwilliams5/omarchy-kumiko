@@ -26,9 +26,10 @@ BarWidget {
   readonly property var settingsWarnings: settingsStore.warnings
   readonly property string settingsProblem: settingsStore.problem
   // The user's settings are known: read once, or no file (the defaults are
-  // then the user's). A file that couldn't be read at start isn't.
-  readonly property bool settingsRead: settingsStore.readGood || settingsStore.settingsError === ""
-  onSettingsReadChanged: namesTimer.restart()
+  // then the user's). Not before the first read has finished, and not a file
+  // that couldn't be read at start.
+  readonly property bool settingsRead: settingsStore.readGood || (settingsStore.firstRead && settingsStore.settingsError === "")
+  onSettingsReadChanged: { namesTimer.restart(); patternEngine.scheduleSweep() }
   readonly property string settingsPath: settingsStore.path
   // Settings live in ~/.config/omarchy/kumiko.json (SettingsStore.qml), never
   // in the bar entry, which Omarchy deletes when the widget is removed.
@@ -323,7 +324,7 @@ BarWidget {
     if (actionBusy || !command.length) return
     actionError = ""
     actionProcess.after = after || []
-    actionProcess.command = ["timeout", "10"].concat(command)
+    actionProcess.command = Policy.bounded(10, command)
     actionProcess.running = true
   }
   function dispatch(expression) { if (expression) runCommand(Policy.hyprctl("dispatch", expression)) }
@@ -376,7 +377,7 @@ BarWidget {
   Process {
     id: luaProbe
     property bool afterReload: false
-    command: ["timeout", "3", "hyprctl", "binds", "-j"]
+    command: Policy.bounded(3, ["hyprctl", "binds", "-j"])
     property int tries: 0
     stdout: StdioCollector {
       onStreamFinished: {
@@ -583,7 +584,7 @@ BarWidget {
     if (!expression) return
     var argv = Policy.hyprctl("dispatch", expression)
     if (!argv.length) return
-    renameProcess.command = ["timeout", "5"].concat(argv)
+    renameProcess.command = Policy.bounded(5, argv)
     renameProcess.running = true
   }
   Timer { id: namesTimer; interval: 60; onTriggered: root.applyNames() }

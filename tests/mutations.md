@@ -133,6 +133,27 @@ two mutations whose catching checks are far apart can share a run).
 | A reload never reaches `reloaded()` | Workspaces.qml `luaProbe` | "a reload mid-opening" |
 | Claims not sent again after a reload | PatternEngine.qml `reloaded` | "a reload mid-opening" |
 
+## Release review (go-public stage 3)
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| A helper without the death signal | WorkspaceModel.js `bounded` | test_patterns.js ("dies with it") |
+| Any sizes reply trusted | PatternModel.js `weightsAnswer` | test_patterns.js |
+| A raw `timeout` command in QML | any QML | test_static.js |
+| A shader binary that isn't its source | shaders/*.qsb | test_static.js (rebuild) |
+| install re-points any link | install.sh | tests/install.sh |
+| uninstall removes any link | uninstall.sh | tests/install.sh |
+| install fails on any config error | install.sh | tests/install.sh |
+| A failed install leaves its changes | install.sh `undo` | tests/install.sh |
+| The sweep re-arms while the settings are unread | PatternEngine.qml `claimSweep` | "the sweep waits" |
+| A save with unread sizes replaces them with none | PatternEngine.qml `save` | "M1: sizes unread" |
+| The records kept after a reload without the module while unread | PatternEngine.qml `syncState` | "the records emptied" |
+| An app learned though its move failed | PatternEngine.qml `probe` | "L5: the move failed" |
+| The command hint in double quotes | SettingsPanel.qml `pageHelp` | "P13: a pattern's page shows the command" |
+
+Not covered: `firstRead` (the first read finishing before anything syncs);
+offscreen the read always lands first.
+
 Not covered yet: the icon HoverHandler (offscreen can't hover; the harness
 sets `pointerIcon` itself) and real key events (offscreen nothing takes
 keyboard focus: the key release goes through the panel's function). A

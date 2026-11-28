@@ -25,6 +25,7 @@ if [[ -f $HYPR_MAIN ]] && grep -qF -e '-- >>> kumiko' "$HYPR_MAIN"; then
     exit 1
   fi
   tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
   # Drop the block and the blank line install.sh put before it.
   awk '
     /^-- >>> kumiko/ { skip = 1; held = 0; next }
@@ -40,10 +41,10 @@ else
   say "no Kumiko block in $HYPR_MAIN"
 fi
 
-if [[ -L $LINK ]]; then
+if [[ -L $LINK && $(readlink "$LINK") == */hypr/kumiko.lua ]]; then
   rm -f "$LINK"
   say "removed the link $LINK"
-elif [[ -e $LINK ]]; then
+elif [[ -e $LINK || -L $LINK ]]; then
   say "left $LINK alone: it isn't Kumiko's link"
 fi
 

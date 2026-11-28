@@ -33,7 +33,16 @@ t "a second uninstall changes nothing" "$orig" "$(hash "$T/h/hyprland.lua")"
 # script reloads then. Stand-ins: a hyprctl that logs (and says 0.56), a
 # guard that says paused. Nothing here reaches the real Hyprland.
 mkdir -p "$T/bin"
-printf '#!/bin/sh\necho "$*" >> "%s/hyprctl.log"\n[ "$1" = version ] && echo "Hyprland 0.56.2 built from branch"\nexit 0\n' "$T" > "$T/bin/hyprctl"
+# (It reports the config errors in $T/errors, and the module as loaded
+# unless $T/notloaded exists.)
+cat > "$T/bin/hyprctl" <<EOF
+#!/bin/sh
+echo "\$*" >> "$T/hyprctl.log"
+[ "\$1" = version ] && echo "Hyprland 0.56.2 built from branch"
+[ "\$1" = configerrors ] && cat "$T/errors" 2>/dev/null
+[ "\$1" = repl ] && { [ -e "$T/notloaded" ] && echo "not loaded" || echo "kumiko 0.1.0; layouts lua:kumiko-grid"; }
+exit 0
+EOF
 printf '#!/bin/sh\n[ "$1" = paused ]\n' > "$T/bin/omarchy-hyprland-reload-guard"
 chmod +x "$T/bin/hyprctl" "$T/bin/omarchy-hyprland-reload-guard"
 cp "$HOME/.config/hypr/hyprland.lua" "$T/h/hyprland.lua"; grep -q '^-- >>> kumiko' "$T/h/hyprland.lua" && run "$here/uninstall.sh"
@@ -46,6 +55,20 @@ printf '#!/bin/sh\nexit 1\n' > "$T/bin/omarchy-hyprland-reload-guard"
 PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/install.sh" >/dev/null 2>&1
 t "not paused: install reloads" "1" "$(grep -c '^reload' "$T/hyprctl.log")"
 PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h KUMIKO_NO_RELOAD=1 "$here/uninstall.sh" >/dev/null 2>&1
+# Config errors that aren't Kumiko's don't stop the install; Kumiko's own,
+# or layouts that didn't load, take back everything it added.
+orig=$(hash "$T/h/hyprland.lua")
+echo 'hyprland.lua:12: some other setting is wrong' > "$T/errors"
+if PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/install.sh" >/dev/null 2>&1; then r=installed; else r=failed; fi
+t "another config error: installed anyway" "installed|yes" "$r|$(grep -q '^-- >>> kumiko' "$T/h/hyprland.lua" && echo yes || echo no)"
+PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h KUMIKO_NO_RELOAD=1 "$here/uninstall.sh" >/dev/null 2>&1
+echo "$T/h/kumiko.lua:40: attempt to index a nil value" > "$T/errors"
+if PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/install.sh" >/dev/null 2>&1; then r=installed; else r=failed; fi
+t "an error in Kumiko's module: fails and takes it all back" "failed|$orig|gone" "$r|$(hash "$T/h/hyprland.lua")|$([[ -e $T/h/kumiko.lua || -L $T/h/kumiko.lua ]] && echo there || echo gone)"
+: > "$T/errors"; touch "$T/notloaded"
+if PATH="$T/bin:$PATH" KUMIKO_HYPR_DIR=$T/h "$here/install.sh" >/dev/null 2>&1; then r=installed; else r=failed; fi
+t "the layouts didn't load: fails and takes it all back" "failed|$orig" "$r|$(hash "$T/h/hyprland.lua")"
+rm -f "$T/notloaded"
 
 printf 'require("default.hypr.omarchy")\n\n\nlocal x = 1\n\n' > "$T/h/hyprland.lua"; o2=$(hash "$T/h/hyprland.lua")
 run "$here/install.sh"; run "$here/uninstall.sh"
@@ -57,6 +80,13 @@ t "refuses to replace a kumiko.lua that isn't its link" "refused" "$r"
 t "and leaves hyprland.lua alone" "$before" "$(hash "$T/h/hyprland.lua")"
 run "$here/uninstall.sh"
 t "uninstall keeps a kumiko.lua that isn't its link" "my own file" "$(cat "$T/h/kumiko.lua")"
+# A link of the user's own (not to a Kumiko folder) is left alone too.
+rm -f "$T/h/kumiko.lua"; ln -s "$T/mine.lua" "$T/h/kumiko.lua"
+if run "$here/install.sh"; then r=installed; else r=refused; fi
+t "refuses to re-point a link that isn't Kumiko's" "refused|$T/mine.lua" "$r|$(readlink "$T/h/kumiko.lua")"
+run "$here/uninstall.sh"
+t "uninstall leaves a link that isn't Kumiko's" "$T/mine.lua" "$(readlink "$T/h/kumiko.lua")"
+rm -f "$T/h/kumiko.lua"; echo 'my own file' > "$T/h/kumiko.lua"
 # A block whose end line was edited away: uninstall changes nothing (removing
 # it would take everything after it) and says so.
 printf 'require("default.hypr.omarchy")\n\n-- >>> kumiko (added by install.sh)\nlocal keep = 1\nlocal after = 2\n' > "$T/h/hyprland.lua"; b3=$(hash "$T/h/hyprland.lua")

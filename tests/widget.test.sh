@@ -309,6 +309,7 @@ ShellRoot {
     // A config reload as the widget sees it when Kumiko's Lua module isn't
     // loaded (the nested Hyprland always has it).
     function reloadedWithoutModule(): string { w.patternEngine.reloaded(false); return "reloaded" }
+    function clearPatternError(): string { w.patternEngine.lastError = ""; return "cleared" }
     // As if the desktop entries weren't read yet (at login, for a moment).
     function setAppsKnown(on: bool): bool { w.patternEngine.appsKnown = on; return w.patternEngine.appsKnown }
     // R5: a bar that isn't the notifier when it starts (the other monitor's
@@ -785,6 +786,15 @@ check "E2: the pattern holds the layout" lua:kumiko-columns "$(pat patterns.Duo.
 check "E2: its sizes (alpha's column wider)" yes "$(jq -r '.patterns.Duo.weights.cols | if .[0] > .[1] then "yes" else "no" end' "$cfgfile")"
 check "E2: its apps, left to right, with their classes" '["test-alpha","test-beta"]|["test-alpha","test-beta"]' "$(jq -c '[.patterns.Duo.places[].app]' "$cfgfile")|$(jq -c '[.patterns.Duo.places[].class]' "$cfgfile")"
 check "E2: a new pattern starts another when an app is open elsewhere (Cody)" new "$(pat patterns.Duo.alreadyOpen)"
+# Saved again while Hyprland doesn't answer the sizes query: refused, and
+# the pattern keeps the sizes it had (never replaced by none).
+duo_cols=$(jq -c .patterns.Duo.weights.cols "$cfgfile")
+printf 'workspace_weights' > "$dir/fail-once-weights"
+mark=$(wc -l < "$dir/calls.txt")
+ipc savePattern Duo >/dev/null; waitidle; settle
+check "M1: sizes unread: not saved, the old sizes kept" "$duo_cols|yes" "$(jq -c .patterns.Duo.weights.cols "$cfgfile")|$([[ $(engine .lastError) == "Couldn't read the layout's sizes"* ]] && echo yes || echo "no: $(engine .lastError)")"
+check "M1: and the on-screen display says so" 1 "$(tail -n +"$((mark + 1))" "$dir/calls.txt" | grep -c "osd show .*Couldn't read the layout's sizes")"
+ipc clearPatternError >/dev/null
 editcfg '.patterns.Duo.alreadyOpen = "bring"'
 check "E2: a name Hyprland could misread is refused" yes "$([[ $(ipc savePattern 'e+1') == *selector* ]] && echo yes || echo no)"
 check "E6: the menu lists it" '["open:Duo","save"]' "$(ipc menuItems | jq -c '[.[] | select(startswith("layout") | not)]')"
@@ -894,6 +904,11 @@ check "E6: Solo is gone" "-" "$(pat patterns.Solo)"
 # brought back from where it pulled you, and it's remembered.
 "$N" window solo 3 >/dev/null
 editcfg '.patterns.Uno = {"places": [{"app": "test-solo", "class": "test-solo"}]}'
+# ... but only once the move worked: a move Hyprland didn't take teaches nothing.
+printf 'workspace = "2", follow = false' > "$dir/fail-once-learnmove"
+ndispatch 'hl.dsp.focus({ workspace = "2" })'; settle
+ipc openPattern Uno >/dev/null; waitidle; settle
+check "L5: the move failed: not remembered as one-window" "3|null" "$(wsof solo)|$(jq -c .oneWindowApps "$cfgfile")"
 ndispatch 'hl.dsp.focus({ workspace = "2" })'; settle
 ipc openPattern Uno >/dev/null; sleep 1.5
 check "E4: started again, the one-window app pulled you to its window (as Signal does)" 3 "$(nrun hyprctl activeworkspace -j | jq -r .id)"
@@ -924,7 +939,7 @@ check "P13: openAssigned with no pattern says so" "this workspace has no pattern
 qs ipc -p "$dir/cfg" call kumiko saveAssigned >/dev/null 2>&1; waitidle; settle 1
 check "P13: saveAssigned with no pattern: one named after the workspace, assigned to it" "Workspace 6|yes" "$(pat assign.6)|$(jq -r 'if .patterns["Workspace 6"].places | length > 0 then "yes" else "no" end' "$cfgfile")"
 check "P13: openAssigned opens it" "opening Workspace 6" "$(qs ipc -p "$dir/cfg" call kumiko openAssigned 2>/dev/null)"; waitidle
-check "P13: a pattern's page shows the command for a key" yes "$(ipc panelGo 'pattern:Workspace 6' >/dev/null; [[ $(ipc panelHelpText) == *'openPattern "Workspace 6"'* ]] && echo yes || echo no)"
+check "P13: a pattern's page shows the command for a key" yes "$(ipc panelGo 'pattern:Workspace 6' >/dev/null; [[ $(ipc panelHelpText) == *"openPattern 'Workspace 6'"* ]] && echo yes || echo no)"
 check "E7: patterns reported no error" "" "$(engine .lastError)"
 ipc readd >/dev/null; settle 1.5
 check "E4: a restarted widget (as after a shell restart) isn't a new session" false "$(engine .sessionStart)"
@@ -1323,14 +1338,20 @@ ipc panelBack >/dev/null; ipc panelBack >/dev/null
 editcfg '.patterns.Keeper = {"opens": "manual", "places": [{"app": "test-beta", "class": "test-beta", "keep": "quiet"}]} | .assign = {"5": "Keeper"} | .names["16"] = "Spare"'; settle 1
 good=$(cat "$cfgfile"); keep_rec=$(cat "$rt/kumiko-keep"); names_rec=$(cat "$rt/kumiko-names")
 ipc unload >/dev/null; sleep 0.3; printf '{ "names": ' > "$cfgfile"; sleep 0.3
+printf 'kumiko-claim-9-1\t1\n' >> "$rt/kumiko-rules"   # a claim left by a crashed engine, long lapsed
 mark=$(wc -l < "$dir/calls.txt")
 ipc load >/dev/null; settle 3
 check "unreadable at start: nothing sent, the records as they were" "0|yes" "$(since "$mark" | grep -cE '^hyprctl eval')|$([[ $(cat "$rt/kumiko-keep") == "$keep_rec" && $(cat "$rt/kumiko-names") == "$names_rec" && -n $keep_rec ]] && echo yes || echo no)"
 ndispatch 'hl.dsp.focus({ workspace = "1" })'
 nopen test-beta kept5d
 check "and the keep rule still holds" 5 "$(wsof kept5d)"
-printf '%s\n' "$good" > "$cfgfile"; settle 2
-check "fixed: read, and nothing to send" "|0" "$(st | jq -r .settingsProblem)|$(since "$mark" | grep -cE '^hyprctl eval')"
+check "unreadable: the sweep waits (no timer every second)" false "$(engine .sweeping)"
+# A reload without the module meanwhile: Hyprland lost the rules, and the
+# records say so, so fixing the file sends them all again.
+ipc reloadedWithoutModule >/dev/null; settle 1
+check "unreadable, a reload without the module: the records emptied, nothing sent" "0|0|0" "$(wc -c < "$rt/kumiko-keep")|$(wc -c < "$rt/kumiko-names")|$(since "$mark" | grep -cE '^hyprctl eval')"
+printf '%s\n' "$good" > "$cfgfile"; settle 2.5
+check "fixed: read, the keep rules and names sent again, the stale claim off" "|1|1|no" "$(st | jq -r .settingsProblem)|$(since "$mark" | grep -E '^hyprctl eval' | grep -c 'kumiko-keep-5-1.*enabled = true')|$(since "$mark" | grep -E '^hyprctl eval' | grep -c 'default_name = "Spare"')|$(grep -q '^kumiko-claim-9-1' "$rt/kumiko-rules" && echo yes || echo no)"
 editcfg 'del(.assign) | del(.patterns.Keeper) | del(.names["16"])'
 
 # Openings wait for the desktop entries (at login they come a moment after

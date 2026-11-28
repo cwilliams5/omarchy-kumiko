@@ -19,3 +19,25 @@ source with `qsb` from Qt Shader Tools (no compiler is needed at runtime):
 /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 \
   -o shaders/<name>.frag.qsb shaders/<name>.frag
 ```
+
+## Provenance
+
+The `.qsb` files are built from the `.frag` sources here and nothing else:
+rebuilding them gives the same bytes. Built with `qsb` from qt6-shadertools
+6.12.0 (Arch's `qt6-shadertools 6.12.0-1`), with the command above:
+
+| File | SHA-256 |
+|---|---|
+| `monochrome.frag.qsb` | `c9a0c236fe246c278266a8396b23a4d368441556893c315dd5fed7f564c3e846` |
+| `tint.frag.qsb` | `5c221b478d023b5ab7543152db6b757b75d5690730add64c8de327530abf7838` |
+
+`test_static.js` rebuilds both into a temporary folder and fails if either
+differs from the file in the repo (it says SKIP where `qsb` isn't installed).
+To check by hand:
+
+```sh
+for n in monochrome tint; do
+  /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o /tmp/$n.qsb shaders/$n.frag
+  cmp /tmp/$n.qsb shaders/$n.frag.qsb && echo "$n: same"
+done
+```

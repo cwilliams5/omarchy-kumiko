@@ -52,8 +52,8 @@ else
 fi
 
 # The bar shows the layout and the dock shows on floating workspaces.
-omarchy-shell -q omarchy.workspaces refresh
-omarchy-shell -q omarchy.dock refresh
+timeout 3 omarchy-shell -q omarchy.workspaces refresh || true
+timeout 3 omarchy-shell -q omarchy.dock refresh || true
 
 # A workspace starting to float needs Omarchy's title-bar plugin, which only
 # loads with the config (the toggle does the same).
@@ -62,7 +62,7 @@ if [[ $mode == floating ]] && ! timeout 3 hyprctl plugin list -j 2>/dev/null | j
   if command -v omarchy-hyprland-reload-guard >/dev/null 2>&1 && omarchy-hyprland-reload-guard paused; then
     echo "kumiko-layout: Omarchy has reloads paused; title bars load at the next reload" >&2
   else
-    omarchy-restart-hyprctl
+    timeout 10 omarchy-restart-hyprctl || true
   fi
 fi
 exit 0

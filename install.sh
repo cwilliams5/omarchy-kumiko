@@ -3,7 +3,8 @@
 # their resize keys (beside Omarchy's on the same keys; see hypr/kumiko.lua).
 # The bar widget works without this. Safe to run again any time. Run it from
 # the Kumiko folder you installed (`omarchy plugin add` puts it in
-# ~/.config/omarchy/plugins/io.github.cwilliams5.kumiko), or from a git clone.
+# ~/.config/omarchy/plugins/io.github.cwilliams5.kumiko), or from a copy of the
+# repository.
 #
 #   ./install.sh            uninstall.sh undoes it
 #
@@ -51,11 +52,13 @@ else
   fi
 fi
 
-# The link. A kumiko.lua that isn't a link is never touched; a link pointing
-# elsewhere (an older copy of Kumiko) is pointed here, and says so.
+# The link. Only Kumiko's own link is ever touched: one to a Kumiko folder's
+# hypr/kumiko.lua (an older copy is pointed here, and says so). Anything else
+# there (a file, a link of the user's) is left alone.
 if [[ -e $LINK || -L $LINK ]]; then
   [[ -L $LINK ]] || fail "$LINK exists and isn't Kumiko's link. Move it away, then run this again."
   old=$(readlink "$LINK")
+  [[ $old == */hypr/kumiko.lua ]] || fail "$LINK links to $old, not to a Kumiko folder. Move it away, then run this again."
   [[ $old == "$REPO/hypr/kumiko.lua" ]] || say "$LINK pointed at $old; pointing it at this folder"
 fi
 mkdir -p "$HYPR_DIR"
@@ -86,17 +89,25 @@ if command -v omarchy-hyprland-reload-guard >/dev/null 2>&1 && omarchy-hyprland-
   echo "Done. Omarchy has Hyprland's reloads paused (an update is running): the layouts load at the next reload."
   exit 0
 fi
-hyprctl reload >/dev/null 2>&1 || fail "hyprctl reload failed."
+# Didn't work: take back what this added, so the config is as it was.
+undo() {
+  echo "Kumiko: $*; taking the layouts out again." >&2
+  KUMIKO_NO_RELOAD= "$REPO/uninstall.sh" >/dev/null 2>&1 || true
+  exit 1
+}
+hyprctl reload >/dev/null 2>&1 || undo "hyprctl reload failed"
 sleep 1
+# Errors in the config that aren't Kumiko's are reported, not blamed on it.
 errors=$(hyprctl configerrors 2>/dev/null | grep -v '^\s*$' || true)
 if [[ -n $errors ]]; then
-  echo "Hyprland reported config errors:" >&2
+  echo "Hyprland reports config errors:" >&2
   echo "$errors" >&2
-  exit 1
+  if grep -qi 'kumiko' <<<"$errors"; then undo "some are Kumiko's"; fi
+  say "(none of them Kumiko's)"
 fi
 status=$(hyprctl repl 'return kumiko and kumiko.status and kumiko.status() or "not loaded"' 2>/dev/null || true)
 say "Hyprland reloaded: ${status:-no status}"
 case $status in
   kumiko\ *) echo "Done. Kumiko's layout menu now offers Grid, Columns and Rows." ;;
-  *) echo "Kumiko's layouts didn't load; see the line above." >&2; exit 1 ;;
+  *) undo "the layouts didn't load (see the line above)" ;;
 esac

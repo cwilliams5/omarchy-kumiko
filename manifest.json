@@ -16,7 +16,8 @@
     "displayName": "Kumiko",
     "description": "Named workspaces with app icons, a layout button and patterns",
     "category": "Compositor",
-    "allowMultiple": false
+    "allowMultiple": false,
+    "defaultSection": "left"
   },
   "omarchy": {
     "clonedFrom": "omarchy.workspaces"

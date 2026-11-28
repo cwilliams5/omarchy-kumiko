@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import "ApplicationIdentity.js" as Identity
+import "WorkspaceModel.js" as Policy
 
 Item {
   id: root
@@ -92,15 +93,15 @@ Item {
       processApplications = ({})
       return
     }
-    processQuery.command = ["timeout", "3", "find"].concat(unresolvedPids.map(function(pid) { return "/proc/" + pid + "/exe" }))
-      .concat(["-maxdepth", "0", "-printf", "%p\t%l\n"])
+    processQuery.command = Policy.bounded(3, ["find"].concat(unresolvedPids.map(function(pid) { return "/proc/" + pid + "/exe" }))
+      .concat(["-maxdepth", "0", "-printf", "%p\t%l\n"]))
     processQuery.running = true
   }
   Component.onCompleted: Qt.callLater(queryProcesses)
   onProcessRequestChanged: Qt.callLater(queryProcesses)
 
   Process {
-    command: ["timeout", "3", "xdg-terminal-exec", "--print-id"]
+    command: Policy.bounded(3, ["xdg-terminal-exec", "--print-id"])
     running: true
     stdout: StdioCollector {
       onStreamFinished: root.defaultTerminalId = text.trim().split(":")[0]

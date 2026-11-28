@@ -67,7 +67,7 @@ Item {
     runner.outText = ""
     runner.outDone = false
     runner.exitCode = -1
-    runner.command = ["timeout", "10"].concat(item.argv)
+    runner.command = Policy.bounded(10, item.argv)
     runner.running = true
     watchdog.restart()
   }
@@ -107,9 +107,9 @@ Item {
   // Through Policy.hyprctl: no "/" ever reaches hyprctl, and no request
   // freezes Hyprland on a 1023-byte boundary.
   function evalLua(lua, done) { if (lua) run(Policy.hyprctl("eval", lua), done) }
-  function dispatch(steps) {
+  function dispatch(steps, done) {
     var list = steps.filter(function(s) { return !!s })
-    if (list.length) run(Policy.hyprctl("dispatch", Policy.chunk(list)))
+    if (list.length) run(Policy.hyprctl("dispatch", Policy.chunk(list)), done)
   }
 
   // The windows on a pattern's workspace (not its special workspaces).
@@ -151,8 +151,12 @@ Item {
       })
       var kind = Patterns.kumikoKind(layout)
       if (kind && host.luaLayouts) {
-        engine.run(Policy.hyprctl("repl", Policy.weightsQuery(workspaceId)), function(text) {
-          if (engine.store(name, Patterns.capture(wins, layout, Patterns.weightsFromLines(text, workspaceId, kind))) && done) done()
+        engine.run(Policy.hyprctl("repl", Policy.weightsQuery(workspaceId)), function(text, code) {
+          // Sizes Hyprland didn't give (a timeout, an error): not saved, so a
+          // pattern's sizes are never replaced by none.
+          var weights = code === 0 ? Patterns.weightsAnswer(text, workspaceId, kind) : null
+          if (!weights) { engine.failed(engine.host.translate("patternSizesUnread")); return }
+          if (engine.store(name, Patterns.capture(wins, layout, weights)) && done) done()
         })
       } else if (engine.store(name, Patterns.capture(wins, layout, {})) && done) done()
     })
@@ -375,13 +379,18 @@ Item {
         for (var p = 0; p < j.pattern.places.length; p++) if (j.pattern.places[p]["class"] === c) return engine.appName(j.pattern.places[p])
         return c
       }).join(", ")), 0, 0)
-      engine.dispatch(moves)
+      // Learned only once the move worked (an app that wasn't moved may
+      // still open a window of its own next time).
+      var remember = settings.oneWindowRemember !== false
+      engine.dispatch(moves, function(out, code) {
+        if (remember && code === 0 && String(out).trim() === "ok")
+          host.savePatterns(learned.map(function(c) { return { add: ["oneWindowApps"], value: c, max: 64 } }))
+      })
       // The app may have pulled the user to its workspace: back to where
       // they were when the pattern started opening. Only then: a user who
       // went somewhere else themselves stays there.
       var now = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : host.activeWorkspaceId
       if (j.viewing >= 1 && now !== j.viewing && from.indexOf(now) !== -1) engine.dispatch([Policy.focusWorkspaceId(j.viewing)])
-      if (settings.oneWindowRemember !== false) host.savePatterns(learned.map(function(c) { return { add: ["oneWindowApps"], value: c, max: 64 } }))
       engine.check()
     })
   }
@@ -501,7 +510,9 @@ Item {
   }
   // When the oldest listed claim lapses, the notifier turns off any still
   // listed (one whose turning off failed, or a crashed engine's).
-  Timer { id: claimSweep; onTriggered: { engine.syncState(false); engine.scheduleSweep() } }
+  // (Waits for the settings to be read: the sync does nothing before, and
+  // the widget asks again once they are.)
+  Timer { id: claimSweep; onTriggered: { if (!engine.host.settingsRead) return; engine.syncState(false); engine.scheduleSweep() } }
   function scheduleSweep() {
     var next = Infinity, now = nowSeconds()
     for (var i = 0; i < ruleNames.length; i++) {
@@ -546,7 +557,16 @@ Item {
   function syncState(afterReload, force) {
     // Not before the user's settings were read: a file Kumiko can't read at
     // start leaves it on defaults, which would take everything back.
-    if (!notifier || !rulesRead || !host.settingsRead) return
+    if (!notifier || !rulesRead) return
+    if (!host.settingsRead) {
+      // Hyprland lost them all (a reload without the module): the records
+      // say so, so the first sync once the settings are read sends them again.
+      if (force === true && instanceDir) {
+        recordNow(keepCheck, "kumiko-keep"); keepCheck.setText("")
+        recordNow(namesCheck, "kumiko-names"); namesCheck.setText("")
+      }
+      return
+    }
     var wanted = Patterns.keepRules(assign, patterns, guests)
     var names = wanted.map(function(r) { return r.name })
     var keepRecord = Patterns.keepFile(wanted), keepNow = recordNow(keepCheck, "kumiko-keep")
@@ -749,8 +769,8 @@ Item {
       if (token && host.luaLayouts) lua.push(Policy.leavingCall(engine.leavingSeconds, token))
       else if (token && host.settingsRead) lua = lua.concat(keepLua(Patterns.keepRules(assign, patterns, guests), false), [Policy.nameRules({}, host.wantedNames)])
       var argv = Policy.hyprctl("eval", lua.filter(function(l) { return !!l }).join("; "))
-      if (argv.length) Quickshell.execDetached(["timeout", "5"].concat(argv))
-      if (token && !host.luaLayouts && host.settingsRead && instanceDir) Quickshell.execDetached(["timeout", "5", "truncate", "-s", "0", instanceDir + "/kumiko-keep", instanceDir + "/kumiko-names"])
+      if (argv.length) Quickshell.execDetached(Policy.bounded(5, argv))
+      if (token && !host.luaLayouts && host.settingsRead && instanceDir) Quickshell.execDetached(Policy.bounded(5, ["truncate", "-s", "0", instanceDir + "/kumiko-keep", instanceDir + "/kumiko-names"]))
       if (job && job.showing) Quickshell.execDetached(["omarchy-shell", "osd", "show",
         JSON.stringify({ icon: "\u{f0b2a}", message: host.translate("osdStopped").arg(job.name), duration: 2000 })])
     } catch (error) {
@@ -773,6 +793,6 @@ Item {
 
   function diagnostics() {
     return { busy: busy, job: job ? { name: job.name, ws: job.ws, steps: job.steps.map(function(s) { return s.action }), claims: job.claims.map(function(c) { return c.name }) } : null,
-      queue: queue, widgets: Live.count(), rules: ruleNames, opened: opened, sessionStart: sessionStart, lastResult: lastResult, lastError: lastError }
+      queue: queue, widgets: Live.count(), sweeping: claimSweep.running, rules: ruleNames, opened: opened, sessionStart: sessionStart, lastResult: lastResult, lastError: lastError }
   }
 }

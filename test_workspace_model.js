@@ -88,8 +88,9 @@ assert.equal(policy.origin(['omarchy-minimized-from-3', 'omarchy-minimized-from-
 assert.equal(policy.origin(['omarchy-minimized-from-0', 'other']), 0);
 assert.equal(policy.origin(['omarchy-minimized-from-3', 'omarchy-minimized-from-3']), 3, 'the same home twice is one home');
 assert.equal(policy.origin(['omarchy-minimized-from-2147483648']), 0, 'past a workspace id: none');
-assert.equal(policy.safeTooltip('<img src="https://example.invalid">&'), '&lt;img src="https://example.invalid"&gt;&amp;');
-assert.equal(policy.safeTooltip(policy.label(ws(-42, 'special:<b>notes</b>'), 0)), '&lt;b&gt;notes&lt;/b&gt;');
+assert.equal(policy.safeTooltip('<img src="https://example.invalid">&'), '\u2039img src="https://example.invalid"\u203a&', 'no tag can form');
+assert.equal(policy.safeTooltip(policy.label(ws(-42, 'special:<b>notes</b>'), 0)), '\u2039b\u203anotes\u2039/b\u203a');
+assert.equal(policy.safeTooltip('Q&A - R&D notes'), 'Q&A - R&D notes', 'shown as plain text: no entities to read');
 
 // --- U7: the number with the name
 assert.equal(policy.label({ id: 1, name: 'Main' }, 0, true), '1 Main');

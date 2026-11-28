@@ -34,6 +34,9 @@ Item {
   property bool fileExists: false
   // A good file has been read this session.
   property bool readGood: false
+  // The first read has finished (the file read, or found missing): until
+  // then the defaults in memory aren't the user's.
+  property bool firstRead: false
   property string settingsError: ""
   property string saveError: ""
   // What the reader refused: kept in the file, shown in the panel; each said
@@ -155,11 +158,13 @@ Item {
     onLoaded: {
       store.fileExists = true
       store.apply(text())
+      store.firstRead = true
     }
     onLoadFailed: function(error) {
       if (store.reattaching) return
       // Only a missing file means "no settings yet". One that's there but
       // can't be read is a problem: nothing is saved over it.
+      store.firstRead = true
       if (error !== FileViewError.FileNotFound) {
         store.fileExists = true
         store.diskText = ""

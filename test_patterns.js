@@ -254,6 +254,33 @@ assert.equal(W.leavingCall(6, '1700000000000123'), 'if kumiko and kumiko.leaving
 assert.equal(W.leavingCall('x', '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(20, "42") end');
 assert.equal(W.leavingCall(99, '42'), 'if kumiko and kumiko.leaving then kumiko.leaving(20, "42") end');
 assert.equal(W.leavingCall(6, ''), '', 'no token: nothing (the module would have nothing to compare)');
+// The sizes answer: none, sizes, or nothing to trust (never "no sizes").
+assert.deepEqual(clean(P.weightsAnswer('none\n', 3, 'grid')), {});
+assert.deepEqual(clean(P.weightsAnswer('3\tgrid\tcols\t2,1\n', 3, 'grid')), { cols: [2, 1] });
+assert.equal(P.weightsAnswer('', 3, 'grid'), null, 'an empty reply: not "no sizes"');
+assert.equal(P.weightsAnswer('error: timed out', 3, 'grid'), null, 'an error: not "no sizes"');
+assert.equal(P.weightsAnswer('3\tgrid\tcols\t2,1\nunknown request', 3, 'grid'), null, 'a reply with anything else in it: not trusted');
+// A helper: under a deadline, killed with its parent.
+assert.deepEqual(clean(W.bounded(5, ['hyprctl', 'binds', '-j'])), ['timeout', '5', 'setpriv', '--pdeathsig', 'KILL', 'hyprctl', 'binds', '-j']);
+{
+  // ... and that really holds: the shell kills timeout outright when the
+  // plugin unloads; the command it ran must not keep running.
+  const { spawn } = require('node:child_process');
+  const argv = W.bounded(30, ['sleep', '30']);
+  const parent = spawn(argv[0], argv.slice(1), { stdio: 'ignore' });
+  const deadline = Date.now() + 3000;
+  let child = '';
+  while (!child && Date.now() < deadline) {
+    try { child = fs.readFileSync(`/proc/${parent.pid}/task/${parent.pid}/children`, 'utf8').trim(); } catch (e) {}
+    if (!child) execFileSync('sleep', ['0.05']);
+  }
+  assert.ok(child, 'the helper started');
+  execFileSync('sleep', ['0.2']);  // setpriv has set the death signal and become sleep
+  process.kill(parent.pid, 'SIGKILL');
+  let alive = true;
+  for (let i = 0; i < 40 && alive; i++) { alive = fs.existsSync(`/proc/${child}`) && !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${child}/status`, 'utf8')); if (alive) execFileSync('sleep', ['0.05']); }
+  assert.equal(alive, false, 'timeout killed outright: its command dies with it');
+}
 assert.equal(W.leavingCall(6, '4") os.exit(1) --'), '', 'a token is digits only');
 // Live.js: only the last widget in the shell gets the token back; a widget
 // starting after that makes a new one.

@@ -10,6 +10,15 @@ function kumikoKind(layout) {
 
 // The sizes file's lines ("<ws>\t<kind>\t<axis>\t<w,...>") → { axis: [numbers] } for one
 // workspace and kind. Lines that don't fit are skipped.
+// The answer to the sizes query: {} for "none", the sizes when every line
+// reads as one, null for anything else (an error, a cut-off reply).
+function weightsAnswer(text, workspaceId, kind) {
+  var t = String(text || "").trim()
+  if (t === "none") return {}
+  var lines = t.split("\n").filter(function(l) { return l !== "" })
+  if (!lines.length || !lines.every(function(l) { return /^(-?\d+)\t(grid|columns|rows)\t(cols|rows|last)\t([0-9.eE+\-,]+)$/.test(l) })) return null
+  return weightsFromLines(t, workspaceId, kind)
+}
 function weightsFromLines(text, workspaceId, kind) {
   var out = {}
   var lines = String(text || "").split("\n")

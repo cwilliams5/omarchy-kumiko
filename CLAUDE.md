@@ -187,8 +187,10 @@ Omarchy facts behind each answer.
 5. **The widget never writes the user's Hyprland config or `shell.json`.**
    The Lua module loads only through a `require` line the user adds, by hand
    or by running `install.sh` (opt-in, documented, one marked block that
-   `uninstall.sh` removes byte for byte, and a guarded line that does nothing
-   once the plugin is gone). Reviewed plugins that edited `hyprland.lua` by
+   `uninstall.sh` removes again, refusing one whose end line was edited away,
+   and a guarded line that does nothing once the plugin is gone). Both touch
+   only Kumiko's own `kumiko.lua` link, and a failed install takes back what
+   it added. Reviewed plugins that edited `hyprland.lua` by
    themselves left lines behind that outlive an uninstall.
 6. **Text reaches Hyprland's Lua only through `WorkspaceModel.js`, and
    leaves through its `hyprctl()`.** Omarchy 4.5's `hyprctl dispatch`/`eval`
@@ -404,6 +406,10 @@ No Python, no polling.
   view's pattern); `openPattern <name>`
   and `savePattern <name>`, on the focused monitor's workspace in view),
   and `omarchy.workspaces` (`refresh`).
+- **Helpers** run through `Policy.bounded`: a deadline (`timeout`) and
+  `setpriv --pdeathsig KILL`, so a command dies with its `timeout` when
+  Omarchy unloads the plugin (the shell kills only its direct child).
+  `test_static.js` fails on a helper started any other way.
 - **Cost:** nothing resident, no repeating timers; per workspace switch, two
   `refreshMonitors` (at once and 30 ms later; no process), a 400 ms visit
   timer, and the mode file read in place (and `refreshWorkspaces`, a socket

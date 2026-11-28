@@ -29,8 +29,9 @@ by Alec Xu, which is derived from Omarchy's own workspaces widget.
   and save it as a pattern: its layout, its sizes and the app in each
   place. Assign it to a workspace and it opens there on your first visit
   after logging in, every visit, at login, or only when you ask. Missing apps are
-  started and each lands straight in its own tile; apps already there stay;
-  nothing is ever closed. See [Patterns](#patterns) for the details.
+  started and each lands in its own place (straight into its tile in Grid,
+  Columns and Rows); apps already there stay; nothing is ever closed. See
+  [Patterns](#patterns) for the details.
 - **Keep an app on its workspace.** Every Chrome window on Web, every
   terminal on Code: wherever you start the app, its new windows open on its
   workspace, and take you there or arrive quietly, your choice. Set it per
@@ -86,8 +87,9 @@ by Alec Xu, which is derived from Omarchy's own workspaces widget.
 omarchy plugin add https://github.com/cwilliams5/omarchy-kumiko --enable
 ```
 
-Kumiko takes the place of Omarchy's workspaces widget on the bar (turning it
-off brings Omarchy's back). Right-click it for its settings: workspace names,
+When it asks where on the bar to put it, keep **left** (the default):
+Kumiko takes the place of Omarchy's workspaces widget there (turning it off
+brings Omarchy's back). Right-click it for its settings: workspace names,
 what each workspace shows, and patterns. Click the layout button for the
 layout menu.
 
@@ -95,16 +97,18 @@ Then, optionally, the extra layouts (Grid, Columns and Rows): one command,
 in [Optional: Grid, Columns and Rows](#optional-grid-columns-and-rows).
 
 **Dependencies:** none beyond Omarchy 4.5 (Hyprland 0.56 with its Lua
-config, Quickshell). Only for development: `node`, `lua`, `jq`.
+config, Quickshell, and `jq`, which Omarchy ships). Only for development:
+`node`, `lua`.
 
 **What it changes:** only its own settings file,
 `~/.config/omarchy/kumiko.json`, and Omarchy's layout file for a workspace
 when you pick its layout (as Super+L does), plus a few small runtime files
 for the session. It never edits your Hyprland config or `shell.json`. The optional layouts' `install.sh` adds one marked
-line to `~/.config/hypr/hyprland.lua` and a link beside it, only when you
-run it, and `uninstall.sh` takes them out byte for byte. While it runs,
-Kumiko adds window rules and workspace names to Hyprland (never to its
-config files) and takes them back when it's turned off.
+block to `~/.config/hypr/hyprland.lua` and a link beside it, only when you
+run it, and `uninstall.sh` takes them out again. While it runs, Kumiko adds
+window rules and workspace names to Hyprland (never to its config files)
+and takes the rules back when it's turned off (a name stays on a workspace
+that exists until it closes).
 
 ## Uninstall
 
@@ -123,15 +127,18 @@ omarchy plugin remove io.github.cwilliams5.kumiko
 
 Omarchy's own workspaces widget comes back. Then, to forget your names and
 patterns too: `rm ~/.config/omarchy/kumiko.json`. A workspace left on Grid,
-Columns or Rows falls back to Hyprland's default layout.
+Columns or Rows falls back to Hyprland's default layout. (Removed without
+`uninstall.sh`, the layouts stay loaded until Hyprland next reloads, and the
+line left in `hyprland.lua` then does nothing.)
 
 ## Resources
 
 Kumiko is event-driven: nothing polls and nothing runs between events. On a
 laptop over two minutes of normal use it started no process, the NVIDIA GPU
 stayed asleep, and the whole Omarchy shell (every plugin, not Kumiko alone)
-used 1.2% of one core. Switching workspace starts no process and sends
-nothing to Hyprland; a window opening redraws only its own icon.
+used 1.2% of one core. Switching workspace starts no process and changes
+nothing in Hyprland (it only reads); a window opening redraws only its own
+icon.
 
 **Tested with** Omarchy 4.5.0, Hyprland 0.56.2, Quickshell 0.3.2, Qt 6.12, on
 a 2x-scaled laptop screen and a second virtual monitor.
@@ -148,12 +155,16 @@ a 2x-scaled laptop screen and a second virtual monitor.
   window sat: Omarchy places floating windows itself.
 - **While a pattern opens,** a window of one of its apps that you open
   yourself goes to its place too (a window rule by app can't tell them
-  apart). It takes a few seconds at most.
+  apart), until the pattern's own windows have come (at most 30 seconds).
 - **Without the extra layouts' module,** Kumiko gives Hyprland its names and
   keep-here rules again after every config reload, which empties
   `hyprctl configerrors`. Install the module to avoid it.
 - The settings panel's explanations are in English (the rest of Kumiko is
-  in English and Simplified Chinese).
+  in English and Simplified Chinese), and its name fields take typed keys,
+  not an input method: type Chinese names in the settings file.
+- **With the layout button set to cycle** (`layoutClick: cycle`), there's no
+  menu click to save a pattern: bind `omarchy-shell kumiko layoutMenu` to a
+  key (see [Keys](#keys)).
 
 ## Built on
 
@@ -191,11 +202,14 @@ workspace in a session, every time, at login, or only when you ask.
   one window, like Signal, which are moved. Kumiko learns which those are
   (started again, they only raise the window they have). A window Kumiko
   has nothing to start for (no app entry: a game, an AppImage, something
-  started from a terminal) is left where it is.
+  started from a terminal) is left where it is, unless the pattern says
+  "Move it here".
 - **Nothing is ever closed,** and nothing is taken from another workspace
   unless the pattern asks; a window of yours in one of the pattern's places
-  gives way to it, on the same workspace. A pattern can fill in a workspace
-  that has windows, use only its own apps, or open only on an empty one.
+  gives way to it, on the same workspace. When it opens by itself on a
+  workspace that already has windows, a pattern fills in what's missing,
+  goes ahead only if those windows are all its own apps, or opens only on an
+  empty workspace (your choice); opened by hand, it always fills in.
 - **Keep here:** an app of a pattern can be kept on its workspace: its new
   windows open there wherever you start them, following you there or
   quietly.
@@ -211,7 +225,7 @@ Kumiko gives commands to bind the keys you like, in
 o.bind("SUPER + ALT + M", "Layouts and patterns", "omarchy-shell kumiko layoutMenu")
 o.bind("SUPER + ALT + O", "Open this workspace's pattern", "omarchy-shell kumiko openAssigned")
 o.bind("SUPER + ALT + SHIFT + O", "Save this workspace's pattern", "omarchy-shell kumiko saveAssigned")
-o.bind("SUPER + ALT + 1", "Open the Music pattern here", "omarchy-shell kumiko openPattern Music")
+o.bind("SUPER + ALT + P", "Open the Music pattern here", "omarchy-shell kumiko openPattern 'Music'")
 ```
 
 | Command | What it does |
@@ -224,7 +238,7 @@ o.bind("SUPER + ALT + 1", "Open the Music pattern here", "omarchy-shell kumiko o
 | `omarchy-shell kumiko savePattern <name>` | Saves the workspace in view as that pattern |
 
 Each acts on the focused monitor. A pattern's page in the settings shows the
-command for it.
+command for it; quote a name with spaces (`openPattern 'Deep work'`).
 
 With the optional layouts, in Grid, Columns and Rows:
 
@@ -236,8 +250,11 @@ With the optional layouts, in Grid, Columns and Rows:
 
 ## Settings
 
-All in the settings panel (right-click Kumiko), and in
-`~/.config/omarchy/kumiko.json`. Sizes are in Omarchy's spacing units.
+All in `~/.config/omarchy/kumiko.json`, and all but `windowNameMaxWidth` in
+the settings panel (right-click Kumiko). Sizes are in Omarchy's spacing
+units. Workspace and pattern names must be unique, may not hold quotes or
+backslashes, and may not start with a digit, `+`, `-` or `~` (Hyprland would
+read them as a workspace number).
 
 | Setting | Default | What |
 |---|---|---|

@@ -154,10 +154,13 @@ function origin(tags) {
   return ids.length === 1 ? ids[0] : 0
 }
 
-// WidgetButton's tooltip text is ultimately rendered by a host-owned component.
-// Keep all dynamic tooltip input inert even if the host uses Text.AutoText.
+// WidgetButton's tooltip text is rendered by a host-owned component. Omarchy's
+// bar shows it as plain text (Bar.qml), where escaped entities would show
+// ("Q&amp;A"); a host using Text.AutoText would read tags. So: no "<" ever
+// reaches it (shown as the look-alike "‹", and ">" as "›"), and everything
+// else as written.
 function safeTooltip(value) {
-  return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  return String(value || "").replace(/</g, "\u2039").replace(/>/g, "\u203a")
 }
 
 // --- Dispatch building (Kumiko). Everything that reaches Hyprland's Lua is
@@ -511,6 +514,12 @@ function reserveCall(workspaceId, classes, seconds) {
 // The widget going away, with Kumiko's Lua module loaded: the module turns
 // Kumiko's keep rules and names off after `seconds` unless a widget started
 // again meanwhile (hypr/kumiko.lua K.leaving).
+// A helper's argv: under a deadline, and killed if its parent is (when
+// Omarchy unloads the plugin, the shell ends `timeout`; without this the
+// command itself would keep running).
+function bounded(seconds, argv) {
+  return ["timeout", String(seconds), "setpriv", "--pdeathsig", "KILL"].concat(argv)
+}
 // The last widget leaving, with its run's token (digits only, Live.js).
 function leavingCall(seconds, token) {
   var s = Math.floor(Number(seconds))
