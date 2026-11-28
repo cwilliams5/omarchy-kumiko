@@ -135,7 +135,8 @@ media/                   the README's images and GIFs; preview.png (root) is
 media/make/              how they're made: rig.sh (Omarchy's real shell and
                          Kumiko in the hidden nested Hyprland, a scratch HOME,
                          an Omarchy theme), shoot.sh (the scenes), compose.sh
-                         (captions, GIFs); nothing touches the real desktop
+                         (captions, GIFs), themes.sh (the bar in seven
+                         themes); nothing touches the real desktop
 docs/PLAN.md             what's left, decisions, accepted findings
 docs/research/           the native spike (names, Lua layouts, Super keys)
 ```

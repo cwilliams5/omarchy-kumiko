@@ -30,9 +30,12 @@ by Alec Xu, which is derived from Omarchy's own workspaces widget.
   place. Assign it to a workspace and it opens there on your first visit
   after logging in, every visit, at login, or only when you ask. Missing apps are
   started and each lands straight in its own tile; apps already there stay;
-  nothing is ever closed. An app can also be *kept* on its workspace, so
-  its new windows open there wherever you start them. See
-  [Patterns](#patterns) for the details.
+  nothing is ever closed. See [Patterns](#patterns) for the details.
+- **Keep an app on its workspace.** Every Chrome window on Web, every
+  terminal on Code: wherever you start the app, its new windows open on its
+  workspace, and take you there or arrive quietly, your choice. Set it per
+  app on a pattern's page in the settings ("Keep Google Chrome here"), for
+  the apps of a pattern assigned to that workspace.
 - **More tiling layouts.** Grid, Columns and Rows, next to Tiling, Master,
   Monocle, Scrolling and Floating, all in one menu on the layout button.
   Super+arrows move focus and Super+Shift+arrows move windows, as usual,
@@ -47,7 +50,7 @@ by Alec Xu, which is derived from Omarchy's own workspaces widget.
   `hyprctl`, Alt+Tab switchers, taskbars like
   [Transom](https://github.com/cwilliams5/omarchy-transom). Super+1
   to Super+9 still work as always. Each monitor's workspaces have names of
-  their own.
+  their own. Optionally, a click on an icon goes straight to that window.
 
   <img alt="Kumiko's part of the bar, close up: the layout button showing Grid, then Main, Web, Code, Media and Notes, each with its app icons, Code in a pill" src="media/bar.png" width="560">
 
@@ -63,6 +66,8 @@ by Alec Xu, which is derived from Omarchy's own workspaces widget.
   It follows your Omarchy theme.
 
   ![The workspace picker configured ten ways: names and icons in a pill, numbers and icons, names only, icons only, number and name outlined, filled with grayscale icons, bold with theme-coloured icons, icons on the workspace in view only, only workspaces in use, and the layout button on the right as text](media/picker.gif)
+
+  ![Kumiko's bar in seven Omarchy themes: Tokyo Night, Ristretto, Matte Black, Hackerman, Lumon, Ethereal and Catppuccin Latte, the workspace in view in each theme's accent](media/themes.png)
 
 - **Settings in a panel, or a file.** Right-click Kumiko for its settings:
   your workspaces and their names and patterns up front, the look behind
