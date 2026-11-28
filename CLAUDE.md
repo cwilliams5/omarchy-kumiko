@@ -18,12 +18,13 @@ rounds 1-3 fixed; round 3 led to three redesigns (settings saves as edits,
 one answer to which window fills which place, the Lua module owning
 Kumiko's Hyprland state); round 4 (2026-11-27) found that area failing a
 fourth time and its consolidation is built (`syncState`, the last widget's
-teardown, `Live.js`). Then F2, then `go-public`. The repo is private; the
-marketplace comes after F.
+teardown, `Live.js`); round 5 found no critical or high, and every planted
+mutation is killed: **F1 done (2026-11-27).** Next: F2 (cost), then
+`go-public`. The repo is private; the marketplace comes after F.
 
 Tests: `for t in test_*.js; do node "$t"; done` (6 suites),
-`lua tests/layouts.test.lua` (138), `tests/install.sh` (23),
-`tests/widget.test.sh` (300+, about 7 minutes), `tests/layouts.nested.sh`
+`lua tests/layouts.test.lua` (156), `tests/install.sh` (25),
+`tests/widget.test.sh` (357, about 8 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 `tests/mutations.md`: the planted regressions each round re-runs.
 
