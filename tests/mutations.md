@@ -167,3 +167,10 @@ as the notifier.
 | What's undone | Where | Caught by |
 |---|---|---|
 | `rig.sh stop` picks the nested shell by Wayland display (with a fresh runtime folder that's wayland-1, the desktop's: it would end the real desktop's shell) | media/make/rig.sh `scratch_pids` | test_rig.js |
+
+## The sealed nested desktop (2026-12-03)
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| The widget's Quickshell back on the real session bus (no `DBUS_SESSION_BUS_ADDRESS` export) | tests/widget.test.sh | "the widget's Quickshell is on the nested desktop's private bus", "... isn't on the real session bus" (run 2026-12-03: 364 passed, 2 failed) |
+| `nested-bus.conf` dropped (a standard bus that auto-starts portals) | tests/nested.sh `dbus-run-session` | "the private bus can start no service"; not run as a mutant, since an unsealed bus breaks the real session: shown instead by `ListActivatableNames` on the old bus (47 names) |

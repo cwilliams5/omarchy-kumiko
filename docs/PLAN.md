@@ -122,4 +122,7 @@ Rare or by design; a review that finds one again needs a new reason.
 Commands in `CLAUDE.md` ("Working on it"). `tests/mutations.md` is re-run
 after each review round. The widget offscreen against a hidden nested
 Hyprland; never on Cody's live bar without asking; keybinds are pressed by
-Cody (simulated keys don't trigger binds).
+Cody (simulated keys don't trigger binds). The nested desktop is sealed
+(private bus that starts nothing, scratch HOME, outside launches on its bus;
+CLAUDE.md "Working on it"): a test that needs a portal or dconf starts it on
+the private bus itself, never by widening `tests/nested-bus.conf`.

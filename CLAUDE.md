@@ -21,7 +21,7 @@ Omarchy marketplace submission (go-public stage 5), then its review.
 
 Tests: `for t in tests/test_*.js; do node "$t"; done` (7 suites),
 `lua tests/layouts.test.lua` (156), `tests/install.sh` (30),
-`tests/widget.test.sh` (362, about 8 minutes), `tests/layouts.nested.sh`
+`tests/widget.test.sh` (366, about 8 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
 `tests/mutations.md`: the planted regressions each round re-runs.
 
@@ -139,7 +139,8 @@ tests/layouts.test.lua     the layout math and wiring in real Lua
 tests/layouts.nested.sh    Grid in a nested Hyprland: focus, swap, a reload
 tests/install.sh           the installer round trip + the block in a nested Hyprland
 tests/widget.test.sh       the real widget offscreen against a nested Hyprland
-tests/nested.sh            a hidden nested Hyprland (scratch HOME)
+tests/nested.sh            a hidden nested Hyprland (scratch HOME, private bus)
+tests/nested-bus.conf      its D-Bus config: a session bus that starts nothing
 tests/mutations.md         the planted regressions each round re-runs
 docs/PLAN.md               what's left, decisions, accepted findings
 docs/PATTERNS.md           patterns: the design and as built
@@ -557,6 +558,20 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   (from Latch, with a scratch HOME always: Omarchy's Lua writes state files).
   `eval` uses `hyprctl repl`, which returns values; `hyprctl eval` only says
   "ok". Never test on the real desktop.
+- **The nested desktop is sealed from the real session** (2026-12-03). Its
+  D-Bus (`dbus-run-session` with `tests/nested-bus.conf`) lists no service
+  folders, so nothing auto-starts on it. Before, apps inside started the
+  portals, dconf, gvfs and the accessibility bus there, and those inherited
+  the bus's own environment: the real desktop's display and Hyprland
+  instance. The rig's Hyprland portal attached to the real compositor and
+  crashed at every teardown (17 crash notifications from the 2026-11-27
+  media shoot). Everything started from outside it uses the same private
+  bus: `nested.sh` writes `DBUS_SESSION_BUS_ADDRESS` into its env file (and
+  refuses to start without one), so `run`, the media rig and the widget
+  test's Quickshell are on it; the widget test checks that, and that the bus
+  can start nothing. A test that needs a service starts it on the private
+  bus itself, with the nested display and instance; never widen the conf.
+  `media/make/rig.sh stop` ends only processes with the rig's scratch HOME.
 - **Deploy to Cody's bar:** commit and push in the working copy, then
   `omarchy plugin update io.github.cwilliams5.kumiko --yes` and `omarchy
   restart shell` (Quickshell caches loaded QML; refuse while

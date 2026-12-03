@@ -47,8 +47,13 @@ printf 'dofile("%s/hypr/kumiko.lua")\n' "$repo" > "$dir/extra.lua"
 NESTED_OMARCHY=1 NESTED_EXTRA_LUA="$dir/extra.lua" "$N" start >/dev/null || { echo "nested Hyprland did not start"; exit 1; }
 nested_sig=$(source "$XDG_RUNTIME_DIR/kumiko-nested/env"; echo "$HYPRLAND_INSTANCE_SIGNATURE")
 nested_home=$(source "$XDG_RUNTIME_DIR/kumiko-nested/env"; echo "$NESTED_HOME")
+nested_bus=$(source "$XDG_RUNTIME_DIR/kumiko-nested/env"; echo "$DBUS_SESSION_BUS_ADDRESS")
+real_bus=${DBUS_SESSION_BUS_ADDRESS:-}
 if [[ -z $nested_sig || $nested_sig == "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
   echo "refusing: no nested Hyprland, or it is the desktop's"; exit 1
+fi
+if [[ -z $nested_bus || $nested_bus == "$real_bus" ]]; then
+  echo "refusing: the nested Hyprland has no private bus"; exit 1
 fi
 nrun() { "$N" run "$@"; }
 neval() { "$N" eval "$1"; }
@@ -340,6 +345,9 @@ export KUMIKO_CLAIM_SECONDS=8 KUMIKO_LEAVING_SECONDS=6
 # A settings file from the start, empty: the defaults.
 mkdir -p "$nested_home/.config/omarchy"; echo '{}' > "$nested_home/.config/omarchy/kumiko.json"
 export HYPRLAND_INSTANCE_SIGNATURE=$nested_sig PATH="$dir/bin:$PATH" QT_QPA_PLATFORM=offscreen
+# The nested desktop's private bus (nothing starts on it), never the real
+# session's: Quickshell asks the bus for portals, accessibility and settings.
+export DBUS_SESSION_BUS_ADDRESS=$nested_bus
 unset WAYLAND_DISPLAY
 qs -p "$dir/cfg" > "$dir/qs.log" 2>&1 &
 qs_pid=$!
@@ -1417,6 +1425,13 @@ nrun hyprctl dispatch 'hl.dsp.window.close({ window = "title:churn" })' >/dev/nu
 check "a window opened and closed: one icon made, no chip remade" $((n0 + 1)) "$(ipc iconsCreated)"
 
 # --- safety and health
+qs_env() { tr '\0' '\n' < "/proc/$qs_pid/environ" 2>/dev/null | sed -n "s/^$1=//p"; }
+check "the widget's Quickshell is on the nested desktop's private bus" "$nested_bus" "$(qs_env DBUS_SESSION_BUS_ADDRESS)"
+check "the widget's Quickshell isn't on the real session bus" no "$([[ $(qs_env DBUS_SESSION_BUS_ADDRESS) == "$real_bus" ]] && echo yes || echo no)"
+check "the widget's Quickshell has the scratch HOME" "$nested_home" "$(qs_env HOME)"
+# nested-bus.conf lists no service folders: no portal, accessibility bus,
+# gvfs or dconf can start on it (they'd attach to the real desktop).
+check "the private bus can start no service" "" "$({ timeout 5 dbus-send --bus="$nested_bus" --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListActivatableNames || echo 'string "the bus did not answer"'; } | grep -oE 'string "[^"]+"' | grep -v '"org.freedesktop.DBus"' | head -3)"
 check "no Python ran" 0 "$(grep -cE '^python' "$dir/calls.txt")"
 check "Hyprland refused nothing" "" "$(grep '^REPLY-ERROR' "$dir/calls.txt" | head -2)"
 check "no hyprctl call outside the nested Hyprland" 0 "$(grep -c '^REFUSED' "$dir/calls.txt")"

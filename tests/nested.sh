@@ -90,7 +90,17 @@ EOF
   [[ -n $instance ]] || { echo "nested Hyprland did not start; see $state/hyprland.log" >&2; exit 1; }
   local signature socket pid
   read -r signature socket pid <<< "$instance"
-  printf 'export HYPRLAND_INSTANCE_SIGNATURE=%s WAYLAND_DISPLAY=%s NESTED_HOME=%s\nNESTED_PID=%s\n' "$signature" "$socket" "$home" "$pid" > "$state/env"
+  # Its private bus (nested-bus.conf: nothing starts on it) goes in the env
+  # file too, so whatever a test starts from outside (`run`, the media rig,
+  # the widget test's Quickshell) uses it and nothing of the test sits on the
+  # real session bus. No private bus: refuse to run.
+  local bus
+  bus=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+  if [[ -z $bus || $bus == "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+    echo "nested Hyprland has no private bus; stopping it" >&2
+    kill "$pid" 2>/dev/null; exit 1
+  fi
+  printf 'export HYPRLAND_INSTANCE_SIGNATURE=%s WAYLAND_DISPLAY=%s NESTED_HOME=%s DBUS_SESSION_BUS_ADDRESS=%q\nNESTED_PID=%s\n' "$signature" "$socket" "$home" "$bus" "$pid" > "$state/env"
   for _ in $(seq 50); do run hyprctl monitors >/dev/null 2>&1 && break; sleep 0.1; done
   run hyprctl output create headless TEST-A >/dev/null
   run hyprctl output create headless TEST-B >/dev/null
