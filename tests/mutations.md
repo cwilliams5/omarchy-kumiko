@@ -161,3 +161,9 @@ sets `pointerIcon` itself) and real key events (offscreen nothing takes
 keyboard focus: the key release goes through the panel's function). A
 second widget instance is covered since round 4, though offscreen both act
 as the notifier.
+
+## After release: the media rig
+
+| What's undone | Where | Caught by |
+|---|---|---|
+| `rig.sh stop` picks the nested shell by Wayland display (with a fresh runtime folder that's wayland-1, the desktop's: it would end the real desktop's shell) | media/make/rig.sh `scratch_pids` | test_rig.js |

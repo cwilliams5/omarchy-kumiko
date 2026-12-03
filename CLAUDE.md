@@ -19,7 +19,7 @@ is killed), and its cost measured (no process at idle, the dGPU asleep).
 **1.0.0 is public** (2026-11-27, GitHub release `v1.0.0`). **Next:** the
 Omarchy marketplace submission (go-public stage 5), then its review.
 
-Tests: `for t in tests/test_*.js; do node "$t"; done` (6 suites),
+Tests: `for t in tests/test_*.js; do node "$t"; done` (7 suites),
 `lua tests/layouts.test.lua` (156), `tests/install.sh` (30),
 `tests/widget.test.sh` (362, about 8 minutes), `tests/layouts.nested.sh`
 (26: Grid's focus, swap and reload in a nested Hyprland, about a minute).
@@ -132,7 +132,9 @@ src/shaders/               icon shaders (.frag source + compiled .qsb, provenanc
                            in its README): monochrome (plain), tint (grayscale, theme)
 src/i18n/                  en, zh-CN strings
 tests/test_*.js            unit tests (node); test_dispatch.js runs dispatches
-                           in a real Lua against a recording stand-in
+                           in a real Lua against a recording stand-in;
+                           test_rig.js checks media/make/rig.sh stop ends
+                           only the rig's processes (by scratch HOME)
 tests/layouts.test.lua     the layout math and wiring in real Lua
 tests/layouts.nested.sh    Grid in a nested Hyprland: focus, swap, a reload
 tests/install.sh           the installer round trip + the block in a nested Hyprland
