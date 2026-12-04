@@ -108,6 +108,10 @@ EOF
 [ -x "$H/apps/\$1" ] && exec "$H/apps/\$1"
 exec foot -e "\$@"
 EOF
+  # pkill and killall that reach only this rig's processes: Omarchy's shell
+  # kills by pattern (its clipboard plugin's pkill -f matched the real
+  # desktop's clipboard watchers). See media/make/bin/pkill.
+  cp "$M/bin/pkill" "$M/bin/killall" "$H/bin/"
   chmod +x "$H/apps/"* "$H/bin/"*
   # Kumiko, as a plugin in the scratch HOME (the working tree, without tests).
   local P=$H/.config/omarchy/plugins/io.github.cwilliams5.kumiko
@@ -117,8 +121,9 @@ EOF
   nrun hyprctl reload >/dev/null
   sleep 1
   # Omarchy's shell, started by the nested Hyprland (its env: scratch HOME,
-  # its own D-Bus session, its Wayland display), the stand-ins first on PATH.
-  nrun hyprctl dispatch "hl.dsp.exec_cmd(\"env PATH=$H/bin:$PATH QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 quickshell -n -p /usr/share/omarchy/shell\")" >/dev/null
+  # its own D-Bus session, its Wayland display), the stand-ins first on PATH
+  # (KUMIKO_RIG_HOME tells pkill which processes are the rig's).
+  nrun hyprctl dispatch "hl.dsp.exec_cmd(\"env PATH=$H/bin:$PATH KUMIKO_RIG_HOME=$H QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 quickshell -n -p /usr/share/omarchy/shell\")" >/dev/null
   for _ in $(seq 60); do nrun omarchy-shell shell ping >/dev/null 2>&1 && break; sleep 0.5; done
   sleep 2
   nrun omarchy-shell shell enablePlugin io.github.cwilliams5.kumiko '{}' || true

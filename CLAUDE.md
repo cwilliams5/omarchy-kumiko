@@ -150,6 +150,8 @@ docs/konospaces-testing.md Konospaces' test log (before the fork)
 branding/                  logo kit; icon.svg at the root is the app tile
 media/                     the README's images and GIFs; preview.png (root) is
                            the marketplace card (the hero)
+media/make/bin/            pkill and killall for the shell inside the rig:
+                           they reach only the rig's processes
 media/make/                how they're made: rig.sh (Omarchy's real shell and
                            Kumiko in the hidden nested Hyprland, a scratch HOME,
                            an Omarchy theme), shoot.sh (the scenes), compose.sh
@@ -571,7 +573,16 @@ Qt 6.12. Details and evidence: `docs/research/native-spike.md`.
   test's Quickshell are on it; the widget test checks that, and that the bus
   can start nothing. A test that needs a service starts it on the private
   bus itself, with the nested display and instance; never widen the conf.
-  `media/make/rig.sh stop` ends only processes with the rig's scratch HOME.
+  The env file also carries the scratch HOME and XDG folders, so `nested.sh
+  run` never reaches Cody's real folders (a caller's own `HOME=...` still
+  wins), and the launch sets `HYPRLAND_NO_SD_VARS=1` (Hyprland otherwise
+  imports and unsets its display variables in the real systemd user
+  environment, which no bus seal stops).
+  `media/make/rig.sh stop` ends only processes with the rig's scratch HOME,
+  and Omarchy's shell inside the rig gets `pkill`/`killall` stand-ins
+  (`media/make/bin/`) that signal only those: its clipboard plugin's
+  `pkill -f "wl-paste .*--watch ..."` killed the real desktop's clipboard
+  watchers at every rig start (found 2026-12-03 by the rig audit).
 - **Deploy to Cody's bar:** commit and push in the working copy, then
   `omarchy plugin update io.github.cwilliams5.kumiko --yes` and `omarchy
   restart shell` (Quickshell caches loaded QML; refuse while

@@ -125,4 +125,7 @@ Hyprland; never on Cody's live bar without asking; keybinds are pressed by
 Cody (simulated keys don't trigger binds). The nested desktop is sealed
 (private bus that starts nothing, scratch HOME, outside launches on its bus;
 CLAUDE.md "Working on it"): a test that needs a portal or dconf starts it on
-the private bus itself, never by widening `tests/nested-bus.conf`.
+the private bus itself, never by widening `tests/nested-bus.conf`. The rig
+audit (2026-12-03) found the shell inside the media rig killing the real
+clipboard watchers (its `pkill -f`): fixed with `pkill`/`killall`
+stand-ins that reach only the rig's processes (`tests/test_rig.js`).

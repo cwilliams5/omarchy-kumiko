@@ -174,3 +174,4 @@ as the notifier.
 |---|---|---|
 | The widget's Quickshell back on the real session bus (no `DBUS_SESSION_BUS_ADDRESS` export) | tests/widget.test.sh | "the widget's Quickshell is on the nested desktop's private bus", "... isn't on the real session bus" (run 2026-12-03: 364 passed, 2 failed) |
 | `nested-bus.conf` dropped (a standard bus that auto-starts portals) | tests/nested.sh `dbus-run-session` | "the private bus can start no service"; not run as a mutant, since an unsealed bus breaks the real session: shown instead by `ListActivatableNames` on the old bus (47 names) |
+| The rig's `pkill` stand-in without its scratch-HOME filter (Omarchy's clipboard plugin would kill the real desktop's watchers) | media/make/bin/pkill | test_rig.js ("a watcher outside the rig (the real HOME) is left alone"; run 2026-12-03) |

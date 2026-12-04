@@ -79,4 +79,78 @@ const pids = (state) => execFileSync('bash', [RIG, 'pids'], {
   }
 }
 
-console.log('Rig stop selection tests passed');
+// The pkill and killall Omarchy's shell gets inside the rig (media/make/bin):
+// they signal only processes with the rig's scratch HOME. Its clipboard
+// plugin's real `pkill -f "wl-paste .*--watch ..."` killed the real
+// desktop's clipboard watchers at every rig start. The stand-in processes
+// here carry a pattern and a name only this test uses, so even a broken
+// stand-in can't reach a real process.
+{
+  const BIN = path.join(__dirname, '..', 'media', 'make', 'bin');
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'kumiko-rig-'));
+  const home = path.join(state, 'home');
+  fs.mkdirSync(home);
+  const tag = path.basename(state);
+  const watchArgv0 = `wl-paste --type text --watch /${tag}/shell/plugins/clipboard/capture.sh text`;
+  const watchPattern = `wl-paste .*--watch .*/${tag}/shell/plugins/clipboard/capture\\.sh`;
+  const named = path.join(state, 'kumiko-ttfx');
+  fs.copyFileSync(execFileSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8' }).trim(), named);
+  fs.chmodSync(named, 0o755);
+  const kids = [];
+  const watcher = (h) => {
+    const c = spawn('bash', ['-c', `exec -a "${watchArgv0}" sleep 30`], { env: { ...process.env, HOME: h }, stdio: 'ignore' });
+    kids.push(c); return c.pid;
+  };
+  const sleeper = (h) => {
+    const c = spawn(named, ['30'], { env: { ...process.env, HOME: h }, stdio: 'ignore' });
+    kids.push(c); return c.pid;
+  };
+  // Alive = in /proc and not a zombie (nothing reaps them while this runs).
+  const alive = (pid) => {
+    try { return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /, '')[0] !== 'Z'; } catch { return false; }
+  };
+  const settledDead = (pid) => {
+    const end = Date.now() + 3000;
+    while (Date.now() < end && alive(pid)) execFileSync('sleep', ['0.05']);
+    return !alive(pid);
+  };
+  const execed = () => {
+    const end = Date.now() + 5000;
+    const pending = () => kids.some((c) => {
+      try { return !/^(sleep|kumiko-ttfx)$/.test(fs.readFileSync(`/proc/${c.pid}/comm`, 'utf8').trim()); } catch { return false; }
+    });
+    while (Date.now() < end && pending()) execFileSync('sleep', ['0.05']);
+  };
+  const standin = (name, args, env) => {
+    try { execFileSync(path.join(BIN, name), args, { env: { ...process.env, ...env }, stdio: 'pipe' }); return 0; } catch (e) { return e.status; }
+  };
+  try {
+    const rigWatch = watcher(home), realWatch = watcher(os.homedir());
+    const rigNamed = sleeper(home), realNamed = sleeper(os.homedir());
+    const spare = watcher(home);
+    execed();
+    assert.ok([rigWatch, realWatch, rigNamed, realNamed, spare].every(alive), 'the stand-in processes started');
+
+    // No KUMIKO_RIG_HOME: nothing is signalled.
+    assert.equal(standin('pkill', ['-f', watchPattern], { KUMIKO_RIG_HOME: '' }), 1, 'pkill without the rig HOME signals nothing');
+    assert.ok(alive(rigWatch) && alive(realWatch) && alive(spare), 'nothing was signalled without the rig HOME');
+
+    // The clipboard plugin's call, with this test's own path.
+    assert.equal(standin('pkill', ['-f', watchPattern], { KUMIKO_RIG_HOME: home }), 0, 'pkill -f reports what it signalled');
+    assert.ok(settledDead(rigWatch) && settledDead(spare), "the rig's watchers are stopped");
+    assert.ok(alive(realWatch), 'a watcher outside the rig (the real HOME) is left alone');
+    assert.match(fs.readFileSync(path.join(home, 'pkill.log'), 'utf8'), /signalled 2, left 1 outside the rig/, 'each call is logged');
+
+    // killall by exact name, with a signal option.
+    assert.equal(standin('killall', ['-q', '-s', 'TERM', 'kumiko-ttfx'], { KUMIKO_RIG_HOME: home }), 0, 'killall signals the rig one');
+    assert.ok(settledDead(rigNamed), "killall stops the rig's process");
+    assert.ok(alive(realNamed), 'killall leaves the same name outside the rig alone');
+    assert.equal(standin('killall', ['--user', 'x', 'kumiko-ttfx'], { KUMIKO_RIG_HOME: home }), 1, 'an unknown killall option is refused');
+    assert.ok(alive(realNamed), 'a refused killall signals nothing');
+  } finally {
+    for (const c of kids) c.kill('SIGKILL');
+    fs.rmSync(state, { recursive: true, force: true });
+  }
+}
+
+console.log('Rig stop selection and pkill stand-in tests passed');

@@ -72,7 +72,11 @@ EOF
   local host_focus before instance
   host_focus=$(hyprctl activewindow -j | jq -r '.address // ""')
   before=$(hyprctl instances -j | jq -c '[.[].instance]')
-  hyprctl dispatch "hl.dsp.exec_cmd(\"env HOME=$home XDG_CONFIG_HOME=$home/.config XDG_STATE_HOME=$home/.local/state XDG_DATA_HOME=$home/.local/share XDG_CACHE_HOME=$home/.cache dbus-run-session --config-file=$here/nested-bus.conf -- Hyprland --config $state/hyprland.lua > $state/hyprland.log 2>&1\", { workspace = \"special:kumiko-nested silent\", no_initial_focus = true })" >/dev/null
+  # HYPRLAND_NO_SD_VARS: Hyprland otherwise runs `systemctl --user
+  # import-environment` of its display variables at start and
+  # `unset-environment` of them at exit, on the real user manager (not over
+  # D-Bus, so the private bus doesn't stop it).
+  hyprctl dispatch "hl.dsp.exec_cmd(\"env HOME=$home XDG_CONFIG_HOME=$home/.config XDG_STATE_HOME=$home/.local/state XDG_DATA_HOME=$home/.local/share XDG_CACHE_HOME=$home/.cache HYPRLAND_NO_SD_VARS=1 dbus-run-session --config-file=$here/nested-bus.conf -- Hyprland --config $state/hyprland.lua > $state/hyprland.log 2>&1\", { workspace = \"special:kumiko-nested silent\", no_initial_focus = true })" >/dev/null
   # Ours is the one started with this config (R21: not "the one that wasn't
   # there before", which another harness starting at the same moment breaks).
   instance=""
@@ -100,7 +104,13 @@ EOF
     echo "nested Hyprland has no private bus; stopping it" >&2
     kill "$pid" 2>/dev/null; exit 1
   fi
-  printf 'export HYPRLAND_INSTANCE_SIGNATURE=%s WAYLAND_DISPLAY=%s NESTED_HOME=%s DBUS_SESSION_BUS_ADDRESS=%q\nNESTED_PID=%s\n' "$signature" "$socket" "$home" "$bus" "$pid" > "$state/env"
+  # And its scratch HOME and XDG folders (Cody's environment sets the XDG
+  # ones, so HOME alone would still reach his real folders): a caller's own
+  # HOME=... after sourcing still wins.
+  printf 'export HYPRLAND_INSTANCE_SIGNATURE=%s WAYLAND_DISPLAY=%s NESTED_HOME=%s DBUS_SESSION_BUS_ADDRESS=%q\n' "$signature" "$socket" "$home" "$bus" > "$state/env"
+  printf 'export HOME=%q XDG_CONFIG_HOME=%q XDG_STATE_HOME=%q XDG_DATA_HOME=%q XDG_CACHE_HOME=%q\n' \
+    "$home" "$home/.config" "$home/.local/state" "$home/.local/share" "$home/.cache" >> "$state/env"
+  printf 'NESTED_PID=%s\n' "$pid" >> "$state/env"
   for _ in $(seq 50); do run hyprctl monitors >/dev/null 2>&1 && break; sleep 0.1; done
   run hyprctl output create headless TEST-A >/dev/null
   run hyprctl output create headless TEST-B >/dev/null
